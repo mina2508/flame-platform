@@ -7,6 +7,7 @@ import FormBuilder from '../../components/admin/FormBuilder.jsx';
 import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
 import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
 import MissionsAdmin from '../../components/admin/MissionsAdmin.jsx';
+import LogForms from '../../components/admin/LogForms.jsx';
 
 // Read-only views reuse the existing public pages (self-contained, scoped by
 // the API to what the user may see).
@@ -27,6 +28,8 @@ export default function AdminHome() {
   const { user } = useAuth();
   const roles = user?.roles || [];
   const isAdmin = hasRole(roles, 'admin');
+  const canFillAnyForm = ['fillAssemblyValuesActivities', 'fillFormation', 'fillFollowUpMedical', 'fillVisitation']
+    .some((cap) => can(roles, cap));
 
   // Build the tab list from capabilities (requirements §3). Management tabs are
   // admin-only; everything else appears for any role whose scope allows it.
@@ -38,6 +41,8 @@ export default function AdminHome() {
     { id: 'content',      label: '✍️ Post News & Activities', show: can(roles, 'postNews'),     manage: true },
     { id: 'form',         label: '📝 Application Form',   show: can(roles, 'manageForm'),       manage: true },
     { id: 'applications', label: '📨 Applications',       show: can(roles, 'manageApplications'), manage: true },
+    // Log a form — anyone who may fill at least one of the 8 forms.
+    { id: 'logforms',     label: '📝 Log a Form',         show: canFillAnyForm,                 manage: true },
     // Read-only / shared views — visible to viewers and scoped roles.
     { id: 'logs',         label: '📊 Logs & Reports',     show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
     { id: 'news',         label: '📰 News',               show: can(roles, 'seeNews') },
@@ -109,6 +114,7 @@ export default function AdminHome() {
         )}
         {active.id === 'form' && <FormBuilder />}
         {active.id === 'applications' && <ApplicationsAdmin />}
+        {active.id === 'logforms' && <LogForms />}
 
         {/* ── Read-only / shared ── */}
         {active.id === 'logs' && <LogsView />}
