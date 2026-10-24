@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api/client.js';
 import DateField from '../../components/DateField.jsx';
 
@@ -32,7 +32,9 @@ export default function Reports() {
   const [teacherId, setTeacherId] = useState('');
   const [data, setData] = useState(null);
   const [busy, setBusy] = useState(false);
+  const [downloading, setDownloading] = useState(false);
   const [error, setError] = useState('');
+  const reportRef = useRef(null);
 
   useEffect(() => {
     api.get('/reports/catalogue').then((r) => { setCatalogue(r.data || []); if (r.data?.[0]) setReportId(r.data[0].id); }).catch(() => setCatalogue([]));
@@ -71,13 +73,56 @@ export default function Reports() {
     finally { setBusy(false); }
   }
 
-  // PDF via the browser's print dialog, scoped to the report node.
-  function exportPdf() {
+  // Build the required filename (requirements §8), without extension.
+  function fileName() {
     const place = data?.school ? `${slug(data.school)}${data.country ? '-' + slug(data.country) : ''}`
       : data?.teacher ? `${slug(data.teacher)}${data.school ? '-' + slug(data.school) : ''}`
       : data?.country ? slug(data.country) : 'All';
-    const name = `FLAME_${reportTitle(reportId).replace(/\s+/g, '')}_${place}_${from}_to_${to}`;
-    const prev = document.title; document.title = name;
+    return `FLAME_${reportTitle(reportId).replace(/\s+/g, '')}_${place}_${from}_to_${to}`;
+  }
+
+  // Option A: true one-click download — render the report node to a real PDF
+  // using html2canvas + jsPDF, no print dialog.
+  async function downloadPdf() {
+    if (!reportRef.current) return;
+    setDownloading(true);
+    try {
+      const [{ default: jsPDF }, { default: html2canvas }] = await Promise.all([
+        import('jspdf'), import('html2canvas'),
+      ]);
+      const node = reportRef.current;
+      const canvas = await html2canvas(node, { scale: 2, backgroundColor: '#ffffff', useCORS: true });
+      const img = canvas.toDataURL('image/png');
+      const pdf = new jsPDF({ orientation: 'portrait', unit: 'pt', format: 'a4' });
+      const pageW = pdf.internal.pageSize.getWidth();
+      const pageH = pdf.internal.pageSize.getHeight();
+      const margin = 24;
+      const imgW = pageW - margin * 2;
+      const imgH = (canvas.height * imgW) / canvas.width;
+      // Slice the tall canvas across multiple A4 pages.
+      let remaining = imgH;
+      let position = margin;
+      if (imgH <= pageH - margin * 2) {
+        pdf.addImage(img, 'PNG', margin, margin, imgW, imgH);
+      } else {
+        // multi-page: draw the same image shifted up each page
+        let y = margin;
+        while (remaining > 0) {
+          pdf.addImage(img, 'PNG', margin, y, imgW, imgH);
+          remaining -= (pageH - margin * 2);
+          if (remaining > 0) { pdf.addPage(); y = margin - (imgH - remaining); }
+        }
+      }
+      pdf.save(`${fileName()}.pdf`);
+    } catch (e) {
+      // Fall back to the browser print dialog if canvas rendering fails.
+      printPdf();
+    } finally { setDownloading(false); }
+  }
+
+  // Option B: open the browser's print dialog ("Save as PDF" or print).
+  function printPdf() {
+    const prev = document.title; document.title = fileName();
     window.print();
     setTimeout(() => { document.title = prev; }, 500);
   }
@@ -145,16 +190,17 @@ export default function Reports() {
           )}
         </div>
 
-        <div className="flex items-center gap-3 mt-4">
+        <div className="flex items-center gap-3 mt-4 flex-wrap">
           <button onClick={run} disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Generating…' : 'Generate report'}</button>
-          {data && <button onClick={exportPdf} className="pill-btn text-sm">⬇ Export PDF</button>}
+          {data && <button onClick={downloadPdf} disabled={downloading} className="pill-btn text-sm">{downloading ? 'Preparing…' : '⬇ Download PDF'}</button>}
+          {data && <button onClick={printPdf} className="pill-btn text-sm">🖨 Print</button>}
           {error && <span className="text-sm" style={{ color: 'var(--danger)' }}>{error}</span>}
         </div>
       </div>
 
-      {/* The report (printable) */}
+      {/* The report (viewable in-app; downloadable as PDF or printable) */}
       {data && (
-        <div className="glass-card p-6 report-print" style={{ borderRadius: 20 }}>
+        <div ref={reportRef} className="glass-card p-6 report-print" style={{ borderRadius: 20, background: '#fff' }}>
           <ReportView id={reportId} data={data} from={from} to={to} />
           <div className="mt-6 pt-3 text-xs" style={{ borderTop: '1px solid var(--line)', color: 'var(--muted)' }}>
             Colour key: <b style={{ color: colour(95) }}>green ≥90%</b> · <b style={{ color: colour(80) }}>amber 75–89%</b> · <b style={{ color: colour(50) }}>red &lt;75%</b>
