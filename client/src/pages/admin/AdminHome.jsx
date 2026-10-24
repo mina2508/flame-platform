@@ -6,17 +6,12 @@ import UsersAdmin from '../../components/admin/UsersAdmin.jsx';
 import FormBuilder from '../../components/admin/FormBuilder.jsx';
 import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
 import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
-import MissionsAdmin from '../../components/admin/MissionsAdmin.jsx';
 import LogForms from '../../components/admin/LogForms.jsx';
 
-// Read-only views reuse the existing public pages (self-contained, scoped by
-// the API to what the user may see).
-const NewsView = lazy(() => import('../public/News.jsx'));
-const ActivitiesView = lazy(() => import('../public/Activities.jsx'));
-const BirthdaysView = lazy(() => import('../public/Birthdays.jsx'));
-const CurriculumView = lazy(() => import('../public/Curriculum.jsx'));
-const LogsView = lazy(() => import('../public/Dashboard.jsx'));
-const MissionsView = lazy(() => import('../public/Missions.jsx'));
+// Logs & Reports: the real submissions browser + the 11 report types with PDF
+// export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
+// via the top navbar like any other logged-in user — not repeated here.
+const LogsView = lazy(() => import('../../components/admin/LogsReports.jsx'));
 
 const Fallback = () => (
   <div className="flex items-center justify-center py-16">
@@ -43,13 +38,11 @@ export default function AdminHome() {
     { id: 'applications', label: '📨 Applications',       show: can(roles, 'manageApplications'), manage: true },
     // Log a form — anyone who may fill at least one of the 8 forms.
     { id: 'logforms',     label: '📝 Log a Form',         show: canFillAnyForm,                 manage: true },
-    // Read-only / shared views — visible to viewers and scoped roles.
+    // Logs & Reports is the only read-only portal tab: it needs auth and is NOT
+    // a public navbar page. News, Activities, Birthdays, Curriculum, Missions,
+    // Dashboard are browsed through the top navbar (for any logged-in user), so
+    // they are intentionally NOT repeated here.
     { id: 'logs',         label: '📊 Logs & Reports',     show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
-    { id: 'news',         label: '📰 News',               show: can(roles, 'seeNews') },
-    { id: 'activities',   label: '🎒 Activities',         show: can(roles, 'seeActivities') },
-    { id: 'birthdays',    label: '🎂 Birthdays',          show: can(roles, 'seeBirthdays') },
-    { id: 'curriculum',   label: '📚 Curriculum',         show: can(roles, 'seeCurriculum') },
-    { id: 'missions',     label: '🌍 Missions',           show: can(roles, 'seeMissions') },
   ].filter((t) => t.show);
 
   const [tab, setTab] = useState(TABS[0]?.id);
@@ -116,13 +109,8 @@ export default function AdminHome() {
         {active.id === 'applications' && <ApplicationsAdmin />}
         {active.id === 'logforms' && <LogForms />}
 
-        {/* ── Read-only / shared ── */}
+        {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
         {active.id === 'logs' && <LogsView />}
-        {active.id === 'news' && <NewsView />}
-        {active.id === 'activities' && <ActivitiesView />}
-        {active.id === 'birthdays' && <BirthdaysView />}
-        {active.id === 'curriculum' && <CurriculumView />}
-        {active.id === 'missions' && (isAdmin ? <MissionsAdmin /> : <MissionsView />)}
       </Suspense>
     </div>
   );

@@ -134,6 +134,12 @@ details summary::-webkit-details-marker { display: none; }
 @media print {
   body { background: #fff; }
   .glass-card { box-shadow: none !important; background: #fff !important; }
+  /* Hide everything except the active report when exporting a PDF. */
+  .no-print { display: none !important; }
+  nav, header, footer { display: none !important; }
+  .report-print { border: none !important; padding: 0 !important; }
+  table { page-break-inside: auto; }
+  tr { page-break-inside: avoid; }
 }
 
 /* ─────────────── UI enhancements ─────────────── */
