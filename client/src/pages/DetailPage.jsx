@@ -17,6 +17,7 @@ export default function DetailPage({ type }) {
   // Map the route to the backend endpoint.
   const endpoint = (() => {
     if (type === 'person') return `/details/person/${params.id}`;
+    if (type === 'student') return `/details/student/${params.id}`;
     if (type === 'school') return `/details/school/${params.id}`;
     if (type === 'news') return `/details/news/${params.id}`;
     if (type === 'activity') return `/details/activity/${params.kind}/${params.id}`;
@@ -42,6 +43,7 @@ export default function DetailPage({ type }) {
       <button onClick={() => navigate(-1)} className="text-sm" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>← Back</button>
 
       {type === 'person' && <PersonView d={data} />}
+      {type === 'student' && <StudentView d={data} />}
       {type === 'school' && <SchoolView d={data} />}
       {type === 'news' && <NewsView d={data} onImg={setLightbox} />}
       {type === 'activity' && <ActivityView d={data} onImg={setLightbox} />}
@@ -70,6 +72,25 @@ function PersonView({ d }) {
         ['Email', d.email],
       ]} />
       {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Contact details are hidden for your role.</p>}
+    </div>
+  );
+}
+
+function StudentView({ d }) {
+  return (
+    <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+      <p className="eyebrow">Student</p>
+      <h1 className="font-serif text-ink text-2xl mb-3">{d.fullName}</h1>
+      <Rows rows={[
+        ['Class', d.class],
+        ['School', d.school?.name],
+        ['Birthday', d.birthday],
+        ['Father', d.fatherName],
+        ['Father contact', d.fatherContact],
+        ['Mother', d.motherName],
+        ['Mother contact', d.motherContact],
+      ]} />
+      {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Parent contact details are hidden for your role.</p>}
     </div>
   );
 }

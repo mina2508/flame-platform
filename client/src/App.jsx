@@ -40,6 +40,7 @@ export default function App() {
           <Route path="/admin" element={<ProtectedRoute><AdminHome /></ProtectedRoute>} />
           {/* Detail screens (scope/role enforced by the API) */}
           <Route path="/person/:id" element={<ProtectedRoute><DetailPage type="person" /></ProtectedRoute>} />
+          <Route path="/student/:id" element={<ProtectedRoute><DetailPage type="student" /></ProtectedRoute>} />
           <Route path="/school/:id" element={<ProtectedRoute><DetailPage type="school" /></ProtectedRoute>} />
           <Route path="/news/:id" element={<ProtectedRoute><DetailPage type="news" /></ProtectedRoute>} />
           <Route path="/activity/:kind/:id" element={<ProtectedRoute><DetailPage type="activity" /></ProtectedRoute>} />
