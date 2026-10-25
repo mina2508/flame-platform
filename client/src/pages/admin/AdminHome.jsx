@@ -7,6 +7,7 @@ import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
 import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
 import LogForms from '../../components/admin/LogForms.jsx';
 import ContentEditor from '../../components/admin/ContentEditor.jsx';
+import Subscriptions from '../../components/admin/Subscriptions.jsx';
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
@@ -43,6 +44,8 @@ export default function AdminHome() {
     // Dashboard are browsed through the top navbar (for any logged-in user), so
     // they are intentionally NOT repeated here.
     { id: 'logs',         label: '📊 Logs & Reports',     show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
+    // Manage subscriptions — any logged-in user (self-gates on having an email).
+    { id: 'subs',         label: '✉️ Subscriptions',      show: true },
   ].filter((t) => t.show);
 
   // Honor ?tab=<id> from navigation search (only if that tab is visible).
@@ -109,6 +112,7 @@ export default function AdminHome() {
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
         {active.id === 'logs' && <LogsView />}
+        {active.id === 'subs' && <Subscriptions />}
       </Suspense>
     </div>
   );
