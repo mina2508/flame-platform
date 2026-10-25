@@ -7,6 +7,7 @@ import StudentsAdmin from './StudentsAdmin.jsx';
 import TeachersAdmin from './TeachersAdmin.jsx';
 import PriestsAdmin from './PriestsAdmin.jsx';
 import ServantsAdmin from './ServantsAdmin.jsx';
+import WorkersAdmin from './WorkersAdmin.jsx';
 import DocumentsAdmin from './DocumentsAdmin.jsx';
 import MedicalTeamAdmin from './MedicalTeamAdmin.jsx';
 
@@ -84,6 +85,7 @@ export default function DatabaseAdmin() {
       <Collapsible title="🎒 Students" countEndpoint="/students" {...sec('students')}><StudentsAdmin /></Collapsible>
       <Collapsible title="⛪ Priests" countEndpoint="/people?isPriest=true" {...sec('priests')}><PriestsAdmin /></Collapsible>
       <Collapsible title="🙏 FLAME Servants" countEndpoint="/people?type=Servant" {...sec('servants')}><ServantsAdmin /></Collapsible>
+      <Collapsible title="🧑‍🔧 Workers" countEndpoint="/people?type=Worker" {...sec('workers')}><WorkersAdmin /></Collapsible>
       <Collapsible title="🏥 Medical Team" countEndpoint="/medical-team" {...sec('medical')}><MedicalTeamAdmin /></Collapsible>
 
       {/* 3 — Learning Content */}

@@ -37,6 +37,7 @@ export default function TeachersAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
+    if (!f.schoolId) { alert('A school is required for teachers.'); return; }
     setBusy(true);
     try {
       const chosenSchool = schools.find(s => s.id === f.schoolId);
@@ -108,8 +109,8 @@ export default function TeachersAdmin() {
           <input placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <div className="flex gap-2 flex-wrap">
-          <select value={f.schoolId} onChange={e => { setF({ ...f, schoolId: e.target.value, classId: '' }); loadClasses(e.target.value); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-            <option value="">School...</option>
+          <select value={f.schoolId} onChange={e => { setF({ ...f, schoolId: e.target.value, classId: '' }); loadClasses(e.target.value); }} className={inp} style={{ borderColor: 'var(--line)' }} required>
+            <option value="">School * (required)...</option>
             {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <select value={f.classId} onChange={e => setF({ ...f, classId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} disabled={!f.schoolId}>

@@ -151,7 +151,9 @@ function SchoolDetail({ school }) {
       api.get(`/schools/${school.id}/tasks`).then(r => r.data),
       cachedGet('/logs/types/school'),
       api.get(`/people?schoolId=${school.id}&light=1`).then(r => r.data),
-      cachedGet('/people?light=1'),
+      // Only people in THIS school's country are eligible for a role here
+      // (requirements §4.1). Fall back to all people if the school has no country.
+      cachedGet(school.countryId ? `/people?light=1&countryId=${school.countryId}` : '/people?light=1'),
       cachedGet('/values-classes'),
     ]);
     const val = (r, fallback) => (r.status === 'fulfilled' && r.value ? r.value : fallback);
@@ -169,9 +171,14 @@ function SchoolDetail({ school }) {
   async function assignPerson(e) {
     e.preventDefault();
     if (!assignPersonId) { alert('Select a person.'); return; }
-    await api.patch(`/people/${assignPersonId}`, { schoolId: school.id, position: assignRole });
-    setAssignPersonId(''); setAssignRole('Principal');
-    load();
+    try {
+      await api.patch(`/people/${assignPersonId}`, { schoolId: school.id, position: assignRole });
+      setAssignPersonId(''); setAssignRole('Principal');
+      load();
+    } catch (err) {
+      // Server enforces the country-match rule (409) — surface it clearly.
+      alert(err.response?.data?.error || 'Could not assign this person to the school.');
+    }
   }
   // Change a school person's role, or remove them from the school.
   async function setPersonRole(personId, position) {
@@ -352,18 +359,25 @@ function SchoolDetail({ school }) {
         <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>People & Roles ({schoolPeople.length})</h4>
         <form onSubmit={assignPerson} className="flex gap-2 flex-wrap items-center p-3 rounded-xl mb-2" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
           <select value={assignPersonId} onChange={e => setAssignPersonId(e.target.value)} className={inpSm} style={{ borderColor: 'var(--line)' }}>
-            <option value="">Select a person...</option>
-            {allPeople.map(p => (
-              <option key={p.id} value={p.id}>
-                {p.fullName}{p.isPriest ? ' (Priest)' : p.position ? ` (${p.position})` : ''}{p.schoolId === school.id ? ' — here' : p.school ? ` — ${p.school.name}` : ''}
-              </option>
-            ))}
+            <option value="">Select a person (this country only)...</option>
+            {allPeople.map(p => {
+              // Mark people who already hold a role, with their current role.
+              const hasRole = !!(p.position && p.position !== 'Other');
+              const here = p.schoolId === school.id;
+              const roleLabel = hasRole ? ` — ${p.position}${here ? ' (here)' : (p.schoolId ? ' (another school)' : '')}` : '';
+              return (
+                <option key={p.id} value={p.id}>
+                  {hasRole ? '● ' : ''}{p.fullName}{roleLabel}
+                </option>
+              );
+            })}
           </select>
           <select value={assignRole} onChange={e => setAssignRole(e.target.value)} className={inpSm} style={{ borderColor: 'var(--line)' }}>
             {SCHOOL_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
           </select>
           <button className="pill-btn pill-btn-primary text-xs">Assign to school</button>
         </form>
+        <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>Only people in this school's country are listed. ● marks people who already hold a role (shown next to their name).</p>
         {schoolPeople.length > 0 && (
           <div className="grid gap-1.5">
             {schoolPeople.map(p => (
