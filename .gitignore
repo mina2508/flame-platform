@@ -36,3 +36,11 @@ _gitsetup.cmd
 _gitpush.cmd
 _test_roles.py
 scripts/inspectSeed.mjs
+
+# Temp build/deploy helper scripts and their captured output
+_*.cmd
+_*.ps1
+_*.txt
+_*_out.txt
+server/_*.cmd
+server/_*.txt
