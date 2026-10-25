@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
+import Pagination from './Pagination.jsx';
 
 // 7-role model (+ legacy roles kept visible so existing accounts still edit).
 const ROLES = ['admin', 'viewer', 'team_member', 'resident', 'priest', 'principal', 'teacher'];
@@ -20,16 +21,24 @@ export default function UsersAdmin() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(blank);
   const [notice, setNotice] = useState(null); // {name, tempPassword, emailed}
+  // Server-side pagination (the /users endpoint returns {items,total,page,perPage}
+  // when ?page/?perPage are sent).
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
 
   async function load() {
     const [u, s, co] = await Promise.all([
-      api.get('/users').then(r => r.data),
+      api.get('/users', { params: { page, perPage } }).then(r => r.data),
       cachedGet('/schools'),
       cachedGet('/countries'),
     ]);
-    setUsers(u); setSchools(s); setCountries(co);
+    // Support both shapes (paginated object or plain array for back-compat).
+    if (Array.isArray(u)) { setUsers(u); setTotal(null); }
+    else { setUsers(u.items || []); setTotal(u.total ?? null); }
+    setSchools(s); setCountries(co);
   }
-  useEffect(() => { load(); }, []);
+  useEffect(() => { load(); }, [page, perPage]);
 
   const needsScope = form.roles.some(r => SCOPED.includes(r));
 
@@ -204,6 +213,9 @@ export default function UsersAdmin() {
           );
         })}
       </div>
+
+      <Pagination page={page} perPage={perPage} total={total}
+        onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
     </div>
   );
 }

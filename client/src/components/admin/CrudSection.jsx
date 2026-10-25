@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import Pagination from './Pagination.jsx';
 
 export default function CrudSection({ title, endpoint, fields, open: openProp, onToggle }) {
   const [items, setItems] = useState([]);
@@ -11,9 +12,18 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
   const [editId, setEditId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [busy, setBusy] = useState(false);
+  // Server-side pagination (endpoint returns {items,total,page,perPage} when
+  // ?page/?perPage are sent; falls back to a plain array otherwise).
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
 
-  async function load() { setItems((await api.get(endpoint)).data); }
-  useEffect(() => { load(); }, []);
+  async function load() {
+    const { data } = await api.get(endpoint, { params: { page, perPage } });
+    if (Array.isArray(data)) { setItems(data); setTotal(null); }
+    else { setItems(data.items || []); setTotal(data.total ?? null); }
+  }
+  useEffect(() => { load(); }, [page, perPage]);
 
   async function add(e) {
     e.preventDefault();
@@ -62,7 +72,7 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
       <button onClick={toggleShow} className="w-full text-left font-bold text-ink flex justify-between items-center"
         style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
         <span className="font-serif text-lg">{title}</span>
-        <span className="text-sm" style={{ color: 'var(--muted)' }}>{items.length} items {show ? '▲' : '▼'}</span>
+        <span className="text-sm" style={{ color: 'var(--muted)' }}>{total ?? items.length} items {show ? '▲' : '▼'}</span>
       </button>
       {show && (
         <div className="mt-4 space-y-3">
@@ -112,6 +122,8 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
               </tbody>
             </table>
           </div>
+          <Pagination page={page} perPage={perPage} total={total}
+            onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
         </div>
       )}
     </div>
