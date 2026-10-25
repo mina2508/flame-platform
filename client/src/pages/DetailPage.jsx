@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, Link } from 'react-router-dom';
 import { api, fileUrl } from '../api/client.js';
+import { useAuth } from '../lib/auth.jsx';
+import { can } from '../lib/permissions.js';
 
 // One detail screen for all searchable/clickable entities:
 //   /person/:id  /school/:id  /news/:id
@@ -9,6 +11,8 @@ import { api, fileUrl } from '../api/client.js';
 export default function DetailPage({ type }) {
   const params = useParams();
   const navigate = useNavigate();
+  const { user } = useAuth();
+  const roles = user?.roles || [];
   const [data, setData] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -45,6 +49,18 @@ export default function DetailPage({ type }) {
       {type === 'person' && <PersonView d={data} />}
       {type === 'student' && <StudentView d={data} />}
       {type === 'school' && <SchoolView d={data} />}
+      {/* Role-aware actions: people/students managed in the Database tab by
+          those allowed (admin; resident/priest for own-school teachers/students). */}
+      {(type === 'person' || type === 'student') && (can(roles, 'manageTeachers') || can(roles, 'manageStudents')) && (
+        <div className="flex gap-2">
+          <Link to="/admin?tab=database" className="pill-btn text-sm">✎ Manage in Database</Link>
+        </div>
+      )}
+      {type === 'school' && roles.includes('admin') && (
+        <div className="flex gap-2">
+          <Link to="/admin?tab=database" className="pill-btn text-sm">✎ Manage in Database</Link>
+        </div>
+      )}
       {type === 'news' && <NewsView d={data} onImg={setLightbox} />}
       {type === 'activity' && <ActivityView d={data} onImg={setLightbox} />}
 
@@ -133,7 +149,7 @@ function ActivityView({ d, onImg }) {
     <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
       <p className="eyebrow">Activity{d.kind === 'log' ? ' (logged)' : ''}{d.date ? ` · ${String(d.date).slice(0, 10)}` : ''}</p>
       <h1 className="font-serif text-ink text-2xl mb-2">{d.title}</h1>
-      {d.school?.name && <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>{d.school.name}{d.loggedBy ? ` · logged by ${d.loggedBy}` : ''}</p>}
+      {(d.school?.name || d.country) && <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>{[d.school?.name, d.country].filter(Boolean).join(' · ')}{d.loggedBy ? ` · logged by ${d.loggedBy}` : ''}</p>}
       {d.description && <p className="mb-4" style={{ whiteSpace: 'pre-wrap', color: 'var(--ink)', lineHeight: 1.6 }}>{d.description}</p>}
       {imgs.length > 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">

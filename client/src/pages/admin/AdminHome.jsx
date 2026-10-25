@@ -1,12 +1,12 @@
 import { useState, lazy, Suspense } from 'react';
 import { useAuth } from '../../lib/auth.jsx';
 import { can, hasRole, roleLabel } from '../../lib/permissions.js';
-import CrudSection from '../../components/admin/CrudSection.jsx';
 import UsersAdmin from '../../components/admin/UsersAdmin.jsx';
 import FormBuilder from '../../components/admin/FormBuilder.jsx';
 import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
 import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
 import LogForms from '../../components/admin/LogForms.jsx';
+import ContentEditor from '../../components/admin/ContentEditor.jsx';
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
@@ -98,16 +98,9 @@ export default function AdminHome() {
         {active.id === 'database' && <DatabaseAdmin />}
         {active.id === 'users' && <UsersAdmin />}
         {active.id === 'content' && (
-          <div className="space-y-4">
-            <CrudSection title="News Posts" endpoint="/news" fields={[
-              { key: 'title', label: 'Title' }, { key: 'body', label: 'Body' },
-              { key: 'postDate', label: 'Date' }, { key: 'imageUrl', label: 'Image URL' },
-            ]} />
-            <CrudSection title="Activities" endpoint="/activities" fields={[
-              { key: 'caption', label: 'Caption' }, { key: 'activityDate', label: 'Date' },
-              { key: 'scope', label: 'Scope (school/local_flame/other)' }, { key: 'summary', label: 'Summary' },
-              { key: 'imageUrl', label: 'Image URL' },
-            ]} />
+          <div className="space-y-6">
+            <ContentEditor kind="news" />
+            <ContentEditor kind="activity" />
           </div>
         )}
         {active.id === 'form' && <FormBuilder />}

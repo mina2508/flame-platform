@@ -1,0 +1,135 @@
+import { useEffect, useState } from 'react';
+import { api, fileUrl } from '../../api/client.js';
+
+// News / Activities editor with real image UPLOADS to R2 (max 5), not URLs.
+// `kind` = 'news' | 'activity'. Lists existing items with edit/delete.
+const MAX_IMAGES = 5;
+
+export default function ContentEditor({ kind }) {
+  const isNews = kind === 'news';
+  const endpoint = isNews ? '/news' : '/activities';
+  const [items, setItems] = useState([]);
+  const [schools, setSchools] = useState([]);
+  const [busy, setBusy] = useState(false);
+  const [uploading, setUploading] = useState(false);
+  const [error, setError] = useState('');
+
+  // form state
+  const [title, setTitle] = useState('');
+  const [body, setBody] = useState('');
+  const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [schoolId, setSchoolId] = useState('');
+  const [images, setImages] = useState([]); // R2 paths
+
+  function load() { api.get(endpoint).then((r) => setItems(r.data || [])).catch(() => setItems([])); }
+  useEffect(() => { load(); if (!isNews) api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {}); }, [kind]);
+
+  async function pickImages(files) {
+    setError('');
+    const room = MAX_IMAGES - images.length;
+    if (room <= 0) { setError(`Maximum ${MAX_IMAGES} images.`); return; }
+    const toUpload = [...files].slice(0, room);
+    const fd = new FormData();
+    for (const f of toUpload) fd.append('file', f);
+    setUploading(true);
+    try {
+      const { data } = await api.post('/uploads/photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setImages((p) => [...p, ...(data.urls || [])].slice(0, MAX_IMAGES));
+    } catch { setError('Upload failed. Try a smaller image.'); }
+    finally { setUploading(false); }
+  }
+
+  function reset() { setTitle(''); setBody(''); setDate(new Date().toISOString().slice(0, 10)); setSchoolId(''); setImages([]); }
+
+  async function save(e) {
+    e.preventDefault(); setError('');
+    if (!title.trim()) return setError('Title is required');
+    if (!isNews && !schoolId) return setError('School is required');
+    if (!isNews && images.length === 0) return setError('At least one photo is required for an activity');
+    const payload = isNews
+      ? { title, body, postDate: date, imageUrls: images }
+      : { title, summary: body, activityDate: date, schoolId, scope: 'school', imageUrls: images };
+    setBusy(true);
+    try { await api.post(endpoint, payload); reset(); load(); }
+    catch (err) { setError(err.response?.data?.error || 'Could not save'); }
+    finally { setBusy(false); }
+  }
+
+  async function remove(id) {
+    if (!confirm('Delete this item?')) return;
+    try { await api.delete(`${endpoint}/${id}`); load(); } catch {}
+  }
+
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  return (
+    <div className="space-y-4">
+      <form onSubmit={save} className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 18 }}>
+        <h3 className="font-serif text-ink text-lg">{isNews ? 'Post News' : 'Log an Activity'}</h3>
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Title</label>
+          <input className={inp} style={st} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isNews ? 'News headline' : 'Activity title'} />
+        </div>
+        {!isNews && (
+          <div>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>School</label>
+            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+              <option value="">Select a school…</option>
+              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+        )}
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{isNews ? 'Body' : 'Description'}</label>
+          <textarea className={inp} style={st} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
+        </div>
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Date</label>
+          <input type="date" className={inp} style={st} value={date} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setDate(e.target.value)} />
+        </div>
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>
+            Photos (upload, max {MAX_IMAGES}){!isNews ? ' — at least one required' : ''}
+          </label>
+          <input type="file" accept="image/*" multiple disabled={uploading || images.length >= MAX_IMAGES}
+            onChange={(e) => { pickImages(e.target.files); e.target.value = ''; }} className="text-sm" />
+          {uploading && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>Uploading…</span>}
+          {images.length > 0 && (
+            <div className="flex gap-2 flex-wrap mt-2">
+              {images.map((u, i) => (
+                <div key={i} className="relative">
+                  <img src={fileUrl(u)} alt="" className="w-16 h-16 object-cover rounded-lg" />
+                  <button type="button" onClick={() => setImages((p) => p.filter((_, j) => j !== i))}
+                    className="absolute -top-1 -right-1 w-5 h-5 rounded-full text-xs" style={{ background: 'var(--danger)', color: '#fff', border: 'none', cursor: 'pointer' }}>×</button>
+                </div>
+              ))}
+            </div>
+          )}
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{images.length}/{MAX_IMAGES} uploaded</p>
+        </div>
+        {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
+        <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (isNews ? 'Publish' : 'Save activity')}</button>
+      </form>
+
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+        <h3 className="font-serif text-ink text-lg mb-3">{isNews ? 'Published news' : 'Activities'} ({items.length})</h3>
+        <div className="space-y-2">
+          {items.map((it) => (
+            <div key={it.id} className="flex items-center justify-between gap-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+              <div className="flex items-center gap-3 min-w-0">
+                {(it.imageUrl || it.localPath) && <img src={fileUrl(it.localPath || it.imageUrl)} alt="" className="w-12 h-12 object-cover rounded-lg shrink-0" />}
+                <div className="min-w-0">
+                  <div className="text-sm font-bold text-ink truncate">{it.title || it.caption || 'Untitled'}</div>
+                  <div className="text-xs" style={{ color: 'var(--muted)' }}>{String(it.postDate || it.activityDate || '').slice(0, 10)}</div>
+                </div>
+              </div>
+              <button onClick={() => remove(it.id)} className="text-xs shrink-0" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>
+            </div>
+          ))}
+          {!items.length && <p className="text-sm" style={{ color: 'var(--muted)' }}>Nothing yet.</p>}
+        </div>
+      </div>
+    </div>
+  );
+}
