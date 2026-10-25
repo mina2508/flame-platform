@@ -177,6 +177,50 @@ export const FR = {
   'Service updates for our function family.': 'Nouvelles du service pour notre famille.',
   'Joyful moments from our function family.': 'Moments joyeux de notre famille.',
   'No news yet.': "Aucune actualité pour l'instant.", 'No activities yet.': 'Aucune activité pour le moment.',
+
+  // ── World Map page ──
+  'World Missions': 'Missions mondiales', 'Mission Map': 'Carte des missions',
+  'Interactive map of FLAME schools and mission locations.':
+    'Carte interactive des écoles FLAME et des lieux de mission.',
+  'City / Region': 'Ville / Région', 'All Countries': 'Tous les pays', 'All Cities': 'Toutes les villes',
+  'Clear filters ✕': 'Effacer les filtres ✕', 'locations': 'lieux', 'countries': 'pays',
+  'Tip: click a 🌍 country bubble on the map to view its schools.':
+    'Astuce : cliquez sur une bulle 🌍 de pays sur la carte pour voir ses écoles.',
+  'View schools': 'Voir les écoles', 'Active': 'Actif', 'Inactive': 'Inactif',
+  'people': 'personnes', '≈ approximate (no exact coordinates)': '≈ approximatif (pas de coordonnées exactes)',
+
+  // ── Admin: documents / curriculum ──
+  'Upload a PDF (≤12MB) and assign it to multiple classes and schools.':
+    'Téléversez un PDF (≤12 Mo) et attribuez-le à plusieurs classes et écoles.',
+  'Assign to Schools': 'Attribuer aux écoles', 'ASSIGN TO SCHOOLS': 'ATTRIBUER AUX ÉCOLES',
+  'Assign to Classes': 'Attribuer aux classes', 'ASSIGN TO CLASSES': 'ATTRIBUER AUX CLASSES',
+  '(select schools first)': '(sélectionnez les écoles d’abord)',
+  '+ Upload & Assign': '+ Téléverser et attribuer', 'Uploading…': 'Téléversement…',
+  'Edit assignments': 'Modifier les attributions', 'Save assignments': 'Enregistrer les attributions',
+  'Choose File': 'Choisir un fichier', 'No file chosen': 'Aucun fichier choisi',
+  'Arabic': 'Arabe', 'French': 'Français', 'English': 'Anglais',
+
+  // ── Admin: common form placeholders / labels ──
+  'Title *': 'Titre *', 'Full name *': 'Nom complet *', 'Full name': 'Nom complet',
+  'Specialty': 'Spécialité', 'Contact': 'Contact', 'Name of presenter': 'Nom du présentateur',
+  'Session topic': 'Sujet de la session', 'Activity title': "Titre de l'activité",
+  'What happened': "Ce qui s'est passé", 'Mission title *': 'Titre de la mission *',
+  'Enter mission type *': 'Saisir le type de mission *', 'Number of people': 'Nombre de personnes',
+  'Duration (days)': 'Durée (jours)', 'Anonymous count': 'Nombre anonyme', 'Mission summary': 'Résumé de la mission',
+  'Start': 'Début', 'End': 'Fin', 'Start date': 'Date de début', 'End date': 'Date de fin',
+  'Assigned country...': 'Pays attribué...', 'Field label (e.g. Phone Number)': 'Libellé du champ (ex. Numéro de téléphone)',
+  'Ongoing missions mark their members as unavailable': 'Les missions en cours marquent leurs membres comme indisponibles',
+
+  // ── Admin: content editor (news/activities) ──
+  'Publish': 'Publier', 'Save changes': 'Enregistrer les modifications', 'Save activity': "Enregistrer l'activité",
+  'Upload failed. Try a smaller image.': 'Échec du téléversement. Essayez une image plus petite.',
+  'Photo upload failed': 'Échec du téléversement de la photo',
+
+  // ── Admin: misc ──
+  'A priest is mainly assigned to a country, can also serve as principal/teacher/resident, and may be linked to a school.':
+    "Un prêtre est principalement affecté à un pays, peut aussi être directeur/enseignant/résident, et peut être lié à une école.",
+  'Principal': 'Directeur', 'Resident': 'Résident', 'Servant': 'Serviteur',
+  'Available': 'Disponible', 'Unavailable': 'Indisponible', 'Content': 'Contenu',
 };
 
 // Prefix patterns: for text nodes whose English part is a fixed label followed
