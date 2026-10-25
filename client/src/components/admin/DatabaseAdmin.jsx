@@ -17,7 +17,6 @@ const GROUPS = [
   { step: 1, icon: '🌍', title: 'Locations & Structure', blurb: 'Set these up first. Everything else (people, classes) links to a country and school.' },
   { step: 2, icon: '👥', title: 'People', blurb: 'Add teachers, students, priests and servants. Each links to a country/school above.' },
   { step: 3, icon: '📚', title: 'Learning Content', blurb: 'Curriculum, values and formation materials. (Daily logs like Morning Assembly are filed under "Log a Form".)' },
-  { step: 4, icon: '⚙️', title: 'Other', blurb: 'Supporting records that don’t fit the categories above.' },
 ];
 
 function GroupHeader({ group }) {
@@ -90,17 +89,9 @@ export default function DatabaseAdmin() {
       {/* 3 — Learning Content */}
       <GroupHeader group={GROUPS[2]} />
       <Collapsible title="📚 Curriculum, Values & Formation" {...sec('docs')}><DocumentsAdmin /></Collapsible>
-      {/* Morning Assembly is logged via the "Log a Form" tab (it's a daily log,
-          not a database building-block), so it's no longer duplicated here. */}
-
-      {/* 4 — Other */}
-      <GroupHeader group={GROUPS[3]} />
-      <CrudSection title="⚙️ Miscellaneous" endpoint="/misc" {...sec('misc')} fields={[
-        { key: 'category', label: 'Category' },
-        { key: 'label', label: 'Label' },
-        { key: 'value', label: 'Value' },
-        { key: 'notes', label: 'Notes' },
-      ]} />
+      {/* Daily logs (Morning Assembly, Values/Formation sessions, visitations,
+          follow-ups, medical, activities) are filed under the "Log a Form" tab,
+          not here. The "Other / Miscellaneous" scratch section was removed too. */}
     </div>
   );
 }
