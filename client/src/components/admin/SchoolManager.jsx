@@ -313,39 +313,18 @@ function SchoolDetail({ school }) {
 
   return (
     <div className="p-3 pt-0 space-y-3">
-      {/* Create a school-level log / task (medical log, principals visit, task...) */}
-      <div>
-        <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Add Log / Task</h4>
-        <form onSubmit={createLog} className="grid gap-2 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
-          <div className="flex gap-2 flex-wrap">
-            <select value={logForm.logTypeId} onChange={e => setLogForm({ ...logForm, logTypeId: e.target.value })} className={inpSm} style={{ borderColor: 'var(--line)' }} required>
-              {schoolLogTypes.map(t => <option key={t.id} value={t.id}>{t.icon} {t.label}</option>)}
-            </select>
-            <DateField value={logForm.logDate} onChange={v => setLogForm({ ...logForm, logDate: v })} max={logForm.status === 'expected' ? undefined : today} placeholder="Date *" required />
-            <select value={logForm.status} onChange={e => setLogForm({ ...logForm, status: e.target.value })} className={inpSm} style={{ borderColor: 'var(--line)' }}>
-              {STATUSES.map(s => <option key={s} value={s}>{STATUS_LABEL[s]}</option>)}
-            </select>
-          </div>
-          {/* When logging a Values Class, pick which values class */}
-          {logForm.logTypeId === 'values_class' && (
-            <select value={logForm.valuesClassId} onChange={e => setLogForm({ ...logForm, valuesClassId: e.target.value })} className={inpSm} style={{ borderColor: 'var(--line)' }} required>
-              <option value="">Select values class *...</option>
-              {valuesClasses.map(v => <option key={v.id} value={v.id}>{v.title}</option>)}
-            </select>
-          )}
-          <textarea placeholder="Summary * (what happened / what to do)" value={logForm.summary} onChange={e => setLogForm({ ...logForm, summary: e.target.value })} className={inpSm} rows={2} style={{ borderColor: 'var(--line)' }} required />
-          <label className="flex items-center gap-2 text-xs cursor-pointer" style={{ color: 'var(--muted)' }}>
-            <input type="checkbox" checked={logForm.showOnDashboard} onChange={e => setLogForm({ ...logForm, showOnDashboard: e.target.checked })} />
-            Show on dashboard
-          </label>
-          <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Add Entry</button>
-        </form>
+      {/* Daily logging now happens ONLY through the "Log a Form" tab (the 8
+          structured forms). The old free-text "Add Log / Task" entry has been
+          retired so Dashboard and Reports share one source of truth. Any legacy
+          entries below stay viewable/removable. */}
+      <div className="text-xs px-3 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', color: 'var(--muted)', border: '1px solid var(--line)' }}>
+        To record school activity (morning assembly, values, visitations, medical, activities, follow-ups), use the <strong>Log a Form</strong> tab. The dashboard and reports are built from those entries.
       </div>
 
-      {/* School-level logs/tasks — view, edit, delete */}
-      {board && (
+      {/* Legacy school-level logs — view/delete only (no new entries) */}
+      {board && board.logs.length > 0 && (
         <div>
-          <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Logs & Tasks ({board.logs.length})</h4>
+          <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Legacy logs ({board.logs.length})</h4>
           {board.logs.length === 0 ? (
             <p className="text-xs" style={{ color: 'var(--muted)' }}>No logs or tasks yet.</p>
           ) : (

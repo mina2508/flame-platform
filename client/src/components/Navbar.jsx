@@ -11,13 +11,16 @@ const links = [
   { to: '/news', key: 'nav.news' },
   { to: '/curriculum', key: 'nav.curriculum' },
   { to: '/birthdays', key: 'nav.birthdays' },
-  { to: '/missions', key: 'nav.missions' },
+  // Missions is admin-only (adminOnly flag filters it below).
+  { to: '/missions', key: 'nav.missions', adminOnly: true },
   { to: '/map', key: 'nav.map' },
 ];
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { t, lang, setLang } = useI18n();
+  const isAdmin = Array.isArray(user?.roles) && user.roles.includes('admin');
+  const visibleLinks = links.filter((l) => !l.adminOnly || isAdmin);
   const navigate = useNavigate();
   const { pathname } = useLocation();
   const [open, setOpen] = useState(false);
@@ -46,7 +49,7 @@ export default function Navbar() {
 
       {/* Desktop links */}
       <nav className="glass-card hidden lg:flex items-center gap-1 px-2 py-1.5" style={{ borderRadius: 999 }}>
-        {links.map((l) => (
+        {visibleLinks.map((l) => (
           <Link key={l.to} to={l.to} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all" style={linkStyle(pathname === l.to)}>
             {t(l.key)}
           </Link>
@@ -76,7 +79,7 @@ export default function Navbar() {
       {/* Mobile menu */}
       {open && (
         <nav className="glass-card lg:hidden absolute top-16 right-0 flex flex-col gap-1 p-3 w-56" style={{ borderRadius: 18 }}>
-          {links.map((l) => (
+          {visibleLinks.map((l) => (
             <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="px-3 py-2 rounded-xl text-sm font-bold" style={linkStyle(pathname === l.to)}>
               {t(l.key)}
             </Link>

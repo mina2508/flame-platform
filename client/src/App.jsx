@@ -37,7 +37,7 @@ export default function App() {
           <Route path="/curriculum" element={<Curriculum />} />
           <Route path="/birthdays" element={<Birthdays />} />
           <Route path="/map" element={<WorldMap />} />
-          <Route path="/missions" element={<Missions />} />
+          <Route path="/missions" element={<ProtectedRoute role="admin"><Missions /></ProtectedRoute>} />
           <Route path="/login" element={<Login />} />
           <Route path="/admin" element={<ProtectedRoute><AdminHome /></ProtectedRoute>} />
           {/* Detail screens (scope/role enforced by the API) */}

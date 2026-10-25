@@ -1,7 +1,7 @@
 import { Navigate } from 'react-router-dom';
 import { useAuth } from '../lib/auth.jsx';
 
-export default function ProtectedRoute({ children }) {
+export default function ProtectedRoute({ children, role }) {
   const { user, loading } = useAuth();
   if (loading)
     return (
@@ -10,5 +10,10 @@ export default function ProtectedRoute({ children }) {
       </div>
     );
   if (!user) return <Navigate to="/login" />;
+  // Optional role gate (e.g. Missions is admin-only). Send others home.
+  if (role) {
+    const roles = Array.isArray(user.roles) ? user.roles : [];
+    if (!roles.includes(role)) return <Navigate to="/" />;
+  }
   return children;
 }
