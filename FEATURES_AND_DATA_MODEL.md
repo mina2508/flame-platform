@@ -54,7 +54,7 @@ AppSheet admin + GitHub Pages public site backed by Google Sheets).
 
 ---
 
-## 3. Data Model (relational / PostgreSQL)
+## 3. Data Model (relational / Cloudflare D1 — SQLite)
 
 ```
 users
@@ -62,7 +62,9 @@ users
   name
   email (unique)
   password_hash
-  role            enum: admin | supervisor | teacher | viewer
+  role            7-role model: admin | viewer | team_member | resident |
+                  priest | principal | teacher  (comma-separated; a user may
+                  hold more than one)
   created_at
 
 schools
@@ -154,10 +156,12 @@ applications            -- optional, if not using Google Forms
 
 ---
 
-## 4. MongoDB alternative (if you prefer NoSQL)
+## 4. Live schema
 
-Collections mirror the tables above. `mission_logs` embeds `task_records` as a
-subdocument array (common access pattern = read a log with all its tasks):
+The live schema is defined in `flame-cloudflare/*.sql` and runs on Cloudflare
+D1 (SQLite). See `migrate-v1v2.sql` for the v2 additions (7-role scoping,
+structured forms, timetables, subscriptions, etc.). Example of a mission log
+with its embedded task records (as returned by the API):
 
 ```json
 {
@@ -176,5 +180,5 @@ subdocument array (common access pattern = read a log with all its tasks):
 }
 ```
 
-Reference collections (`schools`, `people`, `logTypes`, `curriculumFiles`,
-`activities`, `newsPosts`) stay separate and are joined via `$lookup` or in code.
+Reference tables (`schools`, `people`, `logTypes`, `curriculum`, `activities`,
+`newsPosts`) are separate and joined via SQL in the Worker query helpers.

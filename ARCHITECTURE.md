@@ -4,96 +4,79 @@
 
 ```
 ┌─────────────────────────┐     HTTPS/JSON      ┌──────────────────────────┐
-│  React (Vite) frontend  │  ◄───────────────►  │  Node.js + Express API   │
+│  React (Vite) frontend  │  ◄───────────────►  │  Cloudflare Worker (Hono)│
 │  - Public site          │                     │  - REST endpoints        │
-│  - Admin panel (auth)   │                     │  - JWT auth + roles      │
-└─────────────────────────┘                     │  - Business logic        │
-                                                 └───────────┬──────────────┘
-                                                             │ Prisma / Mongoose
-                                                             ▼
-                                                 ┌──────────────────────────┐
-                                                 │  PostgreSQL (or MongoDB)  │
-                                                 └──────────────────────────┘
-            File uploads (images / PDFs) ──► local /uploads or S3/Drive
+│  - Admin panel (auth)    │                     │  - JWT auth + 7 roles    │
+│  (Vercel)               │                     │  - Business logic        │
+└─────────────────────────┘                     └──────┬────────────┬──────┘
+                                                        │            │
+                                             D1 (SQLite)│            │ R2 (object storage)
+                                                        ▼            ▼
+                                          ┌──────────────────┐  ┌──────────────────┐
+                                          │  flame-db (D1)   │  │ flame-uploads(R2)│
+                                          └──────────────────┘  └──────────────────┘
+            File uploads (images / PDFs) ──► Cloudflare R2 (served via the Worker)
 ```
 
-- **Frontend**: React + Vite, React Router, TanStack Query (data fetching),
-  Tailwind for styling, Chart/calendar libs for dashboard & birthdays.
-- **Backend**: Node.js + Express, JWT auth, role middleware, Zod validation.
-- **DB layer**: Prisma (Postgres) — swappable with Mongoose (Mongo).
-- **Auth**: email + password → JWT access token; role-gated admin routes.
+- **Frontend**: React + Vite, React Router, Axios, Tailwind, Leaflet (map),
+  jsPDF/html2canvas (report export). Deployed on **Vercel** (auto-deploy on push
+  to `main`). Installable PWA with offline form queueing for Morning Assembly
+  and Classroom Visitation.
+- **Backend**: a single **Cloudflare Worker** using **Hono**, JWT auth, and a
+  7-role permission model. Scheduled (cron) handler runs weekly/monthly email
+  digests.
+- **Database**: **Cloudflare D1** (SQLite) — `flame-db`.
+- **Storage**: **Cloudflare R2** — `flame-uploads` (images/PDFs served through
+  the Worker).
+- **Email**: Brevo free tier (transactional + digests), with a Resend fallback.
+- **Auth**: username/email + password → JWT access token; role- and
+  scope-gated admin routes.
 
 ## 2. Backend API (REST)
 
+The Worker (`flame-cloudflare/api/src/`) exposes the REST API under `/api/*`.
+Routes are organised into modules registered from `index.js`:
+
 ```
-Auth
-  POST   /api/auth/login
-  POST   /api/auth/register        (admin only)
-  GET    /api/auth/me
-
-Schools
-  GET    /api/schools
-  POST   /api/schools              (admin)
-  PATCH  /api/schools/:id          (admin)
-  DELETE /api/schools/:id          (admin)
-
-People
-  GET    /api/people?schoolId=&type=
-  POST   /api/people               (admin|supervisor)
-  PATCH  /api/people/:id
-  DELETE /api/people/:id
-
-Log types
-  GET    /api/log-types
-
-Mission logs
-  GET    /api/logs?from=&to=&schoolId=&typeId=&status=
-  POST   /api/logs                 (teacher|supervisor|admin)
-  GET    /api/logs/:id             (includes task records)
-  PATCH  /api/logs/:id
-  DELETE /api/logs/:id
-
-Dashboard (public, read-only, aggregated)
-  GET    /api/dashboard/summary?from=&to=&schoolId=&typeId=&status=
-         -> KPI cards, schools×missions table, by-category, by-school,
-            expected vs actual, completion signal
-
-Curriculum
-  GET    /api/curriculum?q=&folder=
-  POST   /api/curriculum           (admin)   (multipart upload)
-  DELETE /api/curriculum/:id       (admin)
-
-Activities
-  GET    /api/activities
-  POST   /api/activities           (admin|supervisor) (multipart)
-  DELETE /api/activities/:id
-
-News
-  GET    /api/news
-  POST   /api/news                 (admin|supervisor) (multipart)
-  PATCH  /api/news/:id
-  DELETE /api/news/:id
-
-Birthdays (derived from people.dob)
-  GET    /api/birthdays?month=&q=
-
-Applications (optional)
-  POST   /api/applications         (public)
-  GET    /api/applications         (admin)
+index.js         schools, people, students, reference CRUD (countries,
+                 residences, classes, medical-team, misc), activities, news
+                 (+ drafts/publish), birthdays, map, form-fields, applications,
+                 documents (curriculum/values/formation), morning-assembly
+accounts.js      /api/auth/login, change/forgot/reset password, scoped user CRUD
+logs.js          mission logs + dashboard summary
+forms.js         the 8 structured log forms + admin-editable question/value lists
+reports.js       the 11 report types (date-range aggregation, colour key)
+search.js        global scope-aware search (schools/people/students/news/activities)
+details.js       detail endpoints (person/student/school/news/activity)
+subscriptions.js email subscriptions (news/school/country/birthdays) + unsubscribe
+mailer.js        weekly/monthly digest builder (invoked by the cron handler)
+attention.js     "needs attention" panel (role-specific, scope-limited)
+timetables.js    CSV timetable upload + ministry-rule validation + visitation prefill
+uploads.js       R2 uploads + file serving
+scope.js         scope resolution (which schools/countries a user may see)
+permissions.js   the 7-role capability map
+db.js            D1 query helpers
 ```
 
-## 3. Auth & roles
+Pagination is opt-in on list endpoints: sending `?page`/`?perPage` returns
+`{ items, total, page, perPage }`; otherwise a plain array (back-compat).
 
-- JWT in `Authorization: Bearer <token>`.
-- `requireAuth` middleware verifies token, attaches `req.user`.
-- `requireRole('admin', 'supervisor')` gates write endpoints.
-- Public GET endpoints (dashboard, activities, news, curriculum, birthdays)
-  need no auth, mirroring the current public GitHub Pages site.
+## 3. Auth, roles & scope
+
+- JWT in `Authorization: Bearer <token>` (secret in the `JWT_SECRET` Worker
+  secret).
+- 7 roles: **admin, viewer, team_member, resident, priest, principal, teacher**.
+- `requireAuth` verifies the token; `requireRole(...)` gates write endpoints.
+- **Scope** (`scope.js`): global roles (admin/viewer) see everything; scoped
+  roles are limited to their assigned schools + every school in their assigned
+  countries (country assignment includes future schools automatically).
+- Public GET endpoints (dashboard, activities, news, curriculum, birthdays,
+  map) need no auth.
 
 ## 4. Dashboard computation (the heart of the app)
 
 Given `from`, `to`, optional filters:
-1. Load mission_logs (+ task_records) in range.
+1. Load mission logs (+ task records) in range.
 2. **Group into missions**: unique (responsiblePerson, school, date, logType).
 3. A mission is **completed** if all its task records are performed; else pending/partial.
 4. **Expected** per school = Σ over log types of
@@ -104,44 +87,37 @@ Given `from`, `to`, optional filters:
    - By-category breakdown and by-school progress signals
      (Strong ≥ ~85%, Growing otherwise).
 
-Keep this logic in `services/dashboardService.js` so it's unit-testable.
-
 ## 5. Folder structure
 
 ```
-flame-platform/
-  server/
-    src/
-      index.js                # express app bootstrap
-      config/ (env, db)
-      middleware/ (auth, roles, error, upload)
-      routes/ (auth, schools, people, logs, dashboard, curriculum,
-               activities, news, birthdays)
-      controllers/
-      services/ (dashboardService, birthdayService)
-      prisma/ (schema.prisma, seed.js)   # or models/ for Mongoose
-    package.json
-    .env.example
+flame-platform/                  Frontend repo (Vercel) + docs
   client/
     src/
-      main.jsx, App.jsx, router.jsx
-      api/ (axios client, hooks)
+      main.jsx, App.jsx
+      api/ (axios client)
+      lib/ (auth context, permissions, i18n, autoTranslate, offlineQueue)
       pages/
         public/ (Home, Dashboard, Activities, News, Curriculum,
-                 Birthdays, Map, Apply)
-        admin/  (Login, SchoolsAdmin, PeopleAdmin, LogsAdmin,
-                 CurriculumAdmin, ActivitiesAdmin, NewsAdmin)
-      components/ (KpiCard, SummaryTable, SchoolDrilldown, Calendar,
-                   Gallery, NewsCard, Navbar, ProtectedRoute)
-      lib/ (auth context, format)
+                 Birthdays, WorldMap, Missions)
+        admin/  (Login, AdminHome — role-aware portal)
+      components/ (KpiCard, Navbar, GlobalSearch, SyncBadge, ProtectedRoute, …)
+      components/admin/ (UsersAdmin, DatabaseAdmin, LogForms, LogsReports,
+                         Reports, Subscriptions, Timetables, Pagination, …)
+    public/ (manifest.webmanifest, sw.js, icons)   # PWA assets
     index.html, vite.config.js, package.json
-  FEATURES_AND_DATA_MODEL.md
-  ARCHITECTURE.md
-  README.md
+  README.md, ARCHITECTURE.md, FEATURES_AND_DATA_MODEL.md
+
+flame-cloudflare/                Backend (Cloudflare Worker)
+  api/
+    src/ (index.js + the modules listed in §2)
+    wrangler.toml                # D1 + R2 bindings, cron triggers, secrets
+  *.sql                          # schema + migrations
 ```
 
-## 6. Migration from Google Sheets (optional, phase 2)
+## 6. Data & migrations
 
-- Write an import script that reads the published CSV/Sheets and bulk-inserts into
-  Postgres so historical data carries over.
-- Keep image/PDF URLs (Drive) as-is initially; migrate to S3/local later.
+- The D1 schema lives in `flame-cloudflare/*.sql` (base schema + additive
+  migrations such as `migrate-v1v2.sql`). Apply with
+  `wrangler d1 execute flame-db --remote --file=<file>.sql`.
+- Historical data was imported into D1; external image URLs were migrated into
+  R2 so all media is served from Cloudflare storage.
