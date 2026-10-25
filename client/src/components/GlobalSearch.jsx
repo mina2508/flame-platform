@@ -94,7 +94,7 @@ export default function GlobalSearch() {
             <div className="mb-2">
               <div className="text-xs font-bold px-2 py-1" style={{ color: 'var(--muted)' }}>Go to</div>
               {navHits.map((t) => (
-                <button key={t.to} onClick={() => go(t.to)} className="w-full text-left px-2 py-1.5 rounded-lg text-sm hover:bg-black/5" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--ink)' }}>
+                <button key={t.to} onMouseDown={(e) => { e.preventDefault(); go(t.to); }} className="w-full text-left px-2 py-1.5 rounded-lg text-sm hover:bg-black/5" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--ink)' }}>
                   → {t.label}
                 </button>
               ))}
@@ -105,7 +105,7 @@ export default function GlobalSearch() {
             <div key={g.type} className="mb-2">
               <div className="text-xs font-bold px-2 py-1" style={{ color: 'var(--muted)' }}>{g.label}</div>
               {g.items.map((it) => (
-                <button key={it.id} onClick={() => go(it.to)} className="w-full text-left px-2 py-1.5 rounded-lg text-sm hover:bg-black/5" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--ink)' }}>
+                <button key={`${g.type}:${it.to}`} onMouseDown={(e) => { e.preventDefault(); go(it.to); }} className="w-full text-left px-2 py-1.5 rounded-lg text-sm hover:bg-black/5" style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: 'var(--ink)' }}>
                   <div className="font-medium truncate">{it.title}</div>
                   {it.subtitle && <div className="text-xs truncate" style={{ color: 'var(--muted)' }}>{it.subtitle}</div>}
                 </button>
