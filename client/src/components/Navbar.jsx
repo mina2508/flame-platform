@@ -1,6 +1,7 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { useAuth } from '../lib/auth.jsx';
+import GlobalSearch from './GlobalSearch.jsx';
 
 const links = [
   { to: '/', label: 'Home' },
@@ -45,6 +46,7 @@ export default function Navbar() {
         ))}
         {user ? (
           <>
+            <GlobalSearch />
             <Link to="/admin" className="px-3 py-1.5 rounded-full text-sm font-bold" style={{ color: 'var(--sky)' }}>Admin</Link>
             <button onClick={() => { logout(); navigate('/'); }} className="px-3 py-1.5 rounded-full text-sm font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>Logout</button>
           </>

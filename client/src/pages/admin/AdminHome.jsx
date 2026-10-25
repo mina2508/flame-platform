@@ -45,7 +45,12 @@ export default function AdminHome() {
     { id: 'logs',         label: '📊 Logs & Reports',     show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
   ].filter((t) => t.show);
 
-  const [tab, setTab] = useState(TABS[0]?.id);
+  // Honor ?tab=<id> from navigation search (only if that tab is visible).
+  const initialTab = (() => {
+    const qp = new URLSearchParams(window.location.search).get('tab');
+    return TABS.some((t) => t.id === qp) ? qp : TABS[0]?.id;
+  })();
+  const [tab, setTab] = useState(initialTab);
   const active = TABS.find((t) => t.id === tab) || TABS[0];
 
   // No tab at all would mean the account has no permissions — shouldn't happen
