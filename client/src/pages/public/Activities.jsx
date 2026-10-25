@@ -1,31 +1,58 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { SkeletonGrid } from '../../components/Loader.jsx';
 
+const PER_PAGE = 12;
+
 export default function Activities() {
   const { user } = useAuth();
   const [items, setItems] = useState([]);
+  const [total, setTotal] = useState(0);
+  const [page, setPage] = useState(1);
+  const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [error, setError] = useState(null);
+  const timer = useRef(null);
 
+  // Load a page; append when page>1, replace otherwise.
+  function load(pageNum, term, append) {
+    if (append) setLoadingMore(true); else setLoading(true);
+    api.get('/activities', { params: { page: pageNum, perPage: PER_PAGE, q: term || undefined } })
+      .then((r) => {
+        const data = r.data || {};
+        const newItems = data.items || [];
+        setTotal(data.total || 0);
+        setItems((prev) => (append ? [...prev, ...newItems] : newItems));
+      })
+      .catch(() => setError('Could not load activities. Please try again.'))
+      .finally(() => { setLoading(false); setLoadingMore(false); });
+  }
+
+  useEffect(() => { load(1, '', false); }, []);
+
+  // Debounced in-list search → resets to page 1.
   useEffect(() => {
-    let active = true;
-    setLoading(true);
-    api.get('/activities')
-      .then(r => { if (active) setItems(r.data); })
-      .catch(() => { if (active) setError('Could not load activities. Please try again.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, []);
+    clearTimeout(timer.current);
+    timer.current = setTimeout(() => { setPage(1); load(1, q, false); }, 300);
+    return () => clearTimeout(timer.current);
+  }, [q]);
+
+  function loadMore() { const next = page + 1; setPage(next); load(next, q, true); }
+
+  const inp = 'px-3 py-2 rounded-full border text-sm outline-none';
 
   return (
     <div className="space-y-6">
-      <div className="fade-up">
-        <p className="eyebrow">Latest Activities</p>
-        <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>Activities</h1>
-        <p className="mt-2" style={{ color: 'var(--muted)' }}>Joyful moments from our function family.</p>
+      <div className="fade-up flex flex-wrap items-end justify-between gap-3">
+        <div>
+          <p className="eyebrow">Latest Activities</p>
+          <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>Activities</h1>
+          <p className="mt-2" style={{ color: 'var(--muted)' }}>Joyful moments from our function family.</p>
+        </div>
+        <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search activities…" />
       </div>
 
       {loading ? (
@@ -33,32 +60,40 @@ export default function Activities() {
       ) : error ? (
         <div className="glass-card p-6 text-center" style={{ borderRadius: 20, color: 'var(--danger)' }}>{error}</div>
       ) : items.length === 0 ? (
-        <div className="glass-card p-6 text-center" style={{ borderRadius: 20, color: 'var(--muted)' }}>No activities yet.</div>
+        <div className="glass-card p-6 text-center" style={{ borderRadius: 20, color: 'var(--muted)' }}>No activities found.</div>
       ) : (
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-          {items.map((a, i) => {
-            const img = a.localPath || a.imageUrl;
-            const inner = (
-              <>
-                {img && (
-                  <div className="overflow-hidden h-52">
-                    <img src={fileUrl(img)} alt={a.title || a.caption} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+        <>
+          <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
+            {items.map((a, i) => {
+              const img = a.localPath || a.imageUrl;
+              const inner = (
+                <>
+                  {img && (
+                    <div className="overflow-hidden h-52">
+                      <img src={fileUrl(img)} alt={a.title || a.caption} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                    </div>
+                  )}
+                  <div className="p-4">
+                    <p className="text-xs" style={{ color: 'var(--muted)' }}>{String(a.activityDate || '').slice(0, 10)}</p>
+                    <p className="font-bold text-sm mt-1 text-ink">{a.title || a.caption}</p>
+                    {user && <span className="text-xs mt-1 inline-block" style={{ color: 'var(--flame)' }}>View details →</span>}
                   </div>
-                )}
-                <div className="p-4">
-                  <p className="text-xs" style={{ color: 'var(--muted)' }}>{String(a.activityDate || '').slice(0, 10)}</p>
-                  <p className="font-bold text-sm mt-1 text-ink">{a.title || a.caption}</p>
-                  {user && <span className="text-xs mt-1 inline-block" style={{ color: 'var(--flame)' }}>View details →</span>}
-                </div>
-              </>
-            );
-            const cls = 'glass-card overflow-hidden fade-up group transition-transform hover:-translate-y-1 block';
-            const st = { borderRadius: 20, animationDelay: `${i * 0.06}s` };
-            return user
-              ? <Link key={a.id} to={`/activity/content/${a.id}`} className={cls} style={st}>{inner}</Link>
-              : <div key={a.id} className={cls} style={st}>{inner}</div>;
-          })}
-        </div>
+                </>
+              );
+              const cls = 'glass-card overflow-hidden fade-up group transition-transform hover:-translate-y-1 block';
+              const st = { borderRadius: 20, animationDelay: `${(i % PER_PAGE) * 0.04}s` };
+              return user
+                ? <Link key={a.id} to={`/activity/content/${a.id}`} className={cls} style={st}>{inner}</Link>
+                : <div key={a.id} className={cls} style={st}>{inner}</div>;
+            })}
+          </div>
+          <div className="text-center">
+            <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>Showing {items.length} of {total}</p>
+            {items.length < total && (
+              <button onClick={loadMore} disabled={loadingMore} className="pill-btn text-sm">{loadingMore ? 'Loading…' : 'Load more'}</button>
+            )}
+          </div>
+        </>
       )}
     </div>
   );
