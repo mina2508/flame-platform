@@ -1,4 +1,5 @@
 import { createContext, useContext, useEffect, useState } from 'react';
+import { applyLanguage } from './autoTranslate.js';
 
 // Lightweight i18n (requirements §10). English + French. The chosen language is
 // remembered in localStorage; default is English (per-country default language
@@ -55,7 +56,13 @@ const I18nContext = createContext(null);
 
 export function I18nProvider({ children }) {
   const [lang, setLang] = useState(() => localStorage.getItem('flame_lang') || 'en');
-  useEffect(() => { localStorage.setItem('flame_lang', lang); document.documentElement.lang = lang; }, [lang]);
+  useEffect(() => {
+    localStorage.setItem('flame_lang', lang);
+    document.documentElement.lang = lang;
+    // App-wide DOM translation so every screen (dashboard, admin database,
+    // buttons, headers) switches language — not just the t()-wired strings.
+    applyLanguage(lang);
+  }, [lang]);
   const t = (key, fallback) => (STRINGS[lang] && STRINGS[lang][key]) || STRINGS.en[key] || fallback || key;
   return <I18nContext.Provider value={{ lang, setLang, t }}>{children}</I18nContext.Provider>;
 }
