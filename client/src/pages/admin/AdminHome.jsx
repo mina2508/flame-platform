@@ -1,6 +1,6 @@
 import { useState, lazy, Suspense } from 'react';
 import { useAuth } from '../../lib/auth.jsx';
-import { can, hasRole, roleLabel } from '../../lib/permissions.js';
+import { can, capScope, hasRole, roleLabel } from '../../lib/permissions.js';
 import UsersAdmin from '../../components/admin/UsersAdmin.jsx';
 import FormBuilder from '../../components/admin/FormBuilder.jsx';
 import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
@@ -9,11 +9,16 @@ import LogForms from '../../components/admin/LogForms.jsx';
 import ContentEditor from '../../components/admin/ContentEditor.jsx';
 import Subscriptions from '../../components/admin/Subscriptions.jsx';
 import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
+import Timetables from '../../components/admin/Timetables.jsx';
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
 // via the top navbar like any other logged-in user — not repeated here.
 const LogsView = lazy(() => import('../../components/admin/LogsReports.jsx'));
+
+// Timetable tab is a management tab unless the strongest scope is 'view'
+// (principals view but cannot upload).
+const scopeIsManage = (roles) => capScope(roles, 'uploadTimetable') !== 'view';
 
 const Fallback = () => (
   <div className="flex items-center justify-center py-16">
@@ -40,6 +45,8 @@ export default function AdminHome() {
     { id: 'applications', label: '📨 Applications',       show: can(roles, 'manageApplications'), manage: true },
     // Log a form — anyone who may fill at least one of the 8 forms.
     { id: 'logforms',     label: '📝 Log a Form',         show: canFillAnyForm,                 manage: true },
+    // Timetables — upload roles manage; principals get read-only ('view' scope).
+    { id: 'timetables',   label: '📅 Timetables',         show: can(roles, 'uploadTimetable'),  manage: scopeIsManage(roles) },
     // Logs & Reports is the only read-only portal tab: it needs auth and is NOT
     // a public navbar page. News, Activities, Birthdays, Curriculum, Missions,
     // Dashboard are browsed through the top navbar (for any logged-in user), so
@@ -112,6 +119,7 @@ export default function AdminHome() {
         {active.id === 'form' && <FormBuilder />}
         {active.id === 'applications' && <ApplicationsAdmin />}
         {active.id === 'logforms' && <LogForms />}
+        {active.id === 'timetables' && <Timetables />}
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
         {active.id === 'logs' && <LogsView />}

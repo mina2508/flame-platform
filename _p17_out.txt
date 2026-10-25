@@ -1,0 +1,6 @@
+[main 9535ffe] feat(i18n): Slice 5a - English/French i18n foundation (context + EN/FR dictionary + navbar language toggle, remembered), applied to nav and News/Activities
+ 5 files changed, 108 insertions(+), 25 deletions(-)
+ create mode 100644 client/src/lib/i18n.jsx
+To https://github.com/mina2508/flame-platform.git
+   6c74ebf..9535ffe  main -> main
+P17-DONE-MARK-4410 

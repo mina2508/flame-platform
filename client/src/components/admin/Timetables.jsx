@@ -1,0 +1,236 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../../api/client.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { capScope } from '../../lib/permissions.js';
+
+// Timetables (requirements §13). Upload a school's weekly timetable as CSV,
+// validate it against the country's Ministry rules, then save a versioned
+// timetable. The active timetable powers Classroom Visitation pre-fill. Roles
+// with only 'view' scope (principal) see the grids but cannot upload.
+const DAY_NAMES = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
+const SAMPLE = `class,day,period,start,end,subject,teacher
+JHS 1,Monday,1,08:00,08:45,Mathematics,Ama Darko
+JHS 1,Monday,2,08:45,09:30,English,Ama Darko
+JHS 1,Tuesday,1,08:00,08:45,Science,Kofi Mensah`;
+
+export default function Timetables() {
+  const { user } = useAuth();
+  const roles = user?.roles || [];
+  const scope = capScope(roles, 'uploadTimetable'); // 'own' | true | 'view' | false
+  const canUpload = scope === true || scope === 'own' || scope === 'all';
+
+  const [schools, setSchools] = useState([]);
+  const [schoolId, setSchoolId] = useState('');
+  const [csv, setCsv] = useState('');
+  const [preview, setPreview] = useState(null);
+  const [list, setList] = useState([]);
+  const [grid, setGrid] = useState(null);
+  const [busy, setBusy] = useState(false);
+  const [msg, setMsg] = useState('');
+  const [err, setErr] = useState('');
+  const fileRef = useRef(null);
+
+  useEffect(() => {
+    api.get('/schools').then((r) => {
+      const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
+      setSchools(items);
+      if (items[0] && !schoolId) setSchoolId(items[0].id);
+    }).catch(() => {});
+  }, []);
+
+  function loadList(sid) {
+    if (!sid) { setList([]); return; }
+    api.get(`/timetables?schoolId=${sid}`).then((r) => setList(r.data || [])).catch(() => setList([]));
+  }
+  useEffect(() => { loadList(schoolId); setGrid(null); setPreview(null); }, [schoolId]);
+
+  function onFile(e) {
+    const f = e.target.files?.[0];
+    if (!f) return;
+    const reader = new FileReader();
+    reader.onload = () => { setCsv(String(reader.result || '')); setPreview(null); };
+    reader.readAsText(f);
+  }
+
+  async function doPreview() {
+    setErr(''); setMsg(''); setBusy(true); setPreview(null);
+    try {
+      const { data } = await api.post('/timetables/preview', { schoolId, csv });
+      setPreview(data);
+    } catch (e) { setErr(e.response?.data?.error || 'Preview failed'); }
+    finally { setBusy(false); }
+  }
+
+  async function doSave(force = false) {
+    setErr(''); setMsg(''); setBusy(true);
+    try {
+      const { data } = await api.post(`/timetables${force ? '?force=1' : ''}`, { schoolId, csv });
+      setMsg(`Saved timetable v${data.version} (${data.saved} rows).${data.warnings?.length ? ` ${data.warnings.length} warning(s).` : ''}`);
+      setCsv(''); setPreview(null); if (fileRef.current) fileRef.current.value = '';
+      loadList(schoolId);
+    } catch (e) {
+      const d = e.response?.data;
+      if (d?.errors?.length || d?.parseErrors?.length) {
+        setPreview({ rows: [], parseErrors: d.parseErrors || [], errors: d.errors || [], warnings: d.warnings || [], summary: {} });
+        setErr('Validation failed — fix errors or Save anyway.');
+      } else setErr(d?.error || 'Save failed');
+    } finally { setBusy(false); }
+  }
+
+  function viewGrid(id) {
+    api.get(`/timetables/${id}`).then((r) => setGrid(r.data)).catch(() => setErr('Could not load timetable'));
+  }
+  async function remove(id) {
+    if (!window.confirm('Delete this timetable version?')) return;
+    try { await api.delete(`/timetables/${id}`); if (grid?.id === id) setGrid(null); loadList(schoolId); }
+    catch (e) { setErr(e.response?.data?.error || 'Delete failed'); }
+  }
+
+  const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  const hasErrors = preview && (preview.parseErrors?.length || preview.errors?.length);
+
+  return (
+    <div className="space-y-4">
+      <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
+        <div>
+          <h3 className="font-serif text-ink text-lg">School timetables</h3>
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
+            Upload a CSV per school year. Validated against Ministry rules; the active version pre-fills Classroom Visitation.
+          </p>
+        </div>
+
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="text-sm font-bold text-ink">School</label>
+          <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </div>
+
+        {canUpload && (
+          <div className="space-y-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+            <div className="flex items-center gap-2 flex-wrap">
+              <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={onFile} className="text-sm" />
+              <button className="text-xs underline" style={{ color: 'var(--muted)', cursor: 'pointer', background: 'none', border: 'none' }}
+                onClick={() => setCsv(SAMPLE)}>Insert sample</button>
+            </div>
+            <textarea className={inp + ' w-full font-mono'} style={{ ...st, minHeight: 120 }} value={csv}
+              onChange={(e) => { setCsv(e.target.value); setPreview(null); }}
+              placeholder="class,day,period,start,end,subject,teacher" />
+            <div className="flex items-center gap-2 flex-wrap">
+              <button disabled={!csv || !schoolId || busy} onClick={doPreview}
+                className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)', opacity: (!csv || busy) ? 0.5 : 1 }}>
+                Validate
+              </button>
+              <button disabled={!csv || !schoolId || busy || hasErrors} onClick={() => doSave(false)}
+                className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: 'none', background: 'var(--flame)', color: '#fff', opacity: (!csv || busy || hasErrors) ? 0.5 : 1 }}>
+                Save timetable
+              </button>
+              {hasErrors && (
+                <button disabled={busy} onClick={() => doSave(true)}
+                  className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: '1px solid var(--danger)', background: 'transparent', color: 'var(--danger)' }}>
+                  Save anyway
+                </button>
+              )}
+            </div>
+          </div>
+        )}
+        {!canUpload && scope === 'view' && (
+          <p className="text-xs" style={{ color: 'var(--muted)' }}>You can view timetables for your school but not upload them.</p>
+        )}
+
+        {msg && <p className="text-sm" style={{ color: 'var(--good, #1a7f4b)' }}>{msg}</p>}
+        {err && <p className="text-sm" style={{ color: 'var(--danger)' }}>{err}</p>}
+
+        {preview && (
+          <div className="space-y-2">
+            {preview.parseErrors?.length > 0 && (
+              <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(200,40,40,0.08)', color: 'var(--danger)' }}>
+                <b>Parse errors:</b>
+                <ul className="list-disc ml-5">{preview.parseErrors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+              </div>
+            )}
+            {preview.errors?.length > 0 && (
+              <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(200,40,40,0.08)', color: 'var(--danger)' }}>
+                <b>Ministry rule errors:</b>
+                <ul className="list-disc ml-5">{preview.errors.map((e, i) => <li key={i}>{e}</li>)}</ul>
+              </div>
+            )}
+            {preview.warnings?.length > 0 && (
+              <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
+                <b>Warnings:</b>
+                <ul className="list-disc ml-5">{preview.warnings.map((w, i) => <li key={i}>{w}</li>)}</ul>
+              </div>
+            )}
+            {preview.rows?.length > 0 && <GridTable rows={preview.rows} title={`Preview — ${preview.rows.length} rows`} />}
+          </div>
+        )}
+      </div>
+
+      {/* Saved versions */}
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
+        <h3 className="font-serif text-ink text-lg mb-2">Saved timetables</h3>
+        {list.length === 0 ? (
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>No timetables uploaded for this school yet.</p>
+        ) : (
+          <ul className="text-sm space-y-2">
+            {list.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-2 p-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+                <span style={{ color: 'var(--ink)' }}>
+                  v{t.version} · {t.rowCount} rows · {String(t.createdAt || '').slice(0, 10)}
+                  {t.active && <span className="ml-2 px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--flame)', color: '#fff' }}>Active</span>}
+                </span>
+                <span className="flex gap-2">
+                  <button onClick={() => viewGrid(t.id)} className="text-xs underline" style={{ color: 'var(--flame)', background: 'none', border: 'none', cursor: 'pointer' }}>View</button>
+                  {canUpload && <button onClick={() => remove(t.id)} className="text-xs underline" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {grid && (
+          <div className="mt-4">
+            <GridTable rows={grid.rows} title={`${grid.school?.name || ''} — v${grid.version}`} />
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}
+
+// Weekly grid rendered as a simple table grouped by day.
+function GridTable({ rows, title }) {
+  const byDay = useMemo(() => {
+    const m = {};
+    for (const r of rows) { (m[r.day] ||= []).push(r); }
+    return m;
+  }, [rows]);
+  const days = Object.keys(byDay).map(Number).sort((a, b) => a - b);
+  return (
+    <div>
+      {title && <div className="text-sm font-bold text-ink mb-2">{title}</div>}
+      <div className="overflow-x-auto">
+        <table className="text-xs w-full" style={{ borderCollapse: 'collapse' }}>
+          <thead>
+            <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+              <th className="p-1">Day</th><th className="p-1">Period</th><th className="p-1">Time</th>
+              <th className="p-1">Class</th><th className="p-1">Subject</th><th className="p-1">Teacher</th>
+            </tr>
+          </thead>
+          <tbody>
+            {days.map((d) => byDay[d].map((r, i) => (
+              <tr key={`${d}-${i}`} style={{ borderTop: '1px solid var(--line)' }}>
+                <td className="p-1">{i === 0 ? (r.dayName || DAY_NAMES[d] || d) : ''}</td>
+                <td className="p-1">{r.period ?? ''}</td>
+                <td className="p-1">{[r.startTime, r.endTime].filter(Boolean).join('–')}</td>
+                <td className="p-1">{r.className}</td>
+                <td className="p-1">{r.subject}</td>
+                <td className="p-1">{r.teacherName || ''}</td>
+              </tr>
+            )))}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}

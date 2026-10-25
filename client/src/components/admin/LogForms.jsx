@@ -3,6 +3,7 @@ import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { capScope } from '../../lib/permissions.js';
 import DateField from '../../components/DateField.jsx';
+import { enqueue, OFFLINE_FORMS } from '../../lib/offlineQueue.js';
 
 // The 8 forms (requirements §6). `roles` = who may fill (teachers also need the
 // matching flag, enforced by the server). `fields` drives the dynamic form.
@@ -173,14 +174,31 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
         questionId: q.id, questionLabel: q.label, answer: answers[q.id] || 'no',
       }));
     }
+    // Offline support (§10): Morning Assembly & Classroom Visitation can be
+    // queued with no connection and synced later. We queue proactively if the
+    // browser reports offline, and also as a fallback if the POST fails due to
+    // a network error.
+    const offlineEligible = OFFLINE_FORMS.includes(def.type);
+    if (offlineEligible && !navigator.onLine) {
+      try {
+        await enqueue(def.type, payload, localStorage.getItem('flame_token'));
+        onSaved();
+      } catch { setError('Could not save offline. Please try again.'); }
+      return;
+    }
+
     setBusy(true);
     try {
       await api.post('/forms', payload);
       onSaved();
     } catch (err) {
       const d = err.response?.data;
-      if (err.response?.status === 409 && d?.error === 'already_logged') setAlreadyLogged({ exists: true, message: d.message });
-      else setError(d?.error || 'Could not save this form');
+      if (err.response?.status === 409 && d?.error === 'already_logged') { setAlreadyLogged({ exists: true, message: d.message }); }
+      else if (offlineEligible && !err.response) {
+        // No HTTP response = network failure → queue it for later sync.
+        try { await enqueue(def.type, payload, localStorage.getItem('flame_token')); onSaved(); }
+        catch { setError('Could not save this form'); }
+      } else setError(d?.error || 'Could not save this form');
     } finally { setBusy(false); }
   }
 
