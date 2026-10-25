@@ -173,7 +173,11 @@ export default function Dashboard() {
           {/* Schools × Areas Table */}
           <section className="glass-card p-5 fade-up" style={{ borderRadius: 20, animationDelay: '0.2s' }}>
             <p className="eyebrow">Public Summary</p>
-            <h2 className="font-serif text-ink mb-4" style={{ fontSize: '1.4rem' }}>Schools × Areas summary</h2>
+            <h2 className="font-serif text-ink mb-1" style={{ fontSize: '1.4rem' }}>Schools × Areas summary</h2>
+            <p className="mb-4 text-xs" style={{ color: 'var(--muted)' }}>
+              Each school is tracked on 8 activity areas. An area's status compares logged sessions to the expected
+              number for the period: <strong>Complete</strong> = all expected logged · <strong>In progress</strong> = some logged · <strong>Not started</strong> = none yet.
+            </p>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[700px] border-collapse text-sm">
                 <thead>
@@ -203,6 +207,42 @@ export default function Dashboard() {
               </table>
             </div>
           </section>
+
+          {/* Schools × Missions table (admin-managed missions, same structure) */}
+          {Array.isArray(data.missionsBySchool) && data.missionsBySchool.length > 0 && (
+            <section className="glass-card p-5 fade-up" style={{ borderRadius: 20, animationDelay: '0.25s' }}>
+              <p className="eyebrow">Missions</p>
+              <h2 className="font-serif text-ink mb-4" style={{ fontSize: '1.4rem' }}>Schools × Missions summary</h2>
+              <div className="overflow-x-auto">
+                <table className="w-full min-w-[700px] border-collapse text-sm">
+                  <thead>
+                    <tr style={{ background: '#fffaf4' }}>
+                      <th className="text-left p-3 font-black text-xs uppercase" style={{ color: 'var(--muted)', letterSpacing: '0.08em' }}>School</th>
+                      <th className="p-3 font-black text-xs uppercase text-center" style={{ color: 'var(--muted)' }}>Missions</th>
+                      <th className="p-3 font-black text-xs uppercase text-center" style={{ color: 'var(--muted)' }}>Complete</th>
+                      <th className="p-3 font-black text-xs uppercase text-center" style={{ color: 'var(--muted)' }}>In progress</th>
+                      <th className="p-3 font-black text-xs uppercase text-center" style={{ color: 'var(--muted)' }}>Not started</th>
+                      <th className="p-3 font-black text-xs uppercase text-center" style={{ color: 'var(--muted)' }}>Progress</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {data.missionsBySchool.map(s => (
+                      <tr key={s.schoolId} className="border-t" style={{ borderColor: 'var(--line)' }}>
+                        <td className="p-3 font-bold">{s.school}</td>
+                        <td className="p-3 text-center">{s.total}</td>
+                        <td className="p-3 text-center">{s.completed}</td>
+                        <td className="p-3 text-center">{s.pending}</td>
+                        <td className="p-3 text-center">{s.expected}</td>
+                        <td className="p-3 text-center">
+                          <span className={`badge ${s.status === 'Strong' ? 'badge-good' : 'badge-watch'}`}>{s.completionPct}%</span>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            </section>
+          )}
 
           {/* Detailed Story — per school × area, from the unified source */}
           <section className="glass-card p-5 fade-up" style={{ borderRadius: 20, animationDelay: '0.3s' }}>
