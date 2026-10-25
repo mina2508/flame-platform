@@ -61,7 +61,6 @@ flame-platform/
         admin/                  Login, AdminHome (role-aware portal)
       components/admin/         UsersAdmin, LogForms, LogsReports, Reports,
                                 DatabaseAdmin, FormBuilder, … and CRUD helpers
-  server/                       OLD Express API (reference / rollback only)
 
 flame-cloudflare/               The Cloudflare backend
   api/
@@ -180,7 +179,7 @@ Admin login for the deployed app: `admin@flame.org` / `Flame@Admin2026`.
 
 ## Notes
 
-- The old `server/` (Express) and the Neon database are kept temporarily as a
-  rollback reference; the live backend is the Cloudflare Worker.
+- The backend is the Cloudflare Worker in `flame-cloudflare/` (D1 + R2). The old
+  Express `server/` and the Render deploy config have been removed.
 - Email: free Brevo tier sending from a Gmail sender works to any inbox, though
   first messages may land in spam until a custom domain is verified (optional).
