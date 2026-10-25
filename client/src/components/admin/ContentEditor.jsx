@@ -22,8 +22,18 @@ export default function ContentEditor({ kind }) {
   const [schoolId, setSchoolId] = useState('');
   const [images, setImages] = useState([]); // R2 paths
 
+  const [drafts, setDrafts] = useState([]);
   function load() { api.get(endpoint).then((r) => setItems(r.data || [])).catch(() => setItems([])); }
-  useEffect(() => { load(); if (!isNews) api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {}); }, [kind]);
+  function loadDrafts() { if (isNews) api.get('/news/drafts').then((r) => setDrafts(r.data || [])).catch(() => setDrafts([])); }
+  useEffect(() => { load(); loadDrafts(); if (!isNews) api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {}); }, [kind]);
+
+  async function publishDraft(d, title, body) {
+    try { await api.post(`/news/${d.id}/publish`, { title, body }); loadDrafts(); load(); } catch {}
+  }
+  async function discardDraft(id) {
+    if (!confirm('Discard this draft?')) return;
+    try { await api.delete(`/news/${id}`); loadDrafts(); } catch {}
+  }
 
   async function pickImages(files) {
     setError('');
@@ -136,6 +146,16 @@ export default function ContentEditor({ kind }) {
         <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : editId ? 'Save changes' : (isNews ? 'Publish' : 'Save activity')}</button>
       </form>
 
+      {isNews && drafts.length > 0 && (
+        <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, border: '1px solid var(--line)' }}>
+          <h3 className="font-serif text-ink text-lg mb-1">AI drafts awaiting review ({drafts.length})</h3>
+          <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>Auto-generated from logged activities/values/formation. Review, edit, then publish.</p>
+          <div className="space-y-3">
+            {drafts.map((d) => <DraftCard key={d.id} d={d} onPublish={publishDraft} onDiscard={discardDraft} />)}
+          </div>
+        </div>
+      )}
+
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
         <h3 className="font-serif text-ink text-lg mb-3">{isNews ? 'Published news' : 'Activities'} ({items.length})</h3>
         <div className="space-y-2">
@@ -156,6 +176,29 @@ export default function ContentEditor({ kind }) {
           ))}
           {!items.length && <p className="text-sm" style={{ color: 'var(--muted)' }}>Nothing yet.</p>}
         </div>
+      </div>
+    </div>
+  );
+}
+
+function DraftCard({ d, onPublish, onDiscard }) {
+  const [title, setTitle] = useState(d.title || '');
+  const [body, setBody] = useState(d.body || '');
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  const imgs = (d.images || []).filter(Boolean);
+  return (
+    <div className="p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+      <input className={`${inp} mb-2 font-bold`} style={st} value={title} onChange={(e) => setTitle(e.target.value)} />
+      <textarea className={inp} style={st} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
+      {imgs.length > 0 && (
+        <div className="flex gap-2 flex-wrap mt-2">
+          {imgs.map((u, i) => <img key={i} src={fileUrl(u)} alt="" className="w-14 h-14 object-cover rounded-lg" />)}
+        </div>
+      )}
+      <div className="flex gap-3 mt-2">
+        <button onClick={() => onPublish(d, title, body)} className="pill-btn pill-btn-primary text-sm">Publish</button>
+        <button onClick={() => onDiscard(d.id)} className="text-sm" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Discard</button>
       </div>
     </div>
   );
