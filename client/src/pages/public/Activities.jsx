@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
+import { useI18n } from '../../lib/i18n.jsx';
 import { SkeletonGrid } from '../../components/Loader.jsx';
 
 const PER_PAGE = 12;
 
 export default function Activities() {
   const { user } = useAuth();
+  const { t } = useI18n();
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -49,10 +51,10 @@ export default function Activities() {
       <div className="fade-up flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Latest Activities</p>
-          <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>Activities</h1>
-          <p className="mt-2" style={{ color: 'var(--muted)' }}>Joyful moments from our function family.</p>
+          <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>{t('page.activities.title')}</h1>
+          <p className="mt-2" style={{ color: 'var(--muted)' }}>{t('page.activities.subtitle')}</p>
         </div>
-        <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search activities…" />
+        <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('nav.search')} />
       </div>
 
       {loading ? (
