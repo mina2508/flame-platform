@@ -8,6 +8,7 @@ import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
 import LogForms from '../../components/admin/LogForms.jsx';
 import ContentEditor from '../../components/admin/ContentEditor.jsx';
 import Subscriptions from '../../components/admin/Subscriptions.jsx';
+import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
@@ -72,6 +73,8 @@ export default function AdminHome() {
   return (
     <div className="space-y-6">
       <Header user={user} roles={roles} />
+
+      <NeedsAttention />
 
       <div className="glass-card p-2 flex gap-2 flex-wrap fade-up" style={{ borderRadius: 16 }}>
         {TABS.map((t) => (
