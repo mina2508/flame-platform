@@ -18,6 +18,7 @@ const WorldMap = lazy(() => import('./pages/public/WorldMap.jsx'));
 const Missions = lazy(() => import('./pages/public/Missions.jsx'));
 const Login = lazy(() => import('./pages/admin/Login.jsx'));
 const AdminHome = lazy(() => import('./pages/admin/AdminHome.jsx'));
+const DetailPage = lazy(() => import('./pages/DetailPage.jsx'));
 
 export default function App() {
   return (
@@ -37,6 +38,11 @@ export default function App() {
           <Route path="/missions" element={<Missions />} />
           <Route path="/login" element={<Login />} />
           <Route path="/admin" element={<ProtectedRoute><AdminHome /></ProtectedRoute>} />
+          {/* Detail screens (scope/role enforced by the API) */}
+          <Route path="/person/:id" element={<ProtectedRoute><DetailPage type="person" /></ProtectedRoute>} />
+          <Route path="/school/:id" element={<ProtectedRoute><DetailPage type="school" /></ProtectedRoute>} />
+          <Route path="/news/:id" element={<ProtectedRoute><DetailPage type="news" /></ProtectedRoute>} />
+          <Route path="/activity/:kind/:id" element={<ProtectedRoute><DetailPage type="activity" /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
         </Suspense>
