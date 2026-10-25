@@ -15,6 +15,7 @@ export default function ContentEditor({ kind }) {
   const [error, setError] = useState('');
 
   // form state
+  const [editId, setEditId] = useState(null); // null = create mode
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
@@ -39,7 +40,23 @@ export default function ContentEditor({ kind }) {
     finally { setUploading(false); }
   }
 
-  function reset() { setTitle(''); setBody(''); setDate(new Date().toISOString().slice(0, 10)); setSchoolId(''); setImages([]); }
+  function reset() { setEditId(null); setTitle(''); setBody(''); setDate(new Date().toISOString().slice(0, 10)); setSchoolId(''); setImages([]); setError(''); }
+
+  // Load an existing item into the form for editing (incl. its images).
+  async function startEdit(it) {
+    setError('');
+    setEditId(it.id);
+    setTitle(it.title || it.caption || '');
+    setDate(String(it.postDate || it.activityDate || new Date().toISOString()).slice(0, 10));
+    if (!isNews) setSchoolId(it.schoolId || '');
+    try {
+      const path = isNews ? `/details/news/${it.id}` : `/details/activity/content/${it.id}`;
+      const { data } = await api.get(path);
+      setBody(isNews ? (data.body || '') : (data.description || ''));
+      setImages((data.images || []).filter(Boolean).slice(0, MAX_IMAGES));
+    } catch { setBody(it.body || it.summary || ''); setImages([]); }
+    if (typeof window !== 'undefined') window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
 
   async function save(e) {
     e.preventDefault(); setError('');
@@ -50,7 +67,11 @@ export default function ContentEditor({ kind }) {
       ? { title, body, postDate: date, imageUrls: images }
       : { title, summary: body, activityDate: date, schoolId, scope: 'school', imageUrls: images };
     setBusy(true);
-    try { await api.post(endpoint, payload); reset(); load(); }
+    try {
+      if (editId) await api.patch(`${endpoint}/${editId}`, payload);
+      else await api.post(endpoint, payload);
+      reset(); load();
+    }
     catch (err) { setError(err.response?.data?.error || 'Could not save'); }
     finally { setBusy(false); }
   }
@@ -66,7 +87,10 @@ export default function ContentEditor({ kind }) {
   return (
     <div className="space-y-4">
       <form onSubmit={save} className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 18 }}>
-        <h3 className="font-serif text-ink text-lg">{isNews ? 'Post News' : 'Log an Activity'}</h3>
+        <div className="flex items-center justify-between">
+          <h3 className="font-serif text-ink text-lg">{editId ? (isNews ? 'Edit News' : 'Edit Activity') : (isNews ? 'Post News' : 'Log an Activity')}</h3>
+          {editId && <button type="button" onClick={reset} className="text-sm" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Cancel edit</button>}
+        </div>
         <div>
           <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Title</label>
           <input className={inp} style={st} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isNews ? 'News headline' : 'Activity title'} />
@@ -109,7 +133,7 @@ export default function ContentEditor({ kind }) {
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{images.length}/{MAX_IMAGES} uploaded</p>
         </div>
         {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
-        <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (isNews ? 'Publish' : 'Save activity')}</button>
+        <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : editId ? 'Save changes' : (isNews ? 'Publish' : 'Save activity')}</button>
       </form>
 
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
@@ -124,7 +148,10 @@ export default function ContentEditor({ kind }) {
                   <div className="text-xs" style={{ color: 'var(--muted)' }}>{String(it.postDate || it.activityDate || '').slice(0, 10)}</div>
                 </div>
               </div>
-              <button onClick={() => remove(it.id)} className="text-xs shrink-0" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>
+              <div className="flex gap-3 shrink-0">
+                <button onClick={() => startEdit(it)} className="text-xs" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>Edit</button>
+                <button onClick={() => remove(it.id)} className="text-xs" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>
+              </div>
             </div>
           ))}
           {!items.length && <p className="text-sm" style={{ color: 'var(--muted)' }}>Nothing yet.</p>}
