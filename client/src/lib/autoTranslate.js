@@ -137,6 +137,68 @@ export const FR = {
 
   // ── Sync badge ──
   'Sync now': 'Synchroniser', 'Syncing…': 'Synchronisation…', 'online': 'en ligne', 'offline': 'hors ligne',
+
+  // ── Home / hero ──
+  'St. Paul Coptic Service': 'Service copte Saint-Paul',
+  'A unified digital home for school missions, public service progress, follow-up, values, medical care, activities, and clear reporting for decision makers.':
+    'Un espace numérique unifié pour les missions scolaires, la progression du service public, le suivi, les valeurs, les soins médicaux, les activités et des rapports clairs pour les décideurs.',
+  'Open Public Dashboard': 'Ouvrir le tableau de bord public',
+  'Birthdays Calendar': 'Calendrier des anniversaires',
+  'Apply to FLAME Function': 'Postuler à FLAME Function',
+  'Public Story': 'Histoire publique', 'PUBLIC STORY': 'HISTOIRE PUBLIQUE',
+  'One clear entrance to the service dashboard.': 'Une entrée claire vers le tableau de bord du service.',
+  'This page gives visitors a simple path to the live public dashboard, where missions are grouped by school, category, period, and completion signals.':
+    'Cette page offre aux visiteurs un accès simple au tableau de bord public en direct, où les missions sont regroupées par école, catégorie, période et indicateurs d’achèvement.',
+  'Major dashboard access button': 'Bouton d’accès principal au tableau de bord',
+  'Public summary mission tables': 'Tableaux récapitulatifs publics des missions',
+  'Published service data view': 'Vue des données de service publiées',
+  'Live': 'En direct', 'Service Areas': 'Domaines de service',
+  'Daily care made visible.': 'Le soin quotidien rendu visible.',
+  'Principals Visits': 'Visites des directeurs',
+  'Values, Medical & Activities': 'Valeurs, médical et activités',
+  'Prayer, movement, inspection, announcements, anthem, and daily school start follow-up.':
+    'Prière, mouvement, inspection, annonces, hymne et suivi du début de journée scolaire.',
+  'Class visits, teacher checks, preparation notes, and leadership follow-up.':
+    'Visites de classe, contrôles des enseignants, notes de préparation et suivi de la direction.',
+  'Priest-led follow-up actions and service care records across schools.':
+    'Actions de suivi menées par le prêtre et registres de soins du service dans les écoles.',
+  'Values lessons, medical care, formation, and activity movement summarized clearly.':
+    'Leçons de valeurs, soins médicaux, formation et activités résumés clairement.',
+
+  // ── VideoHero controls ──
+  'Pause Intro': 'Pause', 'Play Intro': 'Lire', 'Sound On': 'Activer le son', 'Sound Off': 'Couper le son',
+
+  // ── Dashboard statuses / small labels ──
+  'Growing': 'En progression', 'Strong': 'Solide', 'Entry': 'Entrée',
+  'activities': 'activités', 'types': 'types', 'signal': 'signal',
+  'N/A': 'N/D', 'latest': 'dernier',
+
+  // ── Public page subtitles ──
+  'Service updates for our function family.': 'Nouvelles du service pour notre famille.',
+  'Joyful moments from our function family.': 'Moments joyeux de notre famille.',
+  'No news yet.': "Aucune actualité pour l'instant.", 'No activities yet.': 'Aucune activité pour le moment.',
+};
+
+// Prefix patterns: for text nodes whose English part is a fixed label followed
+// by dynamic data (names, dates, counts), e.g. "Latest movement: N/A". The key
+// is the English prefix; the value is the French prefix. Only the prefix is
+// swapped; the dynamic tail is kept as-is.
+export const FR_PREFIX = {
+  'Latest movement: ': 'Dernier mouvement : ',
+  'Last updated ': 'Dernière mise à jour ',
+  'Logged in as ': 'Connecté en tant que ',
+  'Showing ': 'Affichage de ',
+  'across ': 'dans ',
+  'by ': 'par ',
+};
+
+// Whole-word tokens translated inside mixed-content lines (e.g. "0 activities").
+// Applied only when the whole-string and prefix matches both fail.
+export const FR_TOKEN = {
+  'activities': 'activités', 'types': 'types', 'signal': 'signal',
+  'missions': 'missions', 'completed': 'terminées', 'pending': 'en attente',
+  'done': 'faites', 'school': 'école', 'schools': 'écoles',
+  'task records': 'enregistrements', 'activities ·': 'activités ·',
 };
 
 // Attributes we also translate (placeholders, tooltips, button values).
@@ -155,12 +217,41 @@ function skipEl(el) {
 }
 
 // Translate a single trimmed string, preserving leading/trailing whitespace.
-// First tries a whole-string match, then a few safe token substitutions.
+// Order: (1) whole-string dictionary, (2) fixed-prefix + dynamic tail,
+// (3) safe token substitution for short count-style labels.
 function translateString(raw) {
   if (!raw) return raw;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
   const lead = m[1], core = m[2], trail = m[3];
+
+  // (1) Exact whole-string.
   if (FR[core]) return lead + FR[core] + trail;
+
+  // (1b) Whitespace-normalized match: JSX often wraps long paragraphs across
+  // lines, so the DOM text node keeps newlines + indentation. Collapse runs of
+  // whitespace to a single space and try again.
+  const norm = core.replace(/\s+/g, ' ');
+  if (norm !== core && FR[norm]) return lead + FR[norm] + trail;
+
+  // (2) Fixed prefix followed by dynamic content.
+  for (const [en, fr] of Object.entries(FR_PREFIX)) {
+    if (core.startsWith(en) && core.length > en.length) {
+      return lead + fr + core.slice(en.length) + trail;
+    }
+    if (core === en.trim()) return lead + fr.trimEnd() + trail;
+  }
+
+  // (3) Token substitution — ONLY for short labels that contain a digit
+  // (dashboard counts like "0 activities", "3 schools"), to avoid touching
+  // free text or proper nouns.
+  if (core.length <= 30 && /\d/.test(core)) {
+    let out = core;
+    for (const [en, fr] of Object.entries(FR_TOKEN)) {
+      out = out.replace(new RegExp(`\\b${en.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'g'), fr);
+    }
+    if (out !== core) return lead + out + trail;
+  }
+
   return raw;
 }
 
