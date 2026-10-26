@@ -25,24 +25,48 @@ export default function Dashboard() {
   const [filterSchool, setFilterSchool] = useState('');
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
-  const [filterPeriod, setFilterPeriod] = useState('all');
+  const [filterPeriod, setFilterPeriod] = useState('custom');
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
 
-  function periodRange() {
-    const today = new Date();
-    const end = today.toISOString().slice(0, 10);
-    if (filterPeriod === 'today') return { from: end, to: end };
-    if (filterPeriod === '7') { const d = new Date(today); d.setDate(d.getDate() - 7); return { from: d.toISOString().slice(0, 10), to: end }; }
-    if (filterPeriod === '30') { const d = new Date(today); d.setDate(d.getDate() - 30); return { from: d.toISOString().slice(0, 10), to: end }; }
-    return { from, to };
+  const todayStr = () => new Date().toISOString().slice(0, 10);
+  const minusDays = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  // The widest sensible "all time" start for this service.
+  const ALL_FROM = '2026-06-15';
+
+  // Period → date range. Selecting a period drives the From/To fields.
+  function rangeForPeriod(period) {
+    const end = todayStr();
+    if (period === 'today') return { from: end, to: end };
+    if (period === '7') return { from: minusDays(7), to: end };
+    if (period === '30') return { from: minusDays(30), to: end };
+    if (period === 'all') return { from: ALL_FROM, to: end };
+    return null; // custom → leave dates as-is
   }
+
+  // When the user picks a Period, update From/To to match.
+  function applyPeriod(period) {
+    setFilterPeriod(period);
+    const r = rangeForPeriod(period);
+    if (r) { setFrom(r.from); setTo(r.to); }
+  }
+
+  // When the user edits a date, the selection is "Custom" (unless it happens to
+  // match a preset exactly).
+  function matchPeriodFor(f, t) {
+    for (const p of ['today', '7', '30', 'all']) {
+      const r = rangeForPeriod(p);
+      if (r && r.from === f && r.to === t) return p;
+    }
+    return 'custom';
+  }
+  function setFromDate(v) { setFrom(v); setFilterPeriod(matchPeriodFor(v, to)); }
+  function setToDate(v) { setTo(v); setFilterPeriod(matchPeriodFor(from, v)); }
 
   async function load() {
     setLoading(true); setLoadError('');
     try {
-      const range = periodRange();
-      const params = { from: range.from, to: range.to };
+      const params = { from, to };
       if (filterSchool) params.schoolId = filterSchool;
       if (filterType) params.typeId = filterType;
       if (filterStatus) params.status = filterStatus;
@@ -57,7 +81,7 @@ export default function Dashboard() {
       setLoadError('Something went wrong loading the dashboard. Please try Refresh.');
     } finally { setLoading(false); }
   }
-  useEffect(() => { load(); }, [from, to, filterPeriod, filterType, filterSchool, filterStatus]);
+  useEffect(() => { load(); }, [from, to, filterType, filterSchool, filterStatus]);
 
   // Category options for the filter come from the live summary.
   const categoryOptions = data?.byCategory || [];
@@ -82,11 +106,11 @@ export default function Dashboard() {
             <div className="flex flex-wrap gap-3 mt-4">
               <span className="inline-flex items-center gap-2">
                 <strong className="eyebrow" style={{ margin: 0, fontSize: '0.65rem' }}>FROM</strong>
-                <DateField value={from} onChange={setFrom} placeholder="From" />
+                <DateField value={from} onChange={setFromDate} placeholder="From" />
               </span>
               <span className="inline-flex items-center gap-2">
                 <strong className="eyebrow" style={{ margin: 0, fontSize: '0.65rem' }}>TO</strong>
-                <DateField value={to} onChange={setTo} min={from} placeholder="To" />
+                <DateField value={to} onChange={setToDate} min={from} placeholder="To" />
               </span>
               <button onClick={load} disabled={loading} className="pill-btn pill-btn-primary text-sm">{loading ? 'Refreshing…' : 'Refresh Live Data'}</button>
               <button onClick={() => window.print()} className="pill-btn text-sm">Print Story</button>
@@ -115,11 +139,12 @@ export default function Dashboard() {
           <div className="grid sm:grid-cols-2 lg:grid-cols-5 gap-3">
             <label className="grid gap-1.5 text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>
               Period
-              <select value={filterPeriod} onChange={e => setFilterPeriod(e.target.value)} className="pill-btn text-sm font-normal w-full justify-start px-4">
+              <select value={filterPeriod} onChange={e => applyPeriod(e.target.value)} className="pill-btn text-sm font-normal w-full justify-start px-4">
                 <option value="all">All Time</option>
                 <option value="today">Today</option>
                 <option value="7">Last 7 Days</option>
                 <option value="30">Last 30 Days</option>
+                <option value="custom">Custom Range</option>
               </select>
             </label>
             <label className="grid gap-1.5 text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>
