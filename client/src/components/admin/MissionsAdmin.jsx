@@ -2,6 +2,10 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 
+// build marker: cachedGet-import-fix-2026-10-26 (forces a fresh chunk hash so a
+// stale cached build of this lazy chunk can never be served again)
+const _BUILD = 'missions-v2';
+
 export default function MissionsAdmin() {
   const [missions, setMissions] = useState([]);
   const [countries, setCountries] = useState([]);
