@@ -73,15 +73,13 @@ export default function News() {
                     <p className="text-xs" style={{ color: 'var(--muted)' }}>{n.postDate?.slice(0, 10)}</p>
                     <h2 className="font-serif font-bold text-ink mt-1" style={{ fontSize: '1.3rem' }}>{n.title}</h2>
                     <p className="text-sm mt-3 leading-relaxed" style={{ color: 'var(--muted)' }}>{n.body}</p>
-                    {user && <span className="text-xs mt-2 inline-block" style={{ color: 'var(--flame)' }}>View details →</span>}
+                    <span className="text-xs mt-2 inline-block" style={{ color: 'var(--flame)' }}>View details →</span>
                   </div>
                 </div>
               );
               const cls = 'glass-card overflow-hidden fade-up transition-transform hover:-translate-y-1 block';
               const st = { borderRadius: 20, animationDelay: `${(i % PER_PAGE) * 0.05}s` };
-              return user
-                ? <Link key={n.id} to={`/news/${n.id}`} className={cls} style={st}>{inner}</Link>
-                : <article key={n.id} className={cls} style={st}>{inner}</article>;
+              return <Link key={n.id} to={`/news/${n.id}`} className={cls} style={st}>{inner}</Link>;
             })}
           </div>
           <div className="text-center">

@@ -25,7 +25,7 @@ export default function Login() {
     try {
       const user = await login(loginId, password);
       if (user.mustChangePassword) { setMustChange(true); }
-      else navigate('/admin');
+      else navigate('/admin', { replace: true });
     } catch { setError('Invalid credentials'); }
     finally { setBusy(false); }
   }
@@ -35,7 +35,7 @@ export default function Login() {
     if (newPass.length < 6) return setError('Password must be at least 6 characters');
     if (newPass !== newPass2) return setError('Passwords do not match');
     setBusy(true);
-    try { await changePassword(password, newPass); navigate('/admin'); }
+    try { await changePassword(password, newPass); navigate('/admin', { replace: true }); }
     catch (err) { setError(err.response?.data?.error || 'Could not change password'); }
     finally { setBusy(false); }
   }

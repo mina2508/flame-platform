@@ -78,15 +78,13 @@ export default function Activities() {
                   <div className="p-4">
                     <p className="text-xs" style={{ color: 'var(--muted)' }}>{String(a.activityDate || '').slice(0, 10)}</p>
                     <p className="font-bold text-sm mt-1 text-ink">{a.title || a.caption}</p>
-                    {user && <span className="text-xs mt-1 inline-block" style={{ color: 'var(--flame)' }}>View details →</span>}
+                    <span className="text-xs mt-1 inline-block" style={{ color: 'var(--flame)' }}>View details →</span>
                   </div>
                 </>
               );
               const cls = 'glass-card overflow-hidden fade-up group transition-transform hover:-translate-y-1 block';
               const st = { borderRadius: 20, animationDelay: `${(i % PER_PAGE) * 0.04}s` };
-              return user
-                ? <Link key={a.id} to={`/activity/content/${a.id}`} className={cls} style={st}>{inner}</Link>
-                : <div key={a.id} className={cls} style={st}>{inner}</div>;
+              return <Link key={a.id} to={`/activity/content/${a.id}`} className={cls} style={st}>{inner}</Link>;
             })}
           </div>
           <div className="text-center">

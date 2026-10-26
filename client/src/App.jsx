@@ -19,6 +19,7 @@ const Birthdays = lazy(() => import('./pages/public/Birthdays.jsx'));
 const WorldMap = lazy(() => import('./pages/public/WorldMap.jsx'));
 const Missions = lazy(() => import('./pages/public/Missions.jsx'));
 const Login = lazy(() => import('./pages/admin/Login.jsx'));
+const ResetPassword = lazy(() => import('./pages/admin/ResetPassword.jsx'));
 const AdminHome = lazy(() => import('./pages/admin/AdminHome.jsx'));
 const DetailPage = lazy(() => import('./pages/DetailPage.jsx'));
 
@@ -41,13 +42,15 @@ export default function App() {
           <Route path="/map" element={<WorldMap />} />
           <Route path="/missions" element={<ProtectedRoute role="admin"><Missions /></ProtectedRoute>} />
           <Route path="/login" element={<Login />} />
+          <Route path="/admin/reset" element={<ResetPassword />} />
           <Route path="/admin" element={<ProtectedRoute><AdminHome /></ProtectedRoute>} />
-          {/* Detail screens (scope/role enforced by the API) */}
+          {/* Public content detail screens (news & activities are public content). */}
+          <Route path="/news/:id" element={<DetailPage type="news" />} />
+          <Route path="/activity/:kind/:id" element={<DetailPage type="activity" />} />
+          {/* People/school detail screens stay behind auth (scope enforced by the API). */}
           <Route path="/person/:id" element={<ProtectedRoute><DetailPage type="person" /></ProtectedRoute>} />
           <Route path="/student/:id" element={<ProtectedRoute><DetailPage type="student" /></ProtectedRoute>} />
           <Route path="/school/:id" element={<ProtectedRoute><DetailPage type="school" /></ProtectedRoute>} />
-          <Route path="/news/:id" element={<ProtectedRoute><DetailPage type="news" /></ProtectedRoute>} />
-          <Route path="/activity/:kind/:id" element={<ProtectedRoute><DetailPage type="activity" /></ProtectedRoute>} />
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
         </Suspense>
