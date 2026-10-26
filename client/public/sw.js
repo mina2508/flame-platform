@@ -1,13 +1,18 @@
 /* FLAME service worker (requirements §10 — installable + offline shell).
  * Strategy:
- *   - Navigations: network-first, fall back to cached shell when offline so
- *     the SPA still boots (and offline forms work from IndexedDB).
+ *   - Navigations / HTML: NETWORK-ONLY (never serve a cached index.html, so a
+ *     new Vercel deploy is picked up immediately). Falls back to the cached
+ *     shell ONLY when the network is unavailable (offline).
  *   - Static assets (same-origin GET, hashed by Vite): stale-while-revalidate.
+ *     Hashed filenames change per build, so this is always safe.
  *   - API requests (/api/*): always network; never cached (writes go through
  *     the app's IndexedDB offline queue instead).
+ *
+ * IMPORTANT: bump CACHE whenever caching behaviour changes so activate() purges
+ * every older cache and stale shells can never pin an old bundle.
  */
-const CACHE = 'flame-shell-v1';
-const SHELL = ['/', '/index.html', '/manifest.webmanifest', '/icon.svg'];
+const CACHE = 'flame-shell-v3';
+const SHELL = ['/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(CACHE).then((c) => c.addAll(SHELL)).then(() => self.skipWaiting()));
@@ -15,9 +20,14 @@ self.addEventListener('install', (event) => {
 
 self.addEventListener('activate', (event) => {
   event.waitUntil(
-    caches.keys().then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
+    caches.keys()
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE).map((k) => caches.delete(k))))
       .then(() => self.clients.claim())
   );
+});
+
+self.addEventListener('message', (event) => {
+  if (event.data === 'SKIP_WAITING') self.skipWaiting();
 });
 
 self.addEventListener('fetch', (event) => {
@@ -25,19 +35,21 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET') return;
 
   const url = new URL(request.url);
-  // Never cache API or cross-origin API calls.
+  // Never cache API or cross-origin calls.
   if (url.pathname.startsWith('/api') || url.pathname.startsWith('/uploads')) return;
   if (url.origin !== self.location.origin) return;
 
-  // Navigations → network-first with shell fallback.
-  if (request.mode === 'navigate') {
+  // Navigations + any HTML → NETWORK-ONLY (fall back to cache only when offline).
+  const isHtml = request.mode === 'navigate' ||
+    (request.headers.get('accept') || '').includes('text/html');
+  if (isHtml) {
     event.respondWith(
-      fetch(request).catch(() => caches.match('/index.html').then((r) => r || caches.match('/')))
+      fetch(request).catch(() => caches.match(request).then((r) => r || caches.match('/')))
     );
     return;
   }
 
-  // Static assets → stale-while-revalidate.
+  // Static (hashed) assets → stale-while-revalidate.
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request).then((res) => {
