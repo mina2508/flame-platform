@@ -8,6 +8,7 @@ export default function PersonPicker({ value, onSelect, label = 'Person', filter
   const [people, setPeople] = useState([]);
   const [mode, setMode] = useState('select'); // select | create
   const [form, setForm] = useState({ fullName: '', position: '', nationality: '', contact: '', email: '' });
+  const today = new Date().toISOString().slice(0, 10); // for the birthdate max (no future dates)
 
   async function load() {
     const params = new URLSearchParams(filter).toString();

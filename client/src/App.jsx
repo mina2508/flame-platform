@@ -5,6 +5,7 @@ import GlobalLoader from './components/GlobalLoader.jsx';
 import Loader from './components/Loader.jsx';
 import ProtectedRoute from './components/ProtectedRoute.jsx';
 import SyncBadge from './components/SyncBadge.jsx';
+import ErrorBoundary from './components/ErrorBoundary.jsx';
 
 // Route-level code splitting: each page loads its own chunk on demand.
 // This keeps the initial bundle small (esp. WorldMap/leaflet and the whole
@@ -28,6 +29,7 @@ export default function App() {
       <SyncBadge />
       <Navbar />
       <main className="max-w-6xl mx-auto px-4 pt-28 pb-16" style={{ width: 'min(1240px, calc(100% - 28px))' }}>
+        <ErrorBoundary>
         <Suspense fallback={<Loader label="Loading…" />}>
         <Routes>
           <Route path="/" element={<Home />} />
@@ -49,6 +51,7 @@ export default function App() {
           <Route path="*" element={<Navigate to="/" />} />
         </Routes>
         </Suspense>
+        </ErrorBoundary>
       </main>
       <footer className="text-center py-8 text-sm" style={{ color: 'var(--muted)' }}>
         FLAME Function · St. Paul Coptic Service
