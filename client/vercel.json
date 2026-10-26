@@ -1,5 +1,5 @@
 {
-  "buildCommand": "rm -rf dist node_modules/.vite && vite build --force",
+  "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "rewrites": [
     { "source": "/(.*)", "destination": "/index.html" }
