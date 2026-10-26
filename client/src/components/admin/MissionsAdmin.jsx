@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 
 export default function MissionsAdmin() {
