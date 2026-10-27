@@ -21,6 +21,7 @@ export default function ContentEditor({ kind }) {
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
   const [schoolId, setSchoolId] = useState('');
   const [images, setImages] = useState([]); // R2 paths
+  const [isPublic, setIsPublic] = useState(true); // "Publish to public" — default on
 
   const [drafts, setDrafts] = useState([]);
   function load() { api.get(endpoint).then((r) => setItems(r.data || [])).catch(() => setItems([])); }
@@ -50,7 +51,7 @@ export default function ContentEditor({ kind }) {
     finally { setUploading(false); }
   }
 
-  function reset() { setEditId(null); setTitle(''); setBody(''); setDate(new Date().toISOString().slice(0, 10)); setSchoolId(''); setImages([]); setError(''); }
+  function reset() { setEditId(null); setTitle(''); setBody(''); setDate(new Date().toISOString().slice(0, 10)); setSchoolId(''); setImages([]); setIsPublic(true); setError(''); }
 
   // Load an existing item into the form for editing (incl. its images).
   async function startEdit(it) {
@@ -59,6 +60,8 @@ export default function ContentEditor({ kind }) {
     setTitle(it.title || it.caption || '');
     setDate(String(it.postDate || it.activityDate || new Date().toISOString()).slice(0, 10));
     if (!isNews) setSchoolId(it.schoolId || '');
+    // Reflect the item's current public state in the toggle.
+    setIsPublic(isNews ? (it.status ? it.status === 'published' : true) : (it.public === undefined || it.public === null ? true : !!it.public));
     try {
       const path = isNews ? `/details/news/${it.id}` : `/details/activity/content/${it.id}`;
       const { data } = await api.get(path);
@@ -74,8 +77,8 @@ export default function ContentEditor({ kind }) {
     if (!isNews && !schoolId) return setError('School is required');
     if (!isNews && images.length === 0) return setError('At least one photo is required for an activity');
     const payload = isNews
-      ? { title, body, postDate: date, imageUrls: images }
-      : { title, summary: body, activityDate: date, schoolId, scope: 'school', imageUrls: images };
+      ? { title, body, postDate: date, imageUrls: images, isPublic }
+      : { title, summary: body, activityDate: date, schoolId, scope: 'school', imageUrls: images, public: isPublic };
     setBusy(true);
     try {
       if (editId) await api.patch(`${endpoint}/${editId}`, payload);
@@ -142,6 +145,10 @@ export default function ContentEditor({ kind }) {
           )}
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{images.length}/{MAX_IMAGES} uploaded</p>
         </div>
+        <label className="flex items-center gap-2 cursor-pointer text-sm" style={{ color: 'var(--ink)' }}>
+          <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+          <span><strong>Publish to public</strong> — {isPublic ? 'visible to everyone (including logged-out visitors)' : 'hidden from the public; only the team can see it'}</span>
+        </label>
         {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
         <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : editId ? 'Save changes' : (isNews ? 'Publish' : 'Save activity')}</button>
       </form>
@@ -164,7 +171,12 @@ export default function ContentEditor({ kind }) {
               <div className="flex items-center gap-3 min-w-0">
                 {(it.imageUrl || it.localPath) && <img src={fileUrl(it.localPath || it.imageUrl)} alt="" className="w-12 h-12 object-cover rounded-lg shrink-0" />}
                 <div className="min-w-0">
-                  <div className="text-sm font-bold text-ink truncate">{it.title || it.caption || 'Untitled'}</div>
+                  <div className="text-sm font-bold text-ink truncate">
+                    {it.title || it.caption || 'Untitled'}
+                    {((isNews && it.status && it.status !== 'published') || (!isNews && (it.public === 0 || it.public === false))) && (
+                      <span className="badge badge-watch text-xs ml-2">Hidden from public</span>
+                    )}
+                  </div>
                   <div className="text-xs" style={{ color: 'var(--muted)' }}>{String(it.postDate || it.activityDate || '').slice(0, 10)}</div>
                 </div>
               </div>
