@@ -65,12 +65,21 @@ export default function ResidenceManager({ open: openProp, onToggle }) {
           </form>
           <div className="space-y-2">
             {items.map(r => (
-              <div key={r.id} className="rounded-xl border p-3 bg-white flex items-center justify-between" style={{ borderColor: 'var(--line)' }}>
-                <div>
-                  <strong className="text-ink text-sm">{r.name}</strong>
-                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>🌍 {r.country?.name || countryName(r.countryId)}{r.city ? ` · ${r.city}` : ''} · {r.residents?.length || 0} residents</span>
+              <div key={r.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
+                <div className="flex items-start justify-between gap-2">
+                  <div>
+                    <strong className="text-ink text-sm">{r.name}</strong>
+                    <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>🌍 {r.country?.name || countryName(r.countryId)}{r.city ? ` · ${r.city}` : ''} · {r.residents?.length || 0} residents</span>
+                  </div>
+                  <button onClick={() => remove(r.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                 </div>
-                <button onClick={() => remove(r.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                {r.residents?.length > 0 && (
+                  <div className="flex flex-wrap gap-1 mt-2">
+                    {r.residents.map(p => (
+                      <span key={p.id} className="text-xs rounded-full px-2 py-0.5" style={{ background: '#fff2ec', color: 'var(--flame-deep)' }}>🏠 {p.fullName}</span>
+                    ))}
+                  </div>
+                )}
               </div>
             ))}
           </div>
