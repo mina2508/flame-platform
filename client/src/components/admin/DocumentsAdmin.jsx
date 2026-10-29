@@ -28,9 +28,11 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
       fd.append('schoolIds', JSON.stringify(schoolIds));
       fd.append('classIds', JSON.stringify(classIds));
       if (file) fd.append('file', file);
-      await api.post(endpoint, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      await api.post(`${endpoint}/upload`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       setForm({ title: '', description: '', language: 'en' }); setFile(null); setSchoolIds([]); setClassIds([]);
       load();
+    } catch (err) {
+      alert(err?.response?.data?.error || err?.message || 'Upload failed. Please try again.');
     } finally { setBusy(false); }
   }
   async function remove(id) {
