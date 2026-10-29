@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { api } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { capScope } from '../../lib/permissions.js';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 // Timetables (requirements §13). Upload a school's weekly timetable as CSV,
 // validate it against the country's Ministry rules, then save a versioned
@@ -66,6 +67,7 @@ export default function Timetables() {
     try {
       const { data } = await api.post(`/timetables${force ? '?force=1' : ''}`, { schoolId, csv });
       setMsg(`Saved timetable v${data.version} (${data.saved} rows).${data.warnings?.length ? ` ${data.warnings.length} warning(s).` : ''}`);
+      toast.success(`Timetable v${data.version} saved`);
       setCsv(''); setPreview(null); if (fileRef.current) fileRef.current.value = '';
       loadList(schoolId);
     } catch (e) {
@@ -81,9 +83,9 @@ export default function Timetables() {
     api.get(`/timetables/${id}`).then((r) => setGrid(r.data)).catch(() => setErr('Could not load timetable'));
   }
   async function remove(id) {
-    if (!window.confirm('Delete this timetable version?')) return;
-    try { await api.delete(`/timetables/${id}`); if (grid?.id === id) setGrid(null); loadList(schoolId); }
-    catch (e) { setErr(e.response?.data?.error || 'Delete failed'); }
+    if (!(await confirmDialog({ title: 'Delete timetable version?', message: 'This timetable version will be removed.' }))) return;
+    try { await api.delete(`/timetables/${id}`); if (grid?.id === id) setGrid(null); loadList(schoolId); toast.success('Deleted'); }
+    catch (e) { setErr(e.response?.data?.error || 'Delete failed'); toast.error(e.response?.data?.error || 'Delete failed.'); }
   }
 
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, fileUrl } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 // News / Activities editor with real image UPLOADS to R2 (max 5), not URLs.
 // `kind` = 'news' | 'activity'. Lists existing items with edit/delete.
@@ -32,8 +33,8 @@ export default function ContentEditor({ kind }) {
     try { await api.post(`/news/${d.id}/publish`, { title, body }); loadDrafts(); load(); } catch {}
   }
   async function discardDraft(id) {
-    if (!confirm('Discard this draft?')) return;
-    try { await api.delete(`/news/${id}`); loadDrafts(); } catch {}
+    if (!(await confirmDialog({ title: 'Discard draft?', message: 'This draft will be removed.', confirmLabel: 'Discard' }))) return;
+    try { await api.delete(`/news/${id}`); loadDrafts(); toast.success('Draft discarded'); } catch { toast.error('Could not discard draft.'); }
   }
 
   async function pickImages(files) {
@@ -83,15 +84,17 @@ export default function ContentEditor({ kind }) {
     try {
       if (editId) await api.patch(`${endpoint}/${editId}`, payload);
       else await api.post(endpoint, payload);
+      const verb = editId ? 'Changes saved' : (isNews ? 'News published' : 'Activity saved');
       reset(); load();
+      toast.success(verb);
     }
-    catch (err) { setError(err.response?.data?.error || 'Could not save'); }
+    catch (err) { setError(err.response?.data?.error || 'Could not save'); toast.error(err.response?.data?.error || 'Could not save'); }
     finally { setBusy(false); }
   }
 
   async function remove(id) {
-    if (!confirm('Delete this item?')) return;
-    try { await api.delete(`${endpoint}/${id}`); load(); } catch {}
+    if (!(await confirmDialog({ message: 'Delete this item? This can\u2019t be undone.' }))) return;
+    try { await api.delete(`${endpoint}/${id}`); load(); toast.success('Deleted'); } catch { toast.error('Could not delete.'); }
   }
 
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';

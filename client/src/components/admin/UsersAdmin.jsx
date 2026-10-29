@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import Pagination from './Pagination.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 // 7-role model (+ legacy roles kept visible so existing accounts still edit).
 const ROLES = ['admin', 'viewer', 'team_member', 'resident', 'priest', 'principal', 'teacher'];
@@ -46,9 +48,11 @@ export default function UsersAdmin() {
 
   async function add(e) {
     e.preventDefault();
-    if (!form.roles.length) return alert('Select at least one role');
-    if (!form.email && !form.username) return alert('Provide an email or a username');
-    if (form.sendWelcomeEmail && !form.email) return alert('Email is required to send a welcome email');
+    if (!form.roles.length) return toast.error('Select at least one role');
+    if (!form.email && !form.username) return toast.error('Provide an email or a username');
+    if (form.sendWelcomeEmail && !form.email) return toast.error('Email is required to send a welcome email');
+    const emErr = emailError(form.email);
+    if (emErr) return toast.error(emErr);
     setBusy(true); setNotice(null);
     try {
       const { data } = await api.post('/users', form);
@@ -58,27 +62,29 @@ export default function UsersAdmin() {
       }
       setForm(blank);
       load();
-    } catch (err) { alert(err.response?.data?.error || 'Failed'); }
+      toast.success('User created');
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not create user.'); }
     finally { setBusy(false); }
   }
 
   async function toggleUserRole(user, r) {
     const roles = toggle(user.roles, r);
-    if (!roles.length) return alert('User must have at least one role');
-    await api.patch(`/users/${user.id}`, { roles }); load();
+    if (!roles.length) return toast.error('User must have at least one role');
+    await api.patch(`/users/${user.id}`, { roles }); load(); toast.success('Roles updated');
   }
-  async function toggleActive(user) { await api.patch(`/users/${user.id}`, { active: !user.active }); load(); }
+  async function toggleActive(user) { await api.patch(`/users/${user.id}`, { active: !user.active }); load(); toast.success(user.active ? 'User deactivated' : 'User reactivated'); }
   async function resetPw(user) {
-    if (!confirm(`Reset password for ${user.name}?`)) return;
+    if (!(await confirmDialog({ title: 'Reset password?', message: `Reset password for ${user.name}?`, danger: false, confirmLabel: 'Reset' }))) return;
     const { data } = await api.post(`/users/${user.id}/reset-password`, {});
     setNotice({ name: user.name, tempPassword: data.tempPassword, emailed: false });
+    toast.success('Password reset');
   }
   async function setScope(user, kind, id) {
     const key = kind === 'school' ? 'schoolIds' : 'countryIds';
     const next = toggle(user[key] || [], id);
-    await api.patch(`/users/${user.id}`, { [key]: next }); load();
+    await api.patch(`/users/${user.id}`, { [key]: next }); load(); toast.success('Scope updated');
   }
-  async function remove(id) { if (confirm('Delete this user?')) { await api.delete(`/users/${id}`); load(); } }
+  async function remove(id) { if (await confirmDialog({ message: 'Delete this user? This can\u2019t be undone.' })) { await api.delete(`/users/${id}`); load(); toast.success('Deleted'); } }
 
   const inp = "border rounded-xl px-3 py-2 text-sm flex-1 min-w-[120px]";
   const chip = (on) => on

@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 export default function ServantsAdmin() {
   const [servants, setServants] = useState([]);
@@ -17,6 +19,8 @@ export default function ServantsAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
+    const emErr = emailError(f.email);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const { data } = await api.post('/people', {
@@ -25,6 +29,9 @@ export default function ServantsAdmin() {
       });
       setServants(prev => [data, ...prev.filter(s => s.id !== data.id)]);
       setF({ fullName: '', nationality: '', priestCountryId: '', contact: '', email: '', available: true });
+      toast.success('Servant added');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not add servant.');
     } finally {
       setBusy(false);
     }
@@ -35,11 +42,11 @@ export default function ServantsAdmin() {
     catch { setServants(prev => prev.map(s => (s.id === p.id ? { ...s, available: p.available } : s))); }
   }
   async function remove(id) {
-    if (!confirm('Delete servant?')) return;
+    if (!(await confirmDialog({ message: 'Delete this servant? This can\u2019t be undone.' }))) return;
     const prev = servants;
     setServants(servants.filter(s => s.id !== id));
-    try { await api.delete(`/people/${id}`); }
-    catch { setServants(prev); }
+    try { await api.delete(`/people/${id}`); toast.success('Deleted'); }
+    catch { setServants(prev); toast.error('Could not delete.'); }
   }
 
   const [editId, setEditId] = useState(null);
@@ -49,9 +56,16 @@ export default function ServantsAdmin() {
     setEditF({ fullName: p.fullName || '', nationality: p.nationality || '', priestCountryId: p.priestCountryId || '', contact: p.contact || '', email: p.email || '' });
   }
   async function saveEdit(id) {
-    const { data } = await api.patch(`/people/${id}`, { ...editF, priestCountryId: editF.priestCountryId || null });
-    setServants(prev => prev.map(s => (s.id === id ? { ...s, ...data } : s)));
-    setEditId(null);
+    const emErr = emailError(editF.email);
+    if (emErr) { toast.error(emErr); return; }
+    try {
+      const { data } = await api.patch(`/people/${id}`, { ...editF, priestCountryId: editF.priestCountryId || null });
+      setServants(prev => prev.map(s => (s.id === id ? { ...s, ...data } : s)));
+      setEditId(null);
+      toast.success('Changes saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save changes.');
+    }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
@@ -72,7 +86,7 @@ export default function ServantsAdmin() {
         </div>
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Contact" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-          <input placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Servant'}</button>
       </form>
@@ -92,7 +106,7 @@ export default function ServantsAdmin() {
                 </div>
                 <div className="flex gap-2 flex-wrap">
                   <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
-                  <input value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
+                  <input type="email" value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => saveEdit(p.id)} className="pill-btn pill-btn-primary text-xs">Save</button>

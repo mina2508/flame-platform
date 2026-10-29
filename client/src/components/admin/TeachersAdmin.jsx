@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 export default function TeachersAdmin() {
   const [teachers, setTeachers] = useState([]);
@@ -37,7 +39,9 @@ export default function TeachersAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
-    if (!f.schoolId) { alert('A school is required for teachers.'); return; }
+    if (!f.schoolId) { toast.error('A school is required for teachers.'); return; }
+    const emErr = emailError(f.email);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const chosenSchool = schools.find(s => s.id === f.schoolId);
@@ -61,16 +65,19 @@ export default function TeachersAdmin() {
 
       // Reconcile with the server (fills in nested relations) without blocking the UI.
       loadTeachers('', '');
+      toast.success('Teacher added');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not add teacher.');
     } finally {
       setBusy(false);
     }
   }
   async function remove(id) {
-    if (!confirm('Delete teacher?')) return;
+    if (!(await confirmDialog({ message: 'Delete this teacher? This can\u2019t be undone.' }))) return;
     const prev = teachers;
     setTeachers(teachers.filter(t => t.id !== id)); // optimistic
-    try { await api.delete(`/people/${id}`); }
-    catch { setTeachers(prev); }
+    try { await api.delete(`/people/${id}`); toast.success('Deleted'); }
+    catch { setTeachers(prev); toast.error('Could not delete.'); }
   }
 
   const [editId, setEditId] = useState(null);
@@ -80,11 +87,18 @@ export default function TeachersAdmin() {
     setEditF({ fullName: t.fullName || '', birthdate: t.birthdate ? t.birthdate.slice(0,10) : '', nationality: t.nationality || '', contact: t.contact || '', email: t.email || '', schoolId: t.schoolId || '' });
   }
   async function saveEdit(id) {
-    const { data } = await api.patch(`/people/${id}`, { ...editF, birthdate: editF.birthdate || null, schoolId: editF.schoolId || null });
-    // Merge the updated fields in place so the change shows instantly.
-    setTeachers(prev => prev.map(t => (t.id === id ? { ...t, ...data } : t)));
-    setEditId(null);
-    loadTeachers(); // background reconcile for nested relations
+    const emErr = emailError(editF.email);
+    if (emErr) { toast.error(emErr); return; }
+    try {
+      const { data } = await api.patch(`/people/${id}`, { ...editF, birthdate: editF.birthdate || null, schoolId: editF.schoolId || null });
+      // Merge the updated fields in place so the change shows instantly.
+      setTeachers(prev => prev.map(t => (t.id === id ? { ...t, ...data } : t)));
+      setEditId(null);
+      loadTeachers(); // background reconcile for nested relations
+      toast.success('Changes saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save changes.');
+    }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
@@ -106,7 +120,7 @@ export default function TeachersAdmin() {
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Nationality" value={f.nationality} onChange={e => setF({ ...f, nationality: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
           <input placeholder="Contact" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-          <input placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <div className="flex gap-2 flex-wrap">
           <select value={f.schoolId} onChange={e => { setF({ ...f, schoolId: e.target.value, classId: '' }); loadClasses(e.target.value); }} className={inp} style={{ borderColor: 'var(--line)' }} required>
@@ -147,7 +161,7 @@ export default function TeachersAdmin() {
                 <div className="flex gap-2 flex-wrap">
                   <input value={editF.nationality} onChange={e => setEditF({ ...editF, nationality: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Nationality" />
                   <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
-                  <input value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
+                  <input type="email" value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
                 </div>
                 <select value={editF.schoolId} onChange={e => setEditF({ ...editF, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
                   <option value="">Unassigned</option>

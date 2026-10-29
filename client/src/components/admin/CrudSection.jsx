@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import Pagination from './Pagination.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 export default function CrudSection({ title, endpoint, fields, open: openProp, onToggle }) {
   const [items, setItems] = useState([]);
@@ -25,26 +27,42 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
   }
   useEffect(() => { load(); }, [page, perPage]);
 
+  // Validate any field whose key looks like an email.
+  function emailFieldError(obj) {
+    for (const f of fields) {
+      if (/email/i.test(f.key)) {
+        const err = emailError(obj[f.key]);
+        if (err) return err;
+      }
+    }
+    return null;
+  }
+
   async function add(e) {
     e.preventDefault();
     if (busy) return;
+    const emErr = emailFieldError(form);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const { data: created } = await api.post(endpoint, form);
       if (created && created.id) setItems(prev => [...prev, created]);
       else await load();
       setForm({});
+      toast.success(`${title.replace(/s$/, '')} added`);
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not add. Please try again.');
     } finally {
       setBusy(false);
     }
   }
 
   async function remove(id) {
-    if (!confirm('Delete this item?')) return;
+    if (!(await confirmDialog({ message: 'Delete this item? This can\u2019t be undone.' }))) return;
     const prev = items;
     setItems(items.filter(it => it.id !== id));
-    try { await api.delete(`${endpoint}/${id}`); }
-    catch { setItems(prev); }
+    try { await api.delete(`${endpoint}/${id}`); toast.success('Deleted'); }
+    catch { setItems(prev); toast.error('Could not delete.'); }
   }
 
   function startEdit(item) {
@@ -56,12 +74,17 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
 
   async function saveEdit(id) {
     if (busy) return;
+    const emErr = emailFieldError(editForm);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const { data: updated } = await api.patch(`${endpoint}/${id}`, editForm);
       if (updated && updated.id) setItems(prev => prev.map(it => (it.id === id ? { ...it, ...updated } : it)));
       else await load();
       setEditId(null);
+      toast.success('Changes saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save changes.');
     } finally {
       setBusy(false);
     }

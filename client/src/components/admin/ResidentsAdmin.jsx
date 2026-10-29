@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 // Residents (country-bound people). A resident may optionally live in a
 // Residence. If a residence is chosen, the country is taken from it and the
@@ -46,7 +48,9 @@ export default function ResidentsAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
-    if (!f.priestCountryId && !f.residenceId) { alert('Pick a country (or a residence, which sets the country).'); return; }
+    if (!f.priestCountryId && !f.residenceId) { toast.error('Pick a country (or a residence, which sets the country).'); return; }
+    const emErr = emailError(f.email);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const { data } = await api.post('/people', {
@@ -64,15 +68,16 @@ export default function ResidentsAdmin() {
       setFCountry('');
       loadResidents('');
       loadBase(); // refresh residence resident-counts
-    } catch (err) { alert(err.response?.data?.error || 'Failed'); }
+      toast.success('Resident added');
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add resident.'); }
     finally { setBusy(false); }
   }
   async function remove(id) {
-    if (!confirm('Delete resident?')) return;
+    if (!(await confirmDialog({ message: 'Delete this resident? This can\u2019t be undone.' }))) return;
     const prev = residents;
     setResidents(residents.filter(p => p.id !== id));
-    try { await api.delete(`/people/${id}`); loadBase(); }
-    catch { setResidents(prev); }
+    try { await api.delete(`/people/${id}`); loadBase(); toast.success('Deleted'); }
+    catch { setResidents(prev); toast.error('Could not delete.'); }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
@@ -119,7 +124,7 @@ export default function ResidentsAdmin() {
 
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Contact" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-          <input placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Resident'}</button>
       </form>

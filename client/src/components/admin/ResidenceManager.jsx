@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 export default function ResidenceManager({ open: openProp, onToggle }) {
   const [items, setItems] = useState([]);
@@ -19,7 +20,7 @@ export default function ResidenceManager({ open: openProp, onToggle }) {
 
   async function add(e) {
     e.preventDefault();
-    if (!form.countryId) return alert('Country is required for a residence');
+    if (!form.countryId) return toast.error('Country is required for a residence');
     if (busy) return;
     setBusy(true);
     try {
@@ -27,15 +28,16 @@ export default function ResidenceManager({ open: openProp, onToggle }) {
       setItems(prev => [...prev, data]);
       setForm({ name: '', city: '', address: '', countryId: '' });
       load();
-    } catch (err) { alert(err.response?.data?.error || 'Failed'); }
+      toast.success('Residence added');
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add residence.'); }
     finally { setBusy(false); }
   }
   async function remove(id) {
-    if (!confirm('Delete residence?')) return;
+    if (!(await confirmDialog({ message: 'Delete this residence? This can\u2019t be undone.' }))) return;
     const prev = items;
     setItems(items.filter(r => r.id !== id));
-    try { await api.delete(`/residences/${id}`); }
-    catch { setItems(prev); }
+    try { await api.delete(`/residences/${id}`); toast.success('Deleted'); }
+    catch { setItems(prev); toast.error('Could not delete.'); }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";

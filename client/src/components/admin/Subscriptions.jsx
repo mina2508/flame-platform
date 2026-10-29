@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
+import { toast } from '../Notify.jsx';
 
 // "Manage subscriptions" (requirements §12). Opt-in weekly emails: news,
 // birthdays, and per-school / per-country reports (scope-limited by the API).
@@ -31,8 +32,9 @@ export default function Subscriptions() {
     try {
       const { data } = await api.post('/subscriptions', { kind, targetId, frequency });
       setMsg(data.active ? 'Subscribed.' : 'Unsubscribed.');
+      toast.success(data.active ? 'Subscribed' : 'Unsubscribed');
       load();
-    } catch (e) { setErr(e.response?.data?.error || 'Could not update subscription'); }
+    } catch (e) { setErr(e.response?.data?.error || 'Could not update subscription'); toast.error(e.response?.data?.error || 'Could not update subscription.'); }
   }
 
   if (!hasEmail) {

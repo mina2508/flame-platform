@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 const TYPES = [
   { v: 'text', l: 'Text (string)' },
@@ -32,12 +33,13 @@ export default function FormBuilder() {
       });
       setForm({ label: '', key: '', type: 'text', required: false, optionsText: '', min: 1, max: 10 });
       load();
-    } catch (err) { alert(err.response?.data?.error || 'Failed (key may be duplicate)'); }
+      toast.success('Field added');
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add field (key may be duplicate).'); }
   }
 
   async function toggleActive(f) { await api.patch(`/form-fields/${f.id}`, { active: !f.active }); load(); }
   async function toggleRequired(f) { await api.patch(`/form-fields/${f.id}`, { required: !f.required }); load(); }
-  async function remove(id) { if (confirm('Delete this field?')) { await api.delete(`/form-fields/${id}`); load(); } }
+  async function remove(id) { if (await confirmDialog({ message: 'Delete this field? This can\u2019t be undone.' })) { await api.delete(`/form-fields/${id}`); load(); toast.success('Deleted'); } }
   async function move(f, dir) {
     const swap = fields[fields.indexOf(f) + dir];
     if (!swap) return;

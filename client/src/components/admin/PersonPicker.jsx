@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { toast } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 // Lets the admin either SELECT an existing person or CREATE a new one.
 // Shows availability. Calls onSelect(personId).
@@ -18,11 +20,18 @@ export default function PersonPicker({ value, onSelect, label = 'Person', filter
 
   async function create(e) {
     e.preventDefault();
-    const { data } = await api.post('/people', form);
-    setForm({ fullName: '', birthdate: '', position: '', nationality: '', contact: '', email: '' });
-    await load();
-    onSelect(data.id);
-    setMode('select');
+    const emErr = emailError(form.email);
+    if (emErr) { toast.error(emErr); return; }
+    try {
+      const { data } = await api.post('/people', form);
+      setForm({ fullName: '', birthdate: '', position: '', nationality: '', contact: '', email: '' });
+      await load();
+      onSelect(data.id);
+      setMode('select');
+      toast.success('Person created');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not create person.');
+    }
   }
 
   return (
@@ -59,7 +68,7 @@ export default function PersonPicker({ value, onSelect, label = 'Person', filter
           </div>
           <div className="flex gap-2 flex-wrap">
             <input placeholder="Contact" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} className="border rounded-lg px-3 py-2 text-sm flex-1 min-w-[100px]" style={{ borderColor: 'var(--line)' }} />
-            <input placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="border rounded-lg px-3 py-2 text-sm flex-1 min-w-[100px]" style={{ borderColor: 'var(--line)' }} />
+            <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className="border rounded-lg px-3 py-2 text-sm flex-1 min-w-[100px]" style={{ borderColor: 'var(--line)' }} />
           </div>
           <button type="button" onClick={create} disabled={!form.fullName} className="pill-btn pill-btn-primary text-sm justify-self-start">+ Create & Select</button>
         </div>

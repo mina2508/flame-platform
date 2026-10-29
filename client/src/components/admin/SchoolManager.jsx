@@ -3,6 +3,8 @@ import { api, cachedGet } from '../../api/client.js';
 import PersonPicker from './PersonPicker.jsx';
 import DateField from '../DateField.jsx';
 import LocationPicker from './LocationPicker.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 // Known school log types — mirrors the server's /logs/types/school response.
 // Used as a safety fallback so the "Add Log / Task" dropdown is never empty
@@ -36,22 +38,27 @@ export default function SchoolManager({ open: openProp, onToggle }) {
   async function addSchool(e) {
     e.preventDefault();
     if (busy) return;
+    const emErr = emailError(form.email);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const { data } = await api.post('/schools', form);
       setSchools(prev => [...prev, data]);
       setForm({ name: '', city: '', address: '', phone: '', email: '', countryId: '', latitude: null, longitude: null });
       load(); // background reconcile (brings nested relations / classes)
+      toast.success('School created');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not create school.');
     } finally {
       setBusy(false);
     }
   }
   async function removeSchool(id) {
-    if (!confirm('Delete school?')) return;
+    if (!(await confirmDialog({ message: 'Delete this school? This can\u2019t be undone.' }))) return;
     const prev = schools;
     setSchools(schools.filter(s => s.id !== id));
-    try { await api.delete(`/schools/${id}`); }
-    catch { setSchools(prev); }
+    try { await api.delete(`/schools/${id}`); toast.success('Deleted'); }
+    catch { setSchools(prev); toast.error('Could not delete.'); }
   }
 
   const [fCountry, setFCountry] = useState('');
@@ -82,7 +89,7 @@ export default function SchoolManager({ open: openProp, onToggle }) {
             </div>
             <div className="flex gap-2 flex-wrap">
               <input placeholder="Phone" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
-              <input placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
+              <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
             </div>
             <LocationPicker
               value={{ latitude: form.latitude, longitude: form.longitude }}
@@ -170,14 +177,15 @@ function SchoolDetail({ school }) {
   // Assign an existing person to THIS school with a role (Principal/Worker/Resident...).
   async function assignPerson(e) {
     e.preventDefault();
-    if (!assignPersonId) { alert('Select a person.'); return; }
+    if (!assignPersonId) { toast.error('Select a person.'); return; }
     try {
       await api.patch(`/people/${assignPersonId}`, { schoolId: school.id, position: assignRole });
       setAssignPersonId(''); setAssignRole('Principal');
       load();
+      toast.success('Person assigned');
     } catch (err) {
       // Server enforces the country-match rule (409) — surface it clearly.
-      alert(err.response?.data?.error || 'Could not assign this person to the school.');
+      toast.error(err.response?.data?.error || 'Could not assign this person to the school.');
     }
   }
   // Change a school person's role, or remove them from the school.
@@ -186,14 +194,14 @@ function SchoolDetail({ school }) {
     load();
   }
   async function removeFromSchool(personId) {
-    if (confirm('Remove this person from the school?')) { await api.patch(`/people/${personId}`, { schoolId: null }); load(); }
+    if (await confirmDialog({ title: 'Remove from school?', message: 'This person will be unassigned from the school.', confirmLabel: 'Remove' })) { await api.patch(`/people/${personId}`, { schoolId: null }); load(); toast.success('Removed from school'); }
   }
 
   async function createLog(e) {
     e.preventDefault();
-    if (!logForm.summary.trim()) { alert('Summary is required.'); return; }
-    if (!logForm.logDate) { alert('Date is required.'); return; }
-    if (logForm.logTypeId === 'values_class' && !logForm.valuesClassId) { alert('Select a values class.'); return; }
+    if (!logForm.summary.trim()) { toast.error('Summary is required.'); return; }
+    if (!logForm.logDate) { toast.error('Date is required.'); return; }
+    if (logForm.logTypeId === 'values_class' && !logForm.valuesClassId) { toast.error('Select a values class.'); return; }
 
     // When logging a Values Class, (a) record which values class in the summary,
     // and (b) make sure that values class is assigned to this school.
@@ -210,23 +218,33 @@ function SchoolDetail({ school }) {
       await api.patch(`/values-classes/${logForm.valuesClassId}/school/${school.id}`, { status: logForm.status }).catch(() => {});
     }
 
-    await api.post('/logs', {
-      logTypeId: logForm.logTypeId, summary, logDate: logForm.logDate,
-      status: logForm.status, schoolId: school.id, showOnDashboard: logForm.showOnDashboard,
-    });
-    setLogForm({ logTypeId: 'medical_log', summary: '', logDate: '', status: 'expected', valuesClassId: '', showOnDashboard: true });
-    load();
+    try {
+      await api.post('/logs', {
+        logTypeId: logForm.logTypeId, summary, logDate: logForm.logDate,
+        status: logForm.status, schoolId: school.id, showOnDashboard: logForm.showOnDashboard,
+      });
+      setLogForm({ logTypeId: 'medical_log', summary: '', logDate: '', status: 'expected', valuesClassId: '', showOnDashboard: true });
+      load();
+      toast.success('Log added');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not add log.');
+    }
   }
   async function saveLogEdit() {
-    if (!editingLog.summary.trim()) { alert('Summary is required.'); return; }
-    if (!editingLog.logDate) { alert('Date is required.'); return; }
+    if (!editingLog.summary.trim()) { toast.error('Summary is required.'); return; }
+    if (!editingLog.logDate) { toast.error('Date is required.'); return; }
     const { id, ...data } = editingLog;
-    await api.patch(`/logs/${id}`, data);
-    setEditingLog(null);
-    load();
+    try {
+      await api.patch(`/logs/${id}`, data);
+      setEditingLog(null);
+      load();
+      toast.success('Changes saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save changes.');
+    }
   }
   async function deleteLog(id) {
-    if (confirm('Delete this entry?')) { await api.delete(`/logs/${id}`); load(); }
+    if (await confirmDialog({ message: 'Delete this entry? This can\u2019t be undone.' })) { await api.delete(`/logs/${id}`); load(); toast.success('Deleted'); }
   }
 
   // Update the per-school status of a task item (expected|pending|completed).
@@ -240,11 +258,16 @@ function SchoolDetail({ school }) {
 
   async function addClass(e) {
     e.preventDefault();
-    await api.post('/classes', { ...newClass, schoolId: school.id, order: classes.length + 1 });
-    setNewClass({ name: '', stage: '', teacherId: '' });
-    load();
+    try {
+      await api.post('/classes', { ...newClass, schoolId: school.id, order: classes.length + 1 });
+      setNewClass({ name: '', stage: '', teacherId: '' });
+      load();
+      toast.success('Class created');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not create class.');
+    }
   }
-  async function removeClass(id) { if (confirm('Delete class?')) { await api.delete(`/classes/${id}`); load(); } }
+  async function removeClass(id) { if (await confirmDialog({ message: 'Delete this class? This can\u2019t be undone.' })) { await api.delete(`/classes/${id}`); load(); toast.success('Deleted'); } }
 
   const inp = "border rounded-lg px-3 py-2 text-sm";
 

@@ -4,6 +4,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { capScope } from '../../lib/permissions.js';
 import DateField from '../../components/DateField.jsx';
 import { enqueue, OFFLINE_FORMS } from '../../lib/offlineQueue.js';
+import { toast, confirmDialog } from '../../components/Notify.jsx';
 
 // The 8 forms (requirements §6). `roles` = who may fill (teachers also need the
 // matching flag, enforced by the server). `fields` drives the dynamic form.
@@ -183,7 +184,8 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
       try {
         await enqueue(def.type, payload, localStorage.getItem('flame_token'));
         onSaved();
-      } catch { setError('Could not save offline. Please try again.'); }
+        toast.success('Saved offline — will sync when back online');
+      } catch { setError('Could not save offline. Please try again.'); toast.error('Could not save offline. Please try again.'); }
       return;
     }
 
@@ -191,14 +193,15 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
     try {
       await api.post('/forms', payload);
       onSaved();
+      toast.success('Log saved');
     } catch (err) {
       const d = err.response?.data;
       if (err.response?.status === 409 && d?.error === 'already_logged') { setAlreadyLogged({ exists: true, message: d.message }); }
       else if (offlineEligible && !err.response) {
         // No HTTP response = network failure → queue it for later sync.
-        try { await enqueue(def.type, payload, localStorage.getItem('flame_token')); onSaved(); }
-        catch { setError('Could not save this form'); }
-      } else setError(d?.error || 'Could not save this form');
+        try { await enqueue(def.type, payload, localStorage.getItem('flame_token')); onSaved(); toast.success('Saved offline — will sync when back online'); }
+        catch { setError('Could not save this form'); toast.error('Could not save this form.'); }
+      } else { setError(d?.error || 'Could not save this form'); toast.error(d?.error || 'Could not save this form.'); }
     } finally { setBusy(false); }
   }
 
@@ -346,8 +349,8 @@ function RecentList({ recent, loading, schools, onChanged, roles }) {
   const schoolName = (id) => schools.find((s) => s.id === id)?.name || '';
   const canDelete = roles.some((r) => ['admin', 'resident', 'priest', 'team_member', 'principal', 'teacher'].includes(r));
   async function remove(id) {
-    if (!confirm('Remove this log?')) return;
-    try { await api.delete(`/forms/${id}`); onChanged(); } catch {}
+    if (!(await confirmDialog({ title: 'Remove log?', message: 'This log will be removed.', confirmLabel: 'Remove' }))) return;
+    try { await api.delete(`/forms/${id}`); onChanged(); toast.success('Removed'); } catch { toast.error('Could not remove log.'); }
   }
   return (
     <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>

@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
   const [items, setItems] = useState([]);
@@ -17,7 +18,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
 
   async function submit(e) {
     e.preventDefault();
-    if (file && file.size > maxMB * 1024 * 1024) return alert(`File must be ≤ ${maxMB}MB`);
+    if (file && file.size > maxMB * 1024 * 1024) return toast.error(`File must be ≤ ${maxMB}MB`);
     if (busy) return;
     setBusy(true);
     try {
@@ -31,16 +32,17 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
       await api.post(`${endpoint}/upload`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       setForm({ title: '', description: '', language: 'en' }); setFile(null); setSchoolIds([]); setClassIds([]);
       load();
+      toast.success(`${title} uploaded`);
     } catch (err) {
-      alert(err?.response?.data?.error || err?.message || 'Upload failed. Please try again.');
+      toast.error(err?.response?.data?.error || err?.message || 'Upload failed. Please try again.');
     } finally { setBusy(false); }
   }
   async function remove(id) {
-    if (!confirm('Delete?')) return;
+    if (!(await confirmDialog({ message: 'Delete this document? This can\u2019t be undone.' }))) return;
     const prev = items;
     setItems(items.filter(it => it.id !== id));
-    try { await api.delete(`${endpoint}/${id}`); }
-    catch { setItems(prev); }
+    try { await api.delete(`${endpoint}/${id}`); toast.success('Deleted'); }
+    catch { setItems(prev); toast.error('Could not delete.'); }
   }
 
   const toggle = (arr, set, id) => set(arr.includes(id) ? arr.filter(x => x !== id) : [...arr, id]);
@@ -57,8 +59,13 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
     setEditClasses((it.classes || []).map(c => c.classId || c.classLevel?.id).filter(Boolean));
   }
   async function saveEdit(id) {
-    await api.patch(`${endpoint}/${id}`, { schoolIds: editSchools, classIds: editClasses });
-    setEditId(null); load();
+    try {
+      await api.patch(`${endpoint}/${id}`, { schoolIds: editSchools, classIds: editClasses });
+      setEditId(null); load();
+      toast.success('Assignments saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save assignments.');
+    }
   }
 
   return (

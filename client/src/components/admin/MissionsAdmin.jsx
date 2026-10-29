@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 // build marker: cachedGet-import-fix-2026-10-26 (forces a fresh chunk hash so a
 // stale cached build of this lazy chunk can never be served again)
@@ -47,22 +48,27 @@ export default function MissionsAdmin() {
 
   async function submit(e) {
     e.preventDefault();
-    if (schoolIds.length === 0) { alert('Select at least one school to visit.'); return; }
-    if (form.endDate < form.startDate) { alert('End date must be on or after the start date.'); return; }
+    if (schoolIds.length === 0) { toast.error('Select at least one school to visit.'); return; }
+    if (form.endDate < form.startDate) { toast.error('End date must be on or after the start date.'); return; }
     const type = form.type === 'Other' ? (form.typeOther || 'Other') : form.type;
-    await api.post('/missions', {
-      title: form.title, type, status: form.status,
-      startDate: form.startDate || null, endDate: form.endDate || null,
-      summary: form.summary,
-      numPeople: form.numPeople, durationDays: form.durationDays, anonymousCount: form.anonymousCount,
-      countries: missionCountries.filter(c => c.countryId),
-      schoolIds, personIds, medicalMemberIds,
-    });
-    setForm({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', durationDays: '', anonymousCount: 0 });
-    setMissionCountries([]); setSchoolIds([]); setPersonIds([]); setMedicalMemberIds([]);
-    load();
+    try {
+      await api.post('/missions', {
+        title: form.title, type, status: form.status,
+        startDate: form.startDate || null, endDate: form.endDate || null,
+        summary: form.summary,
+        numPeople: form.numPeople, durationDays: form.durationDays, anonymousCount: form.anonymousCount,
+        countries: missionCountries.filter(c => c.countryId),
+        schoolIds, personIds, medicalMemberIds,
+      });
+      setForm({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', durationDays: '', anonymousCount: 0 });
+      setMissionCountries([]); setSchoolIds([]); setPersonIds([]); setMedicalMemberIds([]);
+      load();
+      toast.success('Mission created');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not create mission.');
+    }
   }
-  async function remove(id) { if (confirm('Delete mission?')) { await api.delete(`/missions/${id}`); load(); } }
+  async function remove(id) { if (await confirmDialog({ message: 'Delete this mission? This can\u2019t be undone.' })) { await api.delete(`/missions/${id}`); load(); toast.success('Deleted'); } }
 
   const [schoolRows, setSchoolRows] = useState([]); // per-school [{schoolId, name, status, note}]
 
@@ -98,9 +104,14 @@ export default function MissionsAdmin() {
   async function saveEdit() {
     const { id, type, typeOther, ...rest } = editing;
     const resolvedType = type === 'Other' ? (typeOther || 'Other') : type;
-    await api.patch(`/missions/${id}`, { ...rest, type: resolvedType });
-    setEditing(null);
-    load();
+    try {
+      await api.patch(`/missions/${id}`, { ...rest, type: resolvedType });
+      setEditing(null);
+      load();
+      toast.success('Changes saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save changes.');
+    }
   }
   // Save one school's status/note (per-school override). Updates in place.
   async function saveSchoolRow(missionId, row) {

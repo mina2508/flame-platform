@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 export default function ApplicationsAdmin() {
   const [apps, setApps] = useState([]);
@@ -11,7 +12,7 @@ export default function ApplicationsAdmin() {
   }
   useEffect(() => { load(); }, []);
 
-  async function remove(id) { if (confirm('Delete this application?')) { await api.delete(`/applications/${id}`); load(); } }
+  async function remove(id) { if (await confirmDialog({ message: 'Delete this application? This can\u2019t be undone.' })) { await api.delete(`/applications/${id}`); load(); toast.success('Deleted'); } }
 
   function renderVal(v) {
     if (v === true) return '✓ Yes';

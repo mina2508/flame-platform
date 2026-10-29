@@ -52,7 +52,10 @@ export default function DateField({ value = '', onChange, min, max, placeholder 
 
   useEffect(() => {
     if (!open) return;
+    // Read the trigger's rect after the browser commits layout/paint so the
+    // popup anchors directly to the field (fixes the "opens far away" issue).
     reposition();
+    const raf = requestAnimationFrame(reposition);
     function onDoc(e) {
       if (ref.current?.contains(e.target)) return;
       if (popRef.current?.contains(e.target)) return;
@@ -63,6 +66,7 @@ export default function DateField({ value = '', onChange, min, max, placeholder 
     window.addEventListener('scroll', onMove, true);
     window.addEventListener('resize', onMove);
     return () => {
+      cancelAnimationFrame(raf);
       document.removeEventListener('mousedown', onDoc);
       window.removeEventListener('scroll', onMove, true);
       window.removeEventListener('resize', onMove);

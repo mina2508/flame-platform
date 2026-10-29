@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 export default function StudentsAdmin() {
   const [schools, setSchools] = useState([]);
@@ -35,7 +36,7 @@ export default function StudentsAdmin() {
 
   async function add(e) {
     e.preventDefault();
-    if (!f.classId) return alert('Select a country, school and class — a student must be linked to a class.');
+    if (!f.classId) return toast.error('Select a country, school and class — a student must be linked to a class.');
     if (busy) return;
     setBusy(true);
     try {
@@ -51,16 +52,19 @@ export default function StudentsAdmin() {
       setCountryId(''); setSchoolId(''); setClasses([]);
       setFCountry(''); setFSchool('');
       loadStudents('', ''); // background reconcile
+      toast.success('Student added');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not add student.');
     } finally {
       setBusy(false);
     }
   }
   async function remove(id) {
-    if (!confirm('Delete student?')) return;
+    if (!(await confirmDialog({ message: 'Delete this student? This can\u2019t be undone.' }))) return;
     const prev = students;
     setStudents(students.filter(s => s.id !== id));
-    try { await api.delete(`/students/${id}`); }
-    catch { setStudents(prev); }
+    try { await api.delete(`/students/${id}`); toast.success('Deleted'); }
+    catch { setStudents(prev); toast.error('Could not delete.'); }
   }
 
   const [editId, setEditId] = useState(null);
@@ -70,10 +74,15 @@ export default function StudentsAdmin() {
     setEditF({ fullName: st.fullName || '', birthday: st.birthday ? st.birthday.slice(0,10) : '', phone: st.phone || '', fatherName: st.fatherName || '', fatherContact: st.fatherContact || '', motherName: st.motherName || '', motherContact: st.motherContact || '' });
   }
   async function saveEdit(id) {
-    const { data } = await api.patch(`/students/${id}`, { ...editF, birthday: editF.birthday || null });
-    setStudents(prev => prev.map(s => (s.id === id ? { ...s, ...data } : s)));
-    setEditId(null);
-    loadStudents(); // background reconcile
+    try {
+      const { data } = await api.patch(`/students/${id}`, { ...editF, birthday: editF.birthday || null });
+      setStudents(prev => prev.map(s => (s.id === id ? { ...s, ...data } : s)));
+      setEditId(null);
+      loadStudents(); // background reconcile
+      toast.success('Changes saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save changes.');
+    }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";

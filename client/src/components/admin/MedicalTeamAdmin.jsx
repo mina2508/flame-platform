@@ -1,5 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 export default function MedicalTeamAdmin() {
   const [members, setMembers] = useState([]);
@@ -13,11 +15,16 @@ export default function MedicalTeamAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
+    const emErr = emailError(form.email);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const { data } = await api.post('/medical-team', form);
       setMembers(prev => [...prev.filter(m => m.id !== data.id), data]);
       setForm({ fullName: '', specialty: '', contact: '', email: '' });
+      toast.success('Member added');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not add member.');
     } finally {
       setBusy(false);
     }
@@ -28,11 +35,11 @@ export default function MedicalTeamAdmin() {
     catch { setMembers(prev => prev.map(x => (x.id === m.id ? { ...x, available: m.available } : x))); }
   }
   async function remove(id) {
-    if (!confirm('Delete?')) return;
+    if (!(await confirmDialog({ message: 'Delete this member? This can\u2019t be undone.' }))) return;
     const prev = members;
     setMembers(members.filter(m => m.id !== id));
-    try { await api.delete(`/medical-team/${id}`); }
-    catch { setMembers(prev); }
+    try { await api.delete(`/medical-team/${id}`); toast.success('Deleted'); }
+    catch { setMembers(prev); toast.error('Could not delete.'); }
   }
 
   const [editId, setEditId] = useState(null);
@@ -42,9 +49,16 @@ export default function MedicalTeamAdmin() {
     setEditF({ fullName: m.fullName || '', specialty: m.specialty || '', contact: m.contact || '', email: m.email || '' });
   }
   async function saveEdit(id) {
-    const { data } = await api.patch(`/medical-team/${id}`, editF);
-    setMembers(prev => prev.map(m => (m.id === id ? { ...m, ...data } : m)));
-    setEditId(null);
+    const emErr = emailError(editF.email);
+    if (emErr) { toast.error(emErr); return; }
+    try {
+      const { data } = await api.patch(`/medical-team/${id}`, editF);
+      setMembers(prev => prev.map(m => (m.id === id ? { ...m, ...data } : m)));
+      setEditId(null);
+      toast.success('Changes saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save changes.');
+    }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm flex-1 min-w-[120px]";
@@ -57,7 +71,7 @@ export default function MedicalTeamAdmin() {
         <input placeholder="Full name *" value={form.fullName} onChange={e => setForm({ ...form, fullName: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required />
         <input placeholder="Specialty" value={form.specialty} onChange={e => setForm({ ...form, specialty: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         <input placeholder="Contact" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
-        <input placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
+        <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add'}</button>
       </form>
 
@@ -69,7 +83,7 @@ export default function MedicalTeamAdmin() {
                 <input value={editF.fullName} onChange={e => setEditF({ ...editF, fullName: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Full name" />
                 <input value={editF.specialty} onChange={e => setEditF({ ...editF, specialty: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Specialty" />
                 <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
-                <input value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
+                <input type="email" value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
                 <button onClick={() => saveEdit(m.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
                 <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
               </div>

@@ -1,5 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../api/client.js';
+import { toast } from './Notify.jsx';
+import { emailError } from '../lib/validate.js';
+
+// A field is treated as an email field if its key/label hints at email.
+const isEmailField = (f) => /e-?mail/i.test(f.key || '') || /e-?mail/i.test(f.label || '');
 
 export default function ApplyModal({ open, onClose }) {
   const [fields, setFields] = useState([]);
@@ -27,11 +32,19 @@ export default function ApplyModal({ open, onClose }) {
 
   async function submit(e) {
     e.preventDefault();
+    // Validate any email-type field before submitting.
+    for (const f of fields) {
+      if (isEmailField(f)) {
+        const err = emailError(values[f.key]);
+        if (err) { toast.error(`${f.label}: ${err}`); return; }
+      }
+    }
     setLoading(true);
     try {
       await api.post('/applications', { values });
       setSubmitted(true);
-    } catch { alert('Submission failed'); }
+      toast.success('Application submitted');
+    } catch { toast.error('Submission failed. Please try again.'); }
     finally { setLoading(false); }
   }
 
@@ -46,7 +59,7 @@ export default function ApplyModal({ open, onClose }) {
 
     switch (f.type) {
       case 'text':
-        return <input className={cls} style={bdr} value={v || ''} onChange={e => update(f.key, e.target.value)} required={f.required} />;
+        return <input type={isEmailField(f) ? 'email' : 'text'} className={cls} style={bdr} value={v || ''} onChange={e => update(f.key, e.target.value)} required={f.required} />;
       case 'number':
         return <input type="number" className={cls} style={bdr} value={v || ''} onChange={e => update(f.key, e.target.value)} required={f.required} />;
       case 'dropdown':

@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 const SECTIONS = [
   { key: 'openingPrayer', label: 'Opening Prayer' },
@@ -29,22 +30,29 @@ export default function MorningAssemblyAdmin() {
 
   async function submit(e) {
     e.preventDefault();
-    if (!form.schoolId) return alert('Select a school');
+    if (!form.schoolId) return toast.error('Select a school');
     const fd = new FormData();
     fd.append('schoolId', form.schoolId);
     fd.append('date', form.date || new Date().toISOString().slice(0, 10));
+    let tooBig = false;
     SECTIONS.forEach(s => {
       if (texts[s.key]) fd.append(s.key, texts[s.key]);
       if (files[s.key]) {
-        if (files[s.key].size > 2 * 1024 * 1024) { alert(`${s.label} file must be ≤ 2MB`); return; }
+        if (files[s.key].size > 2 * 1024 * 1024) { toast.error(`${s.label} file must be ≤ 2MB`); tooBig = true; return; }
         fd.append(`${s.key}File`, files[s.key]);
       }
     });
-    await api.post('/morning-assembly', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-    setForm({ schoolId: '', date: '' }); setTexts({}); setFiles({});
-    load();
+    if (tooBig) return;
+    try {
+      await api.post('/morning-assembly', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      setForm({ schoolId: '', date: '' }); setTexts({}); setFiles({});
+      load();
+      toast.success('Morning assembly saved');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save.');
+    }
   }
-  async function remove(id) { if (confirm('Delete?')) { await api.delete(`/morning-assembly/${id}`); load(); } }
+  async function remove(id) { if (await confirmDialog({ message: 'Delete this entry? This can\u2019t be undone.' })) { await api.delete(`/morning-assembly/${id}`); load(); toast.success('Deleted'); } }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
   const schoolName = (id) => schools.find(s => s.id === id)?.name || id;

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
+import { emailError } from '../../lib/validate.js';
 
 // Workers (requirements §2): non-teaching staff with a free-text job
 // description, tied to a school (which fixes the country). A worker can later
@@ -32,7 +34,9 @@ export default function WorkersAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
-    if (!f.schoolId) { alert('A school is required for workers.'); return; }
+    if (!f.schoolId) { toast.error('A school is required for workers.'); return; }
+    const emErr = emailError(f.email);
+    if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
       const { data } = await api.post('/people', {
@@ -43,15 +47,16 @@ export default function WorkersAdmin() {
       setWorkers(prev => [data, ...prev.filter(w => w.id !== data.id)]);
       setF({ fullName: '', birthdate: '', jobDescription: '', contact: '', email: '', schoolId: '' });
       loadWorkers('', '');
-    } catch (err) { alert(err.response?.data?.error || 'Failed'); }
+      toast.success('Worker added');
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add worker.'); }
     finally { setBusy(false); }
   }
   async function remove(id) {
-    if (!confirm('Delete worker?')) return;
+    if (!(await confirmDialog({ message: 'Delete this worker? This can\u2019t be undone.' }))) return;
     const prev = workers;
     setWorkers(workers.filter(w => w.id !== id));
-    try { await api.delete(`/people/${id}`); }
-    catch { setWorkers(prev); }
+    try { await api.delete(`/people/${id}`); toast.success('Deleted'); }
+    catch { setWorkers(prev); toast.error('Could not delete.'); }
   }
 
   const [editId, setEditId] = useState(null);
@@ -61,12 +66,15 @@ export default function WorkersAdmin() {
     setEditF({ fullName: w.fullName || '', jobDescription: w.jobDescription || '', contact: w.contact || '', email: w.email || '', schoolId: w.schoolId || '' });
   }
   async function saveEdit(id) {
+    const emErr = emailError(editF.email);
+    if (emErr) { toast.error(emErr); return; }
     try {
       const { data } = await api.patch(`/people/${id}`, { ...editF, schoolId: editF.schoolId || null });
       setWorkers(prev => prev.map(w => (w.id === id ? { ...w, ...data } : w)));
       setEditId(null);
       loadWorkers();
-    } catch (err) { alert(err.response?.data?.error || 'Could not save'); }
+      toast.success('Changes saved');
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not save changes.'); }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
@@ -88,7 +96,7 @@ export default function WorkersAdmin() {
         <input placeholder="Job description (free text) *" value={f.jobDescription} onChange={e => setF({ ...f, jobDescription: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required />
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Contact" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-          <input placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <select value={f.schoolId} onChange={e => setF({ ...f, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
           <option value="">School * (required)...</option>
@@ -120,7 +128,7 @@ export default function WorkersAdmin() {
                 <input value={editF.jobDescription} onChange={e => setEditF({ ...editF, jobDescription: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Job description" />
                 <div className="flex gap-2 flex-wrap">
                   <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
-                  <input value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
+                  <input type="email" value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
                 </div>
                 <select value={editF.schoolId} onChange={e => setEditF({ ...editF, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
                   {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
