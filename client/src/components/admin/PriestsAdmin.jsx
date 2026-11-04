@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
+import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 
@@ -7,7 +8,8 @@ export default function PriestsAdmin() {
   const [priests, setPriests] = useState([]);
   const [countries, setCountries] = useState([]);
   const [schools, setSchools] = useState([]);
-  const [f, setF] = useState({ fullName: '', nationality: 'Egyptian', nationalityOther: '', priestCountryId: '', schoolId: '', position: '', contact: '', email: '' });
+  const today = new Date().toISOString().slice(0, 10);
+  const [f, setF] = useState({ fullName: '', birthdate: '', nationality: 'Egyptian', nationalityOther: '', priestCountryId: '', schoolId: '', position: '', contact: '', email: '' });
 
   const [fCountry, setFCountry] = useState('');
 
@@ -35,14 +37,14 @@ export default function PriestsAdmin() {
     try {
       const nationality = f.nationality === 'Other' ? (f.nationalityOther || 'Other') : f.nationality;
       const { data } = await api.post('/people', {
-        fullName: f.fullName, isPriest: true, nationality,
+        fullName: f.fullName, birthdate: f.birthdate || null, isPriest: true, nationality,
         priestCountryId: f.priestCountryId || null,
         schoolId: f.schoolId || null,
         position: f.position || 'Priest',
         contact: f.contact, email: f.email,
       });
       setPriests(prev => [data, ...prev.filter(p => p.id !== data.id)]);
-      setF({ fullName: '', nationality: 'Egyptian', nationalityOther: '', priestCountryId: '', schoolId: '', position: '', contact: '', email: '' });
+      setF({ fullName: '', birthdate: '', nationality: 'Egyptian', nationalityOther: '', priestCountryId: '', schoolId: '', position: '', contact: '', email: '' });
       setFCountry('');
       loadPriests(''); // background reconcile for nested relations
       toast.success('Priest added');
@@ -64,13 +66,13 @@ export default function PriestsAdmin() {
   const [editF, setEditF] = useState({});
   function startEdit(p) {
     setEditId(p.id);
-    setEditF({ fullName: p.fullName || '', nationality: p.nationality || '', priestCountryId: p.priestCountryId || '', schoolId: p.schoolId || '', position: p.position || 'Priest', contact: p.contact || '', email: p.email || '' });
+    setEditF({ fullName: p.fullName || '', birthdate: p.birthdate ? p.birthdate.slice(0,10) : '', nationality: p.nationality || '', priestCountryId: p.priestCountryId || '', schoolId: p.schoolId || '', position: p.position || 'Priest', contact: p.contact || '', email: p.email || '' });
   }
   async function saveEdit(id) {
     const emErr = emailError(editF.email);
     if (emErr) { toast.error(emErr); return; }
     try {
-      const { data } = await api.patch(`/people/${id}`, { ...editF, priestCountryId: editF.priestCountryId || null, schoolId: editF.schoolId || null });
+      const { data } = await api.patch(`/people/${id}`, { ...editF, birthdate: editF.birthdate || null, priestCountryId: editF.priestCountryId || null, schoolId: editF.schoolId || null });
       setPriests(prev => prev.map(p => (p.id === id ? { ...p, ...data } : p)));
       setEditId(null);
       loadPriests(); // background reconcile
@@ -99,6 +101,10 @@ export default function PriestsAdmin() {
           {f.nationality === 'Other' && (
             <input placeholder="Nationality *" value={f.nationalityOther} onChange={e => setF({ ...f, nationalityOther: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required />
           )}
+          <div>
+            <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Birthdate</span>
+            <DateField value={f.birthdate} onChange={v => setF({ ...f, birthdate: v })} max={today} placeholder="Birthdate" />
+          </div>
         </div>
         <div className="flex gap-2 flex-wrap">
           <select value={f.priestCountryId} onChange={e => setF({ ...f, priestCountryId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
@@ -148,6 +154,7 @@ export default function PriestsAdmin() {
                   <div className="flex gap-2 flex-wrap">
                     <input value={editF.fullName} onChange={e => setEditF({ ...editF, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Name" />
                     <input value={editF.nationality} onChange={e => setEditF({ ...editF, nationality: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Nationality" />
+                    <DateField value={editF.birthdate} onChange={v => setEditF({ ...editF, birthdate: v })} max={today} placeholder="Birthdate" />
                   </div>
                   <div className="flex gap-2 flex-wrap">
                     <select value={editF.priestCountryId} onChange={e => setEditF({ ...editF, priestCountryId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>

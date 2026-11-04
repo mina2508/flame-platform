@@ -1,11 +1,13 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
+import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 
 export default function MedicalTeamAdmin() {
   const [members, setMembers] = useState([]);
-  const [form, setForm] = useState({ fullName: '', specialty: '', contact: '', email: '' });
+  const today = new Date().toISOString().slice(0, 10);
+  const [form, setForm] = useState({ fullName: '', specialty: '', contact: '', email: '', birthdate: '' });
 
   async function load() { setMembers((await api.get('/medical-team')).data); }
   useEffect(() => { load(); }, []);
@@ -19,9 +21,9 @@ export default function MedicalTeamAdmin() {
     if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
-      const { data } = await api.post('/medical-team', form);
+      const { data } = await api.post('/medical-team', { ...form, birthdate: form.birthdate || null });
       setMembers(prev => [...prev.filter(m => m.id !== data.id), data]);
-      setForm({ fullName: '', specialty: '', contact: '', email: '' });
+      setForm({ fullName: '', specialty: '', contact: '', email: '', birthdate: '' });
       toast.success('Member added');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not add member.');
@@ -46,13 +48,13 @@ export default function MedicalTeamAdmin() {
   const [editF, setEditF] = useState({});
   function startEdit(m) {
     setEditId(m.id);
-    setEditF({ fullName: m.fullName || '', specialty: m.specialty || '', contact: m.contact || '', email: m.email || '' });
+    setEditF({ fullName: m.fullName || '', specialty: m.specialty || '', contact: m.contact || '', email: m.email || '', birthdate: m.birthdate ? m.birthdate.slice(0,10) : '' });
   }
   async function saveEdit(id) {
     const emErr = emailError(editF.email);
     if (emErr) { toast.error(emErr); return; }
     try {
-      const { data } = await api.patch(`/medical-team/${id}`, editF);
+      const { data } = await api.patch(`/medical-team/${id}`, { ...editF, birthdate: editF.birthdate || null });
       setMembers(prev => prev.map(m => (m.id === id ? { ...m, ...data } : m)));
       setEditId(null);
       toast.success('Changes saved');
@@ -72,6 +74,7 @@ export default function MedicalTeamAdmin() {
         <input placeholder="Specialty" value={form.specialty} onChange={e => setForm({ ...form, specialty: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         <input placeholder="Contact" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
+        <DateField value={form.birthdate} onChange={v => setForm({ ...form, birthdate: v })} max={today} placeholder="Birthdate" />
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add'}</button>
       </form>
 
@@ -84,6 +87,7 @@ export default function MedicalTeamAdmin() {
                 <input value={editF.specialty} onChange={e => setEditF({ ...editF, specialty: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Specialty" />
                 <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
                 <input type="email" value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
+                <DateField value={editF.birthdate} onChange={v => setEditF({ ...editF, birthdate: v })} max={today} placeholder="Birthdate" />
                 <button onClick={() => saveEdit(m.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
                 <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
               </div>
