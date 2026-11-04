@@ -3,6 +3,8 @@ import { api } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { capScope } from '../../lib/permissions.js';
 import { toast, confirmDialog } from '../Notify.jsx';
+import TimetableBuilder from './TimetableBuilder.jsx';
+import HolidaysPanel from './HolidaysPanel.jsx';
 
 // Timetables (requirements §13). Upload a school's weekly timetable as CSV,
 // validate it against the country's Ministry rules, then save a versioned
@@ -94,9 +96,31 @@ export default function Timetables() {
 
   return (
     <div className="space-y-4">
+      {/* UI builder — dropdown-driven alternative to the CSV uploader. */}
       <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
         <div>
-          <h3 className="font-serif text-ink text-lg">School timetables</h3>
+          <h3 className="font-serif text-ink text-lg">Build timetable (UI)</h3>
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
+            Add rows with dropdowns for class and teacher — no CSV needed.
+          </p>
+        </div>
+        <TimetableBuilder />
+      </div>
+
+      {/* Holidays — per-country date ranges that block attendance. */}
+      <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
+        <div>
+          <h3 className="font-serif text-ink text-lg">Holidays</h3>
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
+            Mark country holidays. Attendance can't be submitted on these dates.
+          </p>
+        </div>
+        <HolidaysPanel />
+      </div>
+
+      <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
+        <div>
+          <h3 className="font-serif text-ink text-lg">Upload CSV</h3>
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
             Upload a CSV per school year. Validated against Ministry rules; the active version pre-fills Classroom Visitation.
           </p>

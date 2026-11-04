@@ -56,6 +56,10 @@ const CAPS = {
   fillVisitation: { admin: true, viewer: false, team_member: false, resident: 'own', priest: 'own', principal: 'own', teacher: false },
   uploadTimetable:{ admin: true, viewer: false, team_member: false, resident: 'own', priest: 'own', principal: 'view', teacher: false },
 
+  // ── Attendance (requirements §— Student Attendance) ──
+  markAttendance: { admin: true, viewer: false, team_member: false, resident: 'own', priest: 'own', principal: 'own', teacher: 'own' },
+  viewAttendance: { admin: 'all', viewer: false, team_member: 'assigned', resident: 'own', priest: 'own', principal: 'own', teacher: 'own' },
+
   // ── Admin-only management ──
   manageUsers:    { admin: true, viewer: false, team_member: false, resident: false, priest: false, principal: false, teacher: false },
   manageCountriesSchools: { admin: true, viewer: false, team_member: false, resident: false, priest: false, principal: false, teacher: false },

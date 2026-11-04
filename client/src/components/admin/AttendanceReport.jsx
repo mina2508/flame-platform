@@ -1,0 +1,201 @@
+import { useEffect, useState } from 'react';
+import { api } from '../../api/client.js';
+import DateField from '../DateField.jsx';
+import { toast } from '../Notify.jsx';
+
+// Student Attendance — drill-down report (spec: student-attendance).
+// Levels: all → country → school → class → student. Each breakdown row is
+// clickable to drill one level deeper; a breadcrumb walks back up. The server
+// already scopes results to the user's countries/schools, so this stays
+// scope-agnostic. Attendance rate = (present + late) / (present + late + absent).
+
+const LEVELS = ['all', 'country', 'school', 'class', 'student'];
+const NEXT = { all: 'country', country: 'school', school: 'class', class: 'student' };
+const LEVEL_LABEL = { all: 'All', country: 'Country', school: 'School', class: 'Class', student: 'Student' };
+
+const todayISO = () => new Date().toISOString().slice(0, 10);
+function monthStartISO() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-01`;
+}
+const rate = (attended, denom) => (denom > 0 ? `${(attended / denom * 100).toFixed(1)}%` : '—');
+
+export default function AttendanceReport() {
+  // crumbs: array of { level, id, name } describing how we drilled in.
+  const [crumbs, setCrumbs] = useState([{ level: 'all', id: null, name: 'All' }]);
+  const [from, setFrom] = useState(monthStartISO());
+  const [to, setTo] = useState(todayISO());
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+
+  const current = crumbs[crumbs.length - 1];
+
+  async function load() {
+    setLoading(true);
+    try {
+      const { data } = await api.get('/attendance/report', {
+        params: { level: current.level, id: current.id || undefined, from, to },
+      });
+      setData(data);
+    } catch (e) {
+      toast.error(e.response?.data?.error || 'Could not load the attendance report.');
+      setData(null);
+    } finally {
+      setLoading(false);
+    }
+  }
+
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [crumbs, from, to]);
+
+  // Jump directly to a top-level level via the selector buttons.
+  function pickLevel(level) {
+    setCrumbs([{ level, id: null, name: LEVEL_LABEL[level] }]);
+  }
+  // Drill into a breakdown row.
+  function drill(row) {
+    const next = NEXT[current.level];
+    if (!next) return;
+    setCrumbs((c) => [...c, { level: next, id: row.id, name: row.name }]);
+  }
+  // Walk back up via breadcrumb.
+  function goTo(idx) {
+    setCrumbs((c) => c.slice(0, idx + 1));
+  }
+
+  const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  const counts = data?.counts || { present: 0, absent: 0, late: 0, excused: 0 };
+  const canDrill = !!NEXT[current.level];
+
+  return (
+    <div className="space-y-4">
+      <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
+        <div>
+          <h3 className="font-serif text-ink text-lg">Attendance reports</h3>
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>
+            Drill down from all countries to a single student. Rate counts present and late as attended.
+          </p>
+        </div>
+
+        {/* Level selector */}
+        <div className="flex gap-2 flex-wrap">
+          {LEVELS.map((lv) => {
+            const on = crumbs.length === 1 && current.level === lv;
+            return (
+              <button key={lv} type="button" onClick={() => pickLevel(lv)}
+                className="px-4 py-2 rounded-xl text-sm font-bold"
+                style={on
+                  ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+                  : { background: 'transparent', color: 'var(--ink)', border: '1px solid var(--line)', cursor: 'pointer' }}>
+                {LEVEL_LABEL[lv]}
+              </button>
+            );
+          })}
+        </div>
+
+        {/* Date range */}
+        <div className="flex items-end gap-3 flex-wrap">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">From</span>
+            <DateField value={from} onChange={setFrom} max={to || todayISO()} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">To</span>
+            <DateField value={to} onChange={setTo} min={from} max={todayISO()} />
+          </label>
+        </div>
+
+        {/* Breadcrumb */}
+        {crumbs.length > 1 && (
+          <div className="flex items-center gap-1 flex-wrap text-sm">
+            {crumbs.map((c, i) => (
+              <span key={i} className="flex items-center gap-1">
+                {i > 0 && <span style={{ color: 'var(--muted)' }}>›</span>}
+                <button type="button" onClick={() => goTo(i)}
+                  className="font-bold" style={{ background: 'none', border: 'none', cursor: 'pointer', color: i === crumbs.length - 1 ? 'var(--ink)' : 'var(--flame)' }}>
+                  {LEVEL_LABEL[c.level]}{c.name && c.level !== 'all' ? `: ${c.name}` : ''}
+                </button>
+              </span>
+            ))}
+          </div>
+        )}
+      </div>
+
+      {/* Summary */}
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
+        <div className="flex items-center gap-6 flex-wrap">
+          <div>
+            <div className="text-xs font-bold" style={{ color: 'var(--muted)' }}>Attendance rate</div>
+            <div className="font-serif" style={{ fontSize: 'clamp(2rem, 6vw, 3rem)', color: 'var(--flame)', lineHeight: 1 }}>
+              {data?.attendanceRate != null ? `${data.attendanceRate}%` : '—'}
+            </div>
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            <span className="badge badge-info" style={{ background: 'var(--good, #1a7f4b)', color: '#fff' }}>Present {counts.present}</span>
+            <span className="badge badge-info" style={{ background: 'var(--danger)', color: '#fff' }}>Absent {counts.absent}</span>
+            <span className="badge badge-info" style={{ background: 'var(--flame)', color: '#fff' }}>Late {counts.late}</span>
+            <span className="badge badge-info" style={{ background: 'var(--sky)', color: '#fff' }}>Excused {counts.excused}</span>
+          </div>
+        </div>
+      </div>
+
+      {/* Breakdown */}
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
+        <h3 className="font-serif text-ink text-lg mb-2">
+          {current.level === 'student' ? 'Session detail' : `Breakdown by ${LEVEL_LABEL[NEXT[current.level]] || ''}`}
+        </h3>
+
+        {loading ? (
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>
+        ) : !data || !(data.breakdown || []).length ? (
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>No attendance records for this range.</p>
+        ) : current.level === 'student' ? (
+          <div className="overflow-x-auto">
+            <table className="text-xs w-full" style={{ borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+                  <th className="p-1">Date</th><th className="p-1">Period</th><th className="p-1">Subject</th>
+                  <th className="p-1">Class</th><th className="p-1">Status</th><th className="p-1">Reason</th>
+                </tr>
+              </thead>
+              <tbody>
+                {data.breakdown.map((r, i) => (
+                  <tr key={i} style={{ borderTop: '1px solid var(--line)' }}>
+                    <td className="p-1">{r.date}</td>
+                    <td className="p-1">{r.period ?? ''}</td>
+                    <td className="p-1">{r.subject || ''}</td>
+                    <td className="p-1">{r.className || ''}</td>
+                    <td className="p-1" style={{ textTransform: 'capitalize' }}>{r.status}</td>
+                    <td className="p-1">{r.reason === 'other' && r.reasonText ? `other: ${r.reasonText}` : (r.reason || '')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : (
+          <div className="overflow-x-auto">
+            <table className="text-sm w-full" style={{ borderCollapse: 'collapse' }}>
+              <thead>
+                <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
+                  <th className="p-2">Name</th><th className="p-2">Attended</th><th className="p-2">Rate</th>
+                  {canDrill && <th className="p-2"></th>}
+                </tr>
+              </thead>
+              <tbody>
+                {data.breakdown.map((r) => (
+                  <tr key={r.id} onClick={() => canDrill && drill(r)}
+                    style={{ borderTop: '1px solid var(--line)', cursor: canDrill ? 'pointer' : 'default' }}>
+                    <td className="p-2" style={{ color: 'var(--ink)', fontWeight: 700 }}>{r.name || r.id}</td>
+                    <td className="p-2" style={{ color: 'var(--muted)' }}>{r.attended}/{r.denom}</td>
+                    <td className="p-2" style={{ color: 'var(--ink)' }}>{rate(r.attended, r.denom)}</td>
+                    {canDrill && <td className="p-2" style={{ color: 'var(--flame)' }}>›</td>}
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        )}
+      </div>
+    </div>
+  );
+}

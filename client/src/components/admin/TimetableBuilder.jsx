@@ -1,0 +1,151 @@
+import { useEffect, useState } from 'react';
+import { api } from '../../api/client.js';
+import { toast } from '../Notify.jsx';
+
+// Timetable UI builder (spec: student-attendance). A dropdown-driven
+// alternative to the CSV uploader. Class and teacher dropdowns are populated
+// from the selected school, so every selection is guaranteed valid (the
+// "teacher must exist in the school" rule holds by construction). Saves via
+// POST /timetables/build.
+
+const DAYS = [
+  { v: 1, label: 'Mon' }, { v: 2, label: 'Tue' }, { v: 3, label: 'Wed' },
+  { v: 4, label: 'Thu' }, { v: 5, label: 'Fri' }, { v: 6, label: 'Sat' }, { v: 7, label: 'Sun' },
+];
+
+const emptyRow = () => ({ classId: '', day: 1, period: 1, startTime: '', endTime: '', subject: '', teacherId: '' });
+
+export default function TimetableBuilder() {
+  const [schools, setSchools] = useState([]);
+  const [schoolId, setSchoolId] = useState('');
+  const [classes, setClasses] = useState([]);
+  const [teachers, setTeachers] = useState([]);
+  const [rows, setRows] = useState([emptyRow()]);
+  const [busy, setBusy] = useState(false);
+
+  const inp = 'px-2 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  useEffect(() => {
+    api.get('/schools').then((r) => {
+      const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
+      setSchools(items);
+      if (items[0] && !schoolId) setSchoolId(items[0].id);
+    }).catch(() => {});
+  }, []);
+
+  useEffect(() => {
+    setClasses([]); setTeachers([]);
+    if (!schoolId) return;
+    api.get(`/classes?schoolId=${schoolId}`)
+      .then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+      .catch(() => setClasses([]));
+    api.get(`/people?schoolId=${schoolId}`)
+      .then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+      .catch(() => setTeachers([]));
+    // Reset the editor when the school changes so stale class/teacher ids don't linger.
+    setRows([emptyRow()]);
+  }, [schoolId]);
+
+  function setRow(i, patch) {
+    setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
+  }
+  function addRow() { setRows((rs) => [...rs, emptyRow()]); }
+  function removeRow(i) { setRows((rs) => (rs.length > 1 ? rs.filter((_, idx) => idx !== i) : rs)); }
+
+  async function save() {
+    if (!schoolId) { toast.error('Pick a school first.'); return; }
+    const payloadRows = rows
+      .filter((r) => r.classId && r.subject && r.teacherId)
+      .map((r) => ({
+        classId: r.classId,
+        day: Number(r.day),
+        period: Number(r.period),
+        startTime: r.startTime || null,
+        endTime: r.endTime || null,
+        subject: r.subject,
+        teacherId: r.teacherId,
+      }));
+    if (!payloadRows.length) { toast.error('Add at least one complete row (class, subject and teacher).'); return; }
+
+    setBusy(true);
+    try {
+      const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows });
+      toast.success(`Timetable saved${data?.version ? ` (v${data.version})` : ''}`);
+      setRows([emptyRow()]);
+    } catch (e) {
+      const d = e.response?.data;
+      const parse = Array.isArray(d?.parseErrors) ? d.parseErrors.join('; ') : '';
+      toast.error(parse || d?.error || 'Could not save the timetable.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const teacherName = (t) => t.fullName || t.name;
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center gap-2 flex-wrap">
+        <label className="text-sm font-bold text-ink">School</label>
+        <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+          {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+        </select>
+      </div>
+
+      <div className="space-y-2">
+        {rows.map((r, i) => (
+          <div key={i} className="flex items-end gap-2 flex-wrap p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Class</span>
+              <select className={inp} style={st} value={r.classId} onChange={(e) => setRow(i, { classId: e.target.value })}>
+                <option value="">Select…</option>
+                {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Day</span>
+              <select className={inp} style={st} value={r.day} onChange={(e) => setRow(i, { day: Number(e.target.value) })}>
+                {DAYS.map((d) => <option key={d.v} value={d.v}>{d.label}</option>)}
+              </select>
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Period</span>
+              <input type="number" min={1} className={inp} style={{ ...st, width: 70 }} value={r.period}
+                onChange={(e) => setRow(i, { period: e.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Start</span>
+              <input type="time" className={inp} style={st} value={r.startTime} onChange={(e) => setRow(i, { startTime: e.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">End</span>
+              <input type="time" className={inp} style={st} value={r.endTime} onChange={(e) => setRow(i, { endTime: e.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Subject</span>
+              <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="e.g. Mathematics"
+                value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })} />
+            </label>
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Teacher</span>
+              <select className={inp} style={st} value={r.teacherId} onChange={(e) => setRow(i, { teacherId: e.target.value })}>
+                <option value="">Select…</option>
+                {teachers.map((t) => <option key={t.id} value={t.id}>{teacherName(t)}</option>)}
+              </select>
+            </label>
+            <button onClick={() => removeRow(i)} className="text-xs" title="Remove row"
+              style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 900, paddingBottom: 8 }}>✕</button>
+          </div>
+        ))}
+      </div>
+
+      <div className="flex items-center gap-2 flex-wrap">
+        <button onClick={addRow} className="pill-btn text-sm">+ Add row</button>
+        <button disabled={busy} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: busy ? 0.6 : 1 }}>
+          {busy ? 'Saving…' : 'Save timetable'}
+        </button>
+      </div>
+    </div>
+  );
+}

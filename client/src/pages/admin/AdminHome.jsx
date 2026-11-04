@@ -11,6 +11,8 @@ import Subscriptions from '../../components/admin/Subscriptions.jsx';
 import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
 import Timetables from '../../components/admin/Timetables.jsx';
 import MissionsAdmin from '../../components/admin/MissionsAdmin.jsx';
+import AttendanceAdmin from '../../components/admin/AttendanceAdmin.jsx';
+import AttendanceReport from '../../components/admin/AttendanceReport.jsx';
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
@@ -48,6 +50,9 @@ export default function AdminHome() {
     { id: 'logforms',     label: '📝 Log a Form',         show: canFillAnyForm,                 manage: true },
     // Timetables — upload roles manage; principals get read-only ('view' scope).
     { id: 'timetables',   label: '📅 Timetables',         show: can(roles, 'uploadTimetable'),  manage: scopeIsManage(roles) },
+    // Attendance — marking checklist + drill-down reports.
+    { id: 'attendance',   label: '🧮 Attendance',         show: can(roles, 'markAttendance'),   manage: true },
+    { id: 'attreport',    label: '📈 Attendance Reports', show: can(roles, 'viewAttendance') },
     // Missions — admin-only (create + view), per requirements clarification.
     { id: 'missions',     label: '🚩 Missions',           show: isAdmin,                        manage: true },
     // Logs & Reports is the only read-only portal tab: it needs auth and is NOT
@@ -123,6 +128,8 @@ export default function AdminHome() {
         {active.id === 'applications' && <ApplicationsAdmin />}
         {active.id === 'logforms' && <LogForms />}
         {active.id === 'timetables' && <Timetables />}
+        {active.id === 'attendance' && <AttendanceAdmin />}
+        {active.id === 'attreport' && <AttendanceReport />}
         {active.id === 'missions' && <MissionsAdmin />}
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}

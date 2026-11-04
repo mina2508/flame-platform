@@ -33,9 +33,9 @@ function tx(db, mode) {
   return db.transaction(STORE, mode).objectStore(STORE);
 }
 
-export async function enqueue(form, payload, token) {
+export async function enqueue(form, payload, token, endpoint = '/forms') {
   const db = await openDb();
-  const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, form, payload, token, createdAt: new Date().toISOString(), tries: 0 };
+  const item = { id: `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`, form, payload, token, endpoint, createdAt: new Date().toISOString(), tries: 0 };
   await new Promise((resolve, reject) => {
     const r = tx(db, 'readwrite').put(item);
     r.onsuccess = resolve; r.onerror = () => reject(r.error);
@@ -85,13 +85,13 @@ export async function flush() {
     const items = await list();
     for (const item of items) {
       try {
-        const res = await fetch(`${API_BASE}/forms`, {
+        const res = await fetch(`${API_BASE}${item.endpoint || '/forms'}`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json', ...(item.token ? { Authorization: `Bearer ${item.token}` } : {}) },
           body: JSON.stringify(item.payload),
         });
-        // 409 "already_logged" (e.g. someone else logged the same assembly) is a
-        // terminal state — drop it so it doesn't retry forever.
+        // 409 is a terminal state — drop it so it doesn't retry forever.
+        // For forms that's "already_logged"; for attendance it's "already submitted".
         if (res.ok || res.status === 409) { await removeItem(item.id); sent++; }
         else { await bump(item); failed++; }
       } catch {
