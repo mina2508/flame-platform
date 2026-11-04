@@ -8,12 +8,11 @@ export default function TeachersAdmin() {
   const [teachers, setTeachers] = useState([]);
   const [countries, setCountries] = useState([]);
   const [schools, setSchools] = useState([]);
-  const [classes, setClasses] = useState([]);
   // filters
   const [fCountry, setFCountry] = useState('');
   const [fSchool, setFSchool] = useState('');
-  // create form
-  const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '', classId: '' });
+  // create form (teachers attach to a school only — not to a class grade)
+  const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '' });
   const today = new Date().toISOString().slice(0, 10);
 
   async function loadBase() {
@@ -30,10 +29,6 @@ export default function TeachersAdmin() {
   }
   useEffect(() => { loadTeachers(); }, [fCountry, fSchool]);
 
-  async function loadClasses(sid) {
-    setClasses(sid ? (await api.get(`/classes?schoolId=${sid}`)).data : []);
-  }
-
   const [busy, setBusy] = useState(false);
 
   async function add(e) {
@@ -45,23 +40,19 @@ export default function TeachersAdmin() {
     setBusy(true);
     try {
       const chosenSchool = schools.find(s => s.id === f.schoolId);
-      const chosenClass = classes.find(c => c.id === f.classId);
       const { data } = await api.post('/people', {
         fullName: f.fullName, birthdate: f.birthdate || null, position: 'Teacher',
         nationality: f.nationality, contact: f.contact, email: f.email, schoolId: f.schoolId || null,
       });
-      // assign as class teacher if a class was chosen
-      if (f.classId) await api.patch(`/classes/${f.classId}`, { teacherId: data.id });
 
       // Optimistically show the new teacher immediately (clear filters so it's visible).
       const optimistic = {
         ...data,
         school: chosenSchool ? { name: chosenSchool.name, countryRef: null } : null,
-        classesTaught: chosenClass ? [{ name: chosenClass.name }] : [],
       };
       setFCountry(''); setFSchool('');
       setTeachers(prev => [optimistic, ...prev.filter(t => t.id !== data.id)]);
-      setF({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '', classId: '' });
+      setF({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '' });
 
       // Reconcile with the server (fills in nested relations) without blocking the UI.
       loadTeachers('', '');
@@ -106,7 +97,7 @@ export default function TeachersAdmin() {
 
   return (
     <div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>Create a teacher and assign to a school/class. Filter by country and school.</p>
+      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>Create a teacher and assign to a school. Filter by country and school.</p>
 
       {/* Create form */}
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -123,13 +114,9 @@ export default function TeachersAdmin() {
           <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <div className="flex gap-2 flex-wrap">
-          <select value={f.schoolId} onChange={e => { setF({ ...f, schoolId: e.target.value, classId: '' }); loadClasses(e.target.value); }} className={inp} style={{ borderColor: 'var(--line)' }} required>
+          <select value={f.schoolId} onChange={e => setF({ ...f, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
             <option value="">School * (required)...</option>
             {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <select value={f.classId} onChange={e => setF({ ...f, classId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} disabled={!f.schoolId}>
-            <option value="">Class (optional)...</option>
-            {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
         </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Teacher'}</button>
@@ -179,7 +166,6 @@ export default function TeachersAdmin() {
                   <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                     {t.school?.name ? `🏫 ${t.school.name}` : 'Unassigned'}
                     {t.school?.countryRef?.name ? ` · 🌍 ${t.school.countryRef.name}` : ''}
-                    {t.classesTaught?.length > 0 ? ` · teaches ${t.classesTaught.map(c => c.name).join(', ')}` : ''}
                   </span>
                 </div>
                 <div className="flex gap-2">

@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
-import PersonPicker from './PersonPicker.jsx';
 import DateField from '../DateField.jsx';
 import LocationPicker from './LocationPicker.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
@@ -135,7 +134,7 @@ export default function SchoolManager({ open: openProp, onToggle }) {
 
 function SchoolDetail({ school }) {
   const [classes, setClasses] = useState([]);
-  const [newClass, setNewClass] = useState({ name: '', stage: '', teacherId: '' });
+  const [newClass, setNewClass] = useState({ name: '', stage: '' });
   const [studentFor, setStudentFor] = useState(null);
   const [board, setBoard] = useState(null);
   const [schoolLogTypes, setSchoolLogTypes] = useState([]);
@@ -260,14 +259,14 @@ function SchoolDetail({ school }) {
     e.preventDefault();
     try {
       await api.post('/classes', { ...newClass, schoolId: school.id, order: classes.length + 1 });
-      setNewClass({ name: '', stage: '', teacherId: '' });
+      setNewClass({ name: '', stage: '' });
       load();
-      toast.success('Class created');
+      toast.success('Class grade created');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not create class.');
     }
   }
-  async function removeClass(id) { if (await confirmDialog({ message: 'Delete this class? This can\u2019t be undone.' })) { await api.delete(`/classes/${id}`); load(); toast.success('Deleted'); } }
+  async function removeClass(id) { if (await confirmDialog({ message: 'Delete this class grade? This can\u2019t be undone.' })) { await api.delete(`/classes/${id}`); load(); toast.success('Deleted'); } }
 
   const inp = "border rounded-lg px-3 py-2 text-sm";
 
@@ -418,14 +417,14 @@ function SchoolDetail({ school }) {
         )}
       </div>
 
-      <h4 className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>Classes</h4>
+      <h4 className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>Class Grades</h4>
       <form onSubmit={addClass} className="grid gap-2 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
-          <input placeholder="Class name (e.g. KG1) *" value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
+          <input placeholder="Class grade name (e.g. KG1, Grade 12) *" value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <input placeholder="Stage" value={newClass.stage} onChange={e => setNewClass({ ...newClass, stage: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
-        <PersonPicker label="Class Teacher" value={newClass.teacherId} onSelect={id => setNewClass({ ...newClass, teacherId: id })} />
-        <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Add Class</button>
+        <p className="text-xs" style={{ color: 'var(--muted)' }}>Teachers are assigned per period in the Timetable, not to the class grade.</p>
+        <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Add Class Grade</button>
       </form>
 
       {classes.map(c => (
@@ -433,7 +432,6 @@ function SchoolDetail({ school }) {
           <div className="flex items-center justify-between">
             <div>
               <strong className="text-ink text-sm">{c.name}</strong>
-              {c.teacher && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>👩‍🏫 {c.teacher.fullName}</span>}
               <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>· {c.students?.length || 0} students</span>
             </div>
             <div className="flex gap-2">

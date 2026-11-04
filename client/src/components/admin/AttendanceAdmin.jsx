@@ -203,9 +203,9 @@ export default function AttendanceAdmin() {
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Class</span>
+            <span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
-              <option value="">{classes.length ? 'Select class…' : 'No classes'}</option>
+              <option value="">{classes.length ? 'Select class grade…' : 'No class grades'}</option>
               {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
             </select>
           </label>
@@ -230,7 +230,7 @@ export default function AttendanceAdmin() {
         )}
         {classId && !ttLoading && ttRows && ttRows.length === 0 && (
           <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
-            No timetable periods for this class on that weekday. Set up the school timetable first (Timetables tab).
+            No timetable periods for this class grade on that weekday. Set up the school timetable first (Timetables tab).
           </div>
         )}
       </div>
@@ -254,7 +254,7 @@ export default function AttendanceAdmin() {
           </div>
 
           {(roster.students || []).length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>No students in this class.</p>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>No students in this class grade.</p>
           ) : roster.locked ? (
             <LockedList students={roster.students} />
           ) : (

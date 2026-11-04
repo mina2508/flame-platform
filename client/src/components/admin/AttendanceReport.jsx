@@ -11,7 +11,7 @@ import { toast } from '../Notify.jsx';
 
 const LEVELS = ['all', 'country', 'school', 'class', 'student'];
 const NEXT = { all: 'country', country: 'school', school: 'class', class: 'student' };
-const LEVEL_LABEL = { all: 'All', country: 'Country', school: 'School', class: 'Class', student: 'Student' };
+const LEVEL_LABEL = { all: 'All', country: 'Country', school: 'School', class: 'Class Grade', student: 'Student' };
 
 const todayISO = () => new Date().toISOString().slice(0, 10);
 function monthStartISO() {

@@ -40,7 +40,8 @@ export default function TimetableBuilder() {
     api.get(`/classes?schoolId=${schoolId}`)
       .then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
       .catch(() => setClasses([]));
-    api.get(`/people?schoolId=${schoolId}`)
+    // Eligible teachers: teacher/worker of this school, or priest/resident of its country.
+    api.get(`/schools/${schoolId}/eligible-teachers`)
       .then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
       .catch(() => setTeachers([]));
     // Reset the editor when the school changes so stale class/teacher ids don't linger.
@@ -82,7 +83,7 @@ export default function TimetableBuilder() {
     }
   }
 
-  const teacherName = (t) => t.fullName || t.name;
+  const teacherName = (t) => `${t.fullName || t.name}${t.position ? ` (${t.position})` : ''}`;
 
   return (
     <div className="space-y-4">
@@ -93,11 +94,17 @@ export default function TimetableBuilder() {
         </select>
       </div>
 
+      {schoolId && teachers.length === 0 && (
+        <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
+          No eligible teachers for this school yet. Add a teacher or worker to this school, or a priest/resident in its country, then they'll appear here.
+        </div>
+      )}
+
       <div className="space-y-2">
         {rows.map((r, i) => (
           <div key={i} className="flex items-end gap-2 flex-wrap p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-ink">Class</span>
+              <span className="text-xs font-bold text-ink">Class Grade</span>
               <select className={inp} style={st} value={r.classId} onChange={(e) => setRow(i, { classId: e.target.value })}>
                 <option value="">Select…</option>
                 {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
