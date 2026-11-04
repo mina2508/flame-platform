@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WEEKDAYS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
@@ -111,7 +112,7 @@ export default function DateField({ value = '', onChange, min, max, placeholder 
       {required && <input type="text" value={value || ''} required readOnly tabIndex={-1}
         style={{ position: 'absolute', opacity: 0, height: 0, width: 0, pointerEvents: 'none' }} />}
 
-      {open && (
+      {open && createPortal((
         <>
           {/* Backdrop (mobile = dim, desktop = invisible click-catcher) */}
           <div onMouseDown={() => setOpen(false)}
@@ -165,7 +166,7 @@ export default function DateField({ value = '', onChange, min, max, placeholder 
           </div>
           </div>
         </>
-      )}
+      ), document.body)}
     </div>
   );
 }
