@@ -96,7 +96,7 @@ export default function Login() {
   let card;
   if (mustChange) {
     card = (
-      <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
+      <div className="glass-card sheen p-8 pop-in" style={{ borderRadius: 24, animationDelay: '0.12s' }}>
         <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.setTitle}</h1>
         <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.setSub}</p>
         <form onSubmit={doChange} className="space-y-4">
@@ -109,7 +109,7 @@ export default function Login() {
     );
   } else if (forgot) {
     card = (
-      <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
+      <div className="glass-card sheen p-8 pop-in" style={{ borderRadius: 24, animationDelay: '0.12s' }}>
         <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.resetTitle}</h1>
         {forgotSent ? (
           <p className="text-sm mt-3" style={{ color: 'var(--muted)' }}>{T.resetSent}</p>
@@ -124,12 +124,14 @@ export default function Login() {
     );
   } else {
     card = (
-      <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
-        <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.title}</h1>
+      <div className="glass-card sheen p-8 pop-in" style={{ borderRadius: 24, animationDelay: '0.12s' }}>
+        <h1 className="font-serif font-bold gradient-text text-xl mb-1" style={{ display: 'inline-block' }}>{T.title}</h1>
         <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.sub}</p>
         <form onSubmit={submit} className="space-y-4">
-          <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder={T.idph} autoComplete="username" />
-          <div className="relative">
+          <div className="field-anim">
+            <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder={T.idph} autoComplete="username" />
+          </div>
+          <div className="relative field-anim">
             <input type={showPw ? 'text' : 'password'} className={inp} style={{ ...st, paddingRight: 64 }} value={password} onChange={e => setPassword(e.target.value)} placeholder={T.pwph} autoComplete="current-password" />
             <button type="button" onClick={() => setShowPw(s => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>{showPw ? T.hide : T.show}</button>
           </div>
@@ -155,7 +157,14 @@ export default function Login() {
   }
 
   return (
-    <div className="min-h-screen px-4 py-6" style={{ background: 'radial-gradient(1200px 600px at 50% -10%, rgba(167,25,20,0.08), transparent)' }}>
+    <div className="min-h-screen px-4 py-6 relative" style={{ background: 'radial-gradient(1200px 600px at 50% -10%, rgba(167,25,20,0.06), transparent)' }}>
+      {/* Soft animated aurora blobs behind everything. */}
+      <div className="aurora">
+        <span className="blob b1" />
+        <span className="blob b2" />
+        <span className="blob b3" />
+      </div>
+
       <ApplyModal open={applyOpen} onClose={() => setApplyOpen(false)} />
 
       {/* Language toggle (fixed) */}
@@ -166,24 +175,26 @@ export default function Login() {
         {lang === 'en' ? 'FR' : 'EN'}
       </button>
 
-      <div className="max-w-5xl mx-auto space-y-5">
+      <div className="max-w-5xl mx-auto space-y-5 relative" style={{ zIndex: 1 }}>
         {/* Intro hero — video + info only (no nav/tabs). */}
-        <VideoHero>
-          <div className="flex flex-col sm:flex-row items-start gap-6">
-            <div className="flame-logo-hero shrink-0" style={{ width: 'clamp(72px, 9vw, 110px)', aspectRatio: '1/1' }}>
-              <img src="/flame-logo.png" alt="FLAME Function logo" className="w-full h-full object-contain rounded-full" />
+        <div className="pop-in">
+          <VideoHero>
+            <div className="flex flex-col sm:flex-row items-start gap-6">
+              <div className="flame-logo-hero shrink-0" style={{ width: 'clamp(72px, 9vw, 110px)', aspectRatio: '1/1' }}>
+                <img src="/flame-logo.png" alt="FLAME Function logo" className="w-full h-full object-contain rounded-full" />
+              </div>
+              <div className="flex-1">
+                <p className="eyebrow">{T.heroTag}</p>
+                <h1 className="font-serif font-bold gradient-text" style={{ fontSize: 'clamp(2rem, 5vw, 3.6rem)', lineHeight: 0.96, maxWidth: '12ch', display: 'inline-block' }}>
+                  FLAME Function
+                </h1>
+                <p className="mt-4 max-w-2xl text-base leading-relaxed" style={{ color: 'var(--muted)' }}>
+                  {T.heroText}
+                </p>
+              </div>
             </div>
-            <div className="flex-1">
-              <p className="eyebrow">{T.heroTag}</p>
-              <h1 className="font-serif font-bold text-ink" style={{ fontSize: 'clamp(2rem, 5vw, 3.6rem)', lineHeight: 0.96, maxWidth: '12ch' }}>
-                FLAME Function
-              </h1>
-              <p className="mt-4 max-w-2xl text-base leading-relaxed" style={{ color: 'var(--muted)' }}>
-                {T.heroText}
-              </p>
-            </div>
-          </div>
-        </VideoHero>
+          </VideoHero>
+        </div>
 
         {/* Auth card, centered under the hero. */}
         <div className="max-w-sm mx-auto w-full">
