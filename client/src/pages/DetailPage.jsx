@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, fileUrl } from '../api/client.js';
 import { useAuth } from '../lib/auth.jsx';
-import { can, hasRole } from '../lib/permissions.js';
+import { can, hasRole, capScope } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
 
 // One detail screen for all searchable/clickable entities:
@@ -261,9 +261,23 @@ function ClassView({ d }) {
 }
 
 function TimetableView({ d }) {
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const roles = user?.roles || [];
+  // Same capability used by the Timetables tab: who may add/adjust/delete rows.
+  const scope = capScope(roles, 'uploadTimetable'); // 'own' | 'all' | true | 'view' | false
+  const canManage = scope === true || scope === 'own' || scope === 'all';
+  const schoolId = d.school?.id || d.schoolId;
   const rows = d.rows || [];
   const th = { padding: '8px 12px', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted)', fontWeight: 800, textAlign: 'left' };
   const td = { padding: '8px 12px', fontSize: '0.88rem', color: 'var(--ink)', borderTop: '1px solid var(--line)' };
+
+  async function remove() {
+    if (!(await confirmDialog({ title: 'Delete timetable?', message: `Delete ${d.school?.name || 'this'} timetable v${d.version}? This can\u2019t be undone.`, confirmLabel: 'Delete', danger: true }))) return;
+    try { await api.delete(`/timetables/${d.id}`); toast.success('Timetable deleted'); navigate(-1); }
+    catch (e) { toast.error(e.response?.data?.error || 'Could not delete timetable.'); }
+  }
+
   return (
     <div className="space-y-4">
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
@@ -279,6 +293,17 @@ function TimetableView({ d }) {
           ['Periods', rows.length],
           ['Uploaded', d.createdAt ? String(d.createdAt).slice(0, 10) : null],
         ]} />
+        {canManage && (
+          <div className="flex gap-2 mt-4 flex-wrap">
+            <a href={`/admin?tab=timetables&school=${schoolId}`} className="pill-btn pill-btn-primary text-sm">✏️ Edit rows (add / adjust / delete)</a>
+            <button onClick={remove} className="pill-btn text-sm" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}>🗑 Delete timetable</button>
+          </div>
+        )}
+        {canManage && (
+          <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
+            Editing opens the timetable builder for this school, where you can add, remove or adjust rows and save a new validated version.
+          </p>
+        )}
       </div>
 
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>

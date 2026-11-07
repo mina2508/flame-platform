@@ -249,8 +249,16 @@ export default function UsersAdmin() {
           </div>
         )}
 
-        {/* Scope pickers (only when a scoped role is selected) */}
-        {needsScope && (
+        {/* Scope note: for person-linked roles the scope is derived from the
+            person's own school/country — no need to pick it again. */}
+        {linkPosition && (
+          <p className="text-xs rounded-xl p-2" style={{ background: 'rgba(31,45,61,0.04)', color: 'var(--muted)', border: '1px solid var(--line)' }}>
+            🔒 Access is set automatically from the {POSITION_LABEL[linkPosition]}'s school/country — no need to choose it here.
+          </p>
+        )}
+
+        {/* Scope pickers (only for scoped roles that are NOT person-linked) */}
+        {needsScope && !linkPosition && (
           <div className="space-y-2">
             <div>
               <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Assigned countries (= all their schools)</span>
@@ -375,25 +383,36 @@ export default function UsersAdmin() {
 // Inline person-creation popup. Captures the minimum fields for the mapped
 // position; the server fills createdAt/isPriest and enforces email uniqueness.
 function NewPersonModal({ position, schools, countries, initial, defaults, onCancel, onSave }) {
-  const schoolBound = position === 'Teacher' || position === 'Servant' || position === 'Principal';
-  const countryBound = position === 'Resident' || position === 'Priest';
+  // Which binding the role REQUIRES. Teachers/principals/servants need a school;
+  // priests/residents need a country. We still show BOTH selectors for every
+  // person-linked role so combined roles (e.g. a priest who also teaches, or a
+  // resident who serves in a school) can be captured in one place. The required
+  // one is validated; the other is optional.
+  const schoolRequired = position === 'Teacher' || position === 'Servant' || position === 'Principal';
+  const countryRequired = position === 'Resident' || position === 'Priest';
   const [p, setP] = useState(initial || {
     fullName: defaults?.fullName || '', email: defaults?.email || '', contact: defaults?.phone || '',
     nationality: '', birthdate: '', schoolId: '', priestCountryId: '',
   });
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
+  // When a school is chosen, its country is implied — preselect it so the
+  // record is consistent and the admin doesn't have to pick it twice.
+  function onSchool(schoolId) {
+    const sch = schools.find((s) => s.id === schoolId);
+    setP((prev) => ({ ...prev, schoolId, priestCountryId: sch?.countryId || prev.priestCountryId }));
+  }
   function submit(e) {
     e.preventDefault();
     if (!p.fullName.trim()) return toast.error('Full name is required');
     if (p.email) { const er = emailError(p.email); if (er) return toast.error(er); }
-    if (schoolBound && !p.schoolId) return toast.error('A school is required for this role');
-    if (countryBound && !p.priestCountryId) return toast.error('A country is required for this role');
+    if (schoolRequired && !p.schoolId) return toast.error('A school is required for this role');
+    if (countryRequired && !p.priestCountryId) return toast.error('A country is required for this role');
     onSave({
       fullName: p.fullName.trim(), email: p.email || null, contact: p.contact || null,
       nationality: p.nationality || null, birthdate: p.birthdate || null,
-      schoolId: schoolBound ? p.schoolId : null,
-      priestCountryId: countryBound ? p.priestCountryId : null,
+      schoolId: p.schoolId || null,
+      priestCountryId: p.priestCountryId || null,
       teacherFlags: position === 'Teacher' ? (p.teacherFlags || []) : undefined,
     });
   }
@@ -417,24 +436,28 @@ function NewPersonModal({ position, schools, countries, initial, defaults, onCan
           <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthdate (optional)</label>
           <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={p.birthdate || ''} onChange={(e) => setP({ ...p, birthdate: e.target.value })} />
         </div>
-        {schoolBound && (
-          <div>
-            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>School</label>
-            <select className={inp} style={st} value={p.schoolId} onChange={(e) => setP({ ...p, schoolId: e.target.value })}>
-              <option value="">Select a school…</option>
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </div>
-        )}
-        {countryBound && (
-          <div>
-            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Country</label>
-            <select className={inp} style={st} value={p.priestCountryId} onChange={(e) => setP({ ...p, priestCountryId: e.target.value })}>
-              <option value="">Select a country…</option>
-              {countries.map((cn) => <option key={cn.id} value={cn.id}>{cn.name}</option>)}
-            </select>
-          </div>
-        )}
+        {/* School — required for teacher/principal/servant, optional otherwise
+            (so e.g. a priest/resident who also serves in a school is captured). */}
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>
+            School {schoolRequired ? '*' : <span style={{ fontWeight: 400 }}>(optional)</span>}
+          </label>
+          <select className={inp} style={st} value={p.schoolId} onChange={(e) => onSchool(e.target.value)}>
+            <option value="">{schoolRequired ? 'Select a school…' : 'No school'}</option>
+            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </div>
+        {/* Country — required for priest/resident, optional otherwise. Auto-filled
+            from the chosen school's country when a school is picked. */}
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>
+            Country {countryRequired ? '*' : <span style={{ fontWeight: 400 }}>(optional)</span>}
+          </label>
+          <select className={inp} style={st} value={p.priestCountryId} onChange={(e) => setP({ ...p, priestCountryId: e.target.value })}>
+            <option value="">{countryRequired ? 'Select a country…' : 'No country'}</option>
+            {countries.map((cn) => <option key={cn.id} value={cn.id}>{cn.name}</option>)}
+          </select>
+        </div>
         {position === 'Teacher' && (
           <div>
             <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Form flags (which forms this teacher may fill)</label>

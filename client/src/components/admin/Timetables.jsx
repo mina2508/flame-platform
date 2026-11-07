@@ -34,10 +34,14 @@ export default function Timetables() {
   const fileRef = useRef(null);
 
   useEffect(() => {
+    // Optional deep-link: /admin?tab=timetables&school=<id> preselects a school
+    // (used by the "Edit rows" action on the timetable detail page).
+    const preselect = new URLSearchParams(window.location.search).get('school');
     api.get('/schools').then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
-      if (items[0] && !schoolId) setSchoolId(items[0].id);
+      if (preselect && items.some((s) => s.id === preselect)) setSchoolId(preselect);
+      else if (items[0] && !schoolId) setSchoolId(items[0].id);
     }).catch(() => {});
   }, []);
 
