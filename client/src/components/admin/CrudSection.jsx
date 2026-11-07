@@ -3,6 +3,7 @@ import { api } from '../../api/client.js';
 import Pagination from './Pagination.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function CrudSection({ title, endpoint, fields, open: openProp, onToggle, detailBase, searchable = true }) {
   const [items, setItems] = useState([]);
@@ -32,6 +33,7 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
     else { setItems(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { load(); }, [page, perPage]);
+  useListRefresh(() => load());
   useEffect(() => {
     if (!show) return;
     const t = setTimeout(() => { if (page !== 1) setPage(1); else load(1, perPage, q); }, 300);

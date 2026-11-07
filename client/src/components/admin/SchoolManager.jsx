@@ -5,6 +5,7 @@ import LocationPicker from './LocationPicker.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 // Known school log types — mirrors the server's /logs/types/school response.
 // Used as a safety fallback so the "Add Log / Task" dropdown is never empty
@@ -48,6 +49,7 @@ export default function SchoolManager({ open: openProp, onToggle }) {
   const load = () => { loadSchools(); loadCountries(); };
   useEffect(() => { loadCountries(); }, []);
   useEffect(() => { loadSchools(); }, [fCountry, page, perPage]);
+  useListRefresh(() => loadSchools());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadSchools(fCountry, 1, perPage, q); }, 300);
     return () => clearTimeout(t);

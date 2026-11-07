@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import Pagination from './Pagination.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 // 7-role model (+ legacy roles kept visible so existing accounts still edit).
 const ROLES = ['admin', 'viewer', 'team_member', 'resident', 'priest', 'principal', 'teacher'];
@@ -70,6 +71,7 @@ export default function UsersAdmin() {
     setSchools(s); setCountries(co);
   }
   useEffect(() => { load(); }, [page, perPage, fRole]);
+  useListRefresh(() => load());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else load(1, perPage, q, fRole); }, 300);
     return () => clearTimeout(t);

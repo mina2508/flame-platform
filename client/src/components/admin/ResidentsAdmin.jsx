@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 // Residents (country-bound people). A resident may optionally live in a
 // Residence. If a residence is chosen, the country is taken from it and the
@@ -39,6 +40,7 @@ export default function ResidentsAdmin() {
     else { setResidents(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { loadResidents(); }, [fCountry, page, perPage]);
+  useListRefresh(() => { loadResidents(); loadBase(); });
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadResidents(fCountry, 1, perPage, q); }, 300);
     return () => clearTimeout(t);

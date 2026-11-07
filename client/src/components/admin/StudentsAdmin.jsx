@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function StudentsAdmin() {
   const [schools, setSchools] = useState([]);
@@ -39,6 +40,7 @@ export default function StudentsAdmin() {
     else { setStudents(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { loadStudents(); }, [fCountry, fSchool, fClass, page, perPage]);
+  useListRefresh(() => loadStudents());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadStudents(fCountry, fSchool, fClass, 1, perPage, q); }, 300);
     return () => clearTimeout(t);

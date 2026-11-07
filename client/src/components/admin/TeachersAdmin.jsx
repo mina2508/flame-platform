@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function TeachersAdmin() {
   const [teachers, setTeachers] = useState([]);
@@ -48,6 +49,8 @@ export default function TeachersAdmin() {
     else { setTeachers(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { loadTeachers(); }, [fCountry, fSchool, page, perPage]);
+  // Refetch when returning from a detail page (delete/edit elsewhere), focus, etc.
+  useListRefresh(() => loadTeachers());
   // Debounced search: reset to page 1 (or reload in place if already there).
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadTeachers(fCountry, fSchool, 1, perPage, q); }, 300);

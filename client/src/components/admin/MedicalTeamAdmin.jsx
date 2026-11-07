@@ -4,6 +4,7 @@ import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function MedicalTeamAdmin() {
   const [members, setMembers] = useState([]);
@@ -23,6 +24,7 @@ export default function MedicalTeamAdmin() {
     else { setMembers(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { load(); }, [page, perPage]);
+  useListRefresh(() => load());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else load(1, perPage, q); }, 300);
     return () => clearTimeout(t);

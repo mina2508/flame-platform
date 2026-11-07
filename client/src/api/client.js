@@ -46,11 +46,28 @@ api.interceptors.request.use((config) => {
 
 api.interceptors.response.use((response) => {
   if (response.config?.__counted) done();
+  // Broadcast a "data changed" signal after any successful write so that
+  // mounted list screens can refetch (fixes stale lists after a delete/edit
+  // performed on a different screen, e.g. an entity detail page).
+  const m = (response.config?.method || 'get').toLowerCase();
+  if (m !== 'get' && typeof window !== 'undefined') {
+    window.dispatchEvent(new CustomEvent('flame-data-changed', { detail: { url: response.config?.url, method: m } }));
+  }
   return response;
 }, (error) => {
   if (error.config?.__counted) done();
   return Promise.reject(error);
 });
+
+// Subscribe to the "data changed" signal. Returns an unsubscribe fn.
+// Usage in a list component:
+//   useEffect(() => onDataChanged(() => reload()), []);
+export function onDataChanged(fn) {
+  if (typeof window === 'undefined') return () => {};
+  const h = (e) => fn(e.detail);
+  window.addEventListener('flame-data-changed', h);
+  return () => window.removeEventListener('flame-data-changed', h);
+}
 
 // ──────────────────────────────────────────────────────────────
 // Lightweight GET cache with in-flight dedup.

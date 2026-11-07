@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 // Workers (requirements §2): non-teaching staff with a free-text job
 // description, tied to a school (which fixes the country). A worker can later
@@ -39,6 +40,7 @@ export default function WorkersAdmin() {
     else { setWorkers(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { loadWorkers(); }, [fCountry, fSchool, page, perPage]);
+  useListRefresh(() => loadWorkers());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadWorkers(fCountry, fSchool, 1, perPage, q); }, 300);
     return () => clearTimeout(t);

@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function PriestsAdmin() {
   const [priests, setPriests] = useState([]);
@@ -34,6 +35,7 @@ export default function PriestsAdmin() {
   }
   useEffect(() => { loadBase(); }, []);
   useEffect(() => { loadPriests(); }, [fCountry, page, perPage]);
+  useListRefresh(() => loadPriests());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadPriests(fCountry, 1, perPage, q); }, 300);
     return () => clearTimeout(t);

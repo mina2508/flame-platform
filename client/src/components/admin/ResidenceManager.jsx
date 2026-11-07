@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function ResidenceManager({ open: openProp, onToggle }) {
   const [items, setItems] = useState([]);
@@ -25,6 +26,7 @@ export default function ResidenceManager({ open: openProp, onToggle }) {
     setCountries((await api.get('/countries')).data);
   }
   useEffect(() => { load(); }, []);
+  useListRefresh(() => load());
 
   async function add(e) {
     e.preventDefault();

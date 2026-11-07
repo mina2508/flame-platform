@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function ServantsAdmin() {
   const [servants, setServants] = useState([]);
@@ -30,6 +31,7 @@ export default function ServantsAdmin() {
   async function loadCountries() { setCountries((await api.get('/countries')).data); }
   useEffect(() => { loadCountries(); }, []);
   useEffect(() => { loadServants(); }, [fCountry, page, perPage]);
+  useListRefresh(() => loadServants());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadServants(fCountry, 1, perPage, q); }, 300);
     return () => clearTimeout(t);
