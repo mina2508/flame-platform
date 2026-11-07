@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -7,8 +7,8 @@ import { SkeletonGrid } from '../../components/Loader.jsx';
 import { can } from '../../lib/permissions.js';
 import SectionGuide from '../../components/SectionGuide.jsx';
 
-// Managing (log/edit/delete) is folded into this page for content roles.
-const ContentEditor = lazy(() => import('../../components/admin/ContentEditor.jsx'));
+// Creating/editing opens in a modal via "+ New" or an ?edit=<id> link.
+const EditorModal = lazy(() => import('../../components/admin/EditorModal.jsx'));
 
 const PER_PAGE = 12;
 
@@ -17,6 +17,18 @@ export default function Activities() {
   const roles = user?.roles || [];
   const canManage = can(roles, 'postNews');
   const { t } = useI18n();
+  const [sp, setSp] = useSearchParams();
+  const [editor, setEditor] = useState(null);
+  useEffect(() => {
+    const id = sp.get('edit');
+    if (id && canManage) setEditor({ editId: id });
+    // eslint-disable-next-line
+  }, []);
+  function closeEditor() {
+    setEditor(null);
+    if (sp.get('edit')) { sp.delete('edit'); setSp(sp, { replace: true }); }
+    load(1, q, false);
+  }
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -57,20 +69,25 @@ export default function Activities() {
     <div className="space-y-6">
       <SectionGuide section="activities" />
 
-      {canManage && (
-        <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading editor…</div>}>
-          <ContentEditor kind="activity" />
-        </Suspense>
-      )}
-
       <div className="fade-up flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Latest Activities</p>
           <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>{t('page.activities.title')}</h1>
           <p className="mt-2" style={{ color: 'var(--muted)' }}>{t('page.activities.subtitle')}</p>
         </div>
-        <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('nav.search')} />
+        <div className="flex items-center gap-2">
+          <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('nav.search')} />
+          {canManage && (
+            <button onClick={() => setEditor({ editId: null })} className="pill-btn pill-btn-primary text-sm whitespace-nowrap">+ New</button>
+          )}
+        </div>
       </div>
+
+      {editor && (
+        <Suspense fallback={null}>
+          <EditorModal kind="activity" startInEditId={editor.editId} onClose={closeEditor} />
+        </Suspense>
+      )}
 
       {loading ? (
         <SkeletonGrid count={6} />

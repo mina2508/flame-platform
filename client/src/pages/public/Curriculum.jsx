@@ -4,6 +4,7 @@ import { SkeletonGrid } from '../../components/Loader.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { can, hasRole } from '../../lib/permissions.js';
 import SectionGuide from '../../components/SectionGuide.jsx';
+import { toast, confirmDialog } from '../../components/Notify.jsx';
 
 // Managing documents is folded into this page for content roles (no separate
 // "Curriculum" entry in the Database tab anymore).
@@ -25,19 +26,26 @@ export default function Curriculum() {
   const [q, setQ] = useState('');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [showUpload, setShowUpload] = useState(false);
+  const [openId, setOpenId] = useState(null); // expanded card
 
-  useEffect(() => {
-    const t = TABS.find(t => t.id === tab);
-    if (!t) return;
-    let active = true;
-    setLoading(true);
-    setError(null);
-    api.get(t.endpoint)
-      .then(r => { if (active) setItems(r.data); })
-      .catch(() => { if (active) setError('Could not load this category. Please try again.'); })
-      .finally(() => { if (active) setLoading(false); });
-    return () => { active = false; };
-  }, [tab]);
+  const currentEndpoint = TABS.find(t => t.id === tab)?.endpoint;
+
+  function reload() {
+    if (!currentEndpoint) return;
+    setLoading(true); setError(null);
+    api.get(currentEndpoint)
+      .then(r => setItems(r.data))
+      .catch(() => setError('Could not load this category. Please try again.'))
+      .finally(() => setLoading(false));
+  }
+  useEffect(() => { reload(); setOpenId(null); /* eslint-disable-next-line */ }, [tab]);
+
+  async function removeDoc(id) {
+    if (!(await confirmDialog({ message: 'Delete this document? This can\u2019t be undone.' }))) return;
+    try { await api.delete(`${currentEndpoint}/${id}`); toast.success('Deleted'); reload(); }
+    catch { toast.error('Could not delete.'); }
+  }
 
   const filtered = q
     ? items.filter(c => (c.description || c.title || '').toLowerCase().includes(q.toLowerCase()))
@@ -53,11 +61,22 @@ export default function Curriculum() {
         <p className="mt-2" style={{ color: 'var(--muted)' }}>Browse curriculum, values classes, and formation materials.</p>
       </div>
 
-      {/* Content roles upload / manage documents right here. */}
+      {/* Content roles add documents via a button (upload panel, not shown by
+          default). Editing/deleting an existing document happens inline on its
+          card below. */}
       {canManage && (
-        <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading manager…</div>}>
-          <DocumentsAdmin />
-        </Suspense>
+        <div className="fade-up">
+          <button onClick={() => setShowUpload((s) => !s)} className="pill-btn pill-btn-primary text-sm">
+            {showUpload ? 'Close uploader' : '+ New document'}
+          </button>
+          {showUpload && (
+            <div className="mt-3">
+              <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading uploader…</div>}>
+                <DocumentsAdmin uploadOnly onUploaded={() => { setShowUpload(false); reload(); }} />
+              </Suspense>
+            </div>
+          )}
+        </div>
       )}
 
       {/* Tabs */}
@@ -99,27 +118,78 @@ export default function Curriculum() {
 
       {!loading && !error && (
       <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-4">
-        {filtered.map((c, i) => (
-          <div key={c.id} className="glass-card p-5 fade-up transition-transform hover:-translate-y-1"
+        {filtered.map((c, i) => {
+          const open = openId === c.id;
+          return (
+          <div key={c.id} className="glass-card p-5 fade-up transition-transform"
             style={{ borderRadius: 20, animationDelay: `${i * 0.04}s` }}>
-            <span className="badge text-xs" style={{ color: 'var(--flame-deep)', background: '#fff2ec' }}>PDF</span>
-            <h3 className="font-bold mt-3 text-ink">{c.title}</h3>
-            {c.language && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{LANG[c.language] || c.language}</p>}
-            {c.description && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{c.description}</p>}
-            {(c.schools?.length > 0 || c.classes?.length > 0) && (
-              <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                {c.schools?.length || 0} schools · {c.classes?.length || 0} classes
-              </p>
-            )}
-            {c.fileUrl && (
-              <a href={c.fileUrl} target="_blank" rel="noopener noreferrer" className="inline-block mt-3 text-sm font-bold" style={{ color: 'var(--sky)' }}>
-                Open PDF →
-              </a>
+            <button onClick={() => setOpenId(open ? null : c.id)} className="w-full text-left" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
+              <span className="badge text-xs" style={{ color: 'var(--flame-deep)', background: '#fff2ec' }}>PDF</span>
+              <h3 className="font-bold mt-3 text-ink">{c.title}</h3>
+              {c.language && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{LANG[c.language] || c.language}</p>}
+              {!open && c.description && <p className="text-xs mt-1 line-clamp-2" style={{ color: 'var(--muted)' }}>{c.description}</p>}
+              <span className="text-xs mt-2 inline-block" style={{ color: 'var(--flame)' }}>{open ? 'Hide details ▲' : 'View details ▼'}</span>
+            </button>
+
+            {open && (
+              <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--line)' }}>
+                {c.description && <p className="text-sm" style={{ color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>{c.description}</p>}
+                {(c.schools?.length > 0 || c.classes?.length > 0) && (
+                  <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
+                    {c.schools?.length || 0} schools · {c.classes?.length || 0} classes
+                  </p>
+                )}
+                {c.fileUrl && (
+                  <a href={c.fileUrl} target="_blank" rel="noopener noreferrer" className="inline-block mt-3 pill-btn text-sm">Open PDF →</a>
+                )}
+                {canManage && (
+                  <div className="flex gap-2 mt-3">
+                    <DocEdit endpoint={currentEndpoint} doc={c} onSaved={reload} />
+                    <button onClick={() => removeDoc(c.id)} className="pill-btn text-sm" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}>🗑 Delete</button>
+                  </div>
+                )}
+              </div>
             )}
           </div>
-        ))}
+          );
+        })}
       </div>
       )}
+    </div>
+  );
+}
+
+// Inline edit for a document's title/description/language (content roles).
+function DocEdit({ endpoint, doc, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [f, setF] = useState({ title: doc.title || '', description: doc.description || '', language: doc.language || 'en' });
+  const [busy, setBusy] = useState(false);
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  async function save() {
+    if (!f.title.trim()) return toast.error('Title is required');
+    setBusy(true);
+    try { await api.patch(`${endpoint}/${doc.id}`, f); toast.success('Changes saved'); setEditing(false); onSaved?.(); }
+    catch (e) { toast.error(e.response?.data?.error || 'Could not save.'); }
+    finally { setBusy(false); }
+  }
+
+  if (!editing) return <button onClick={() => setEditing(true)} className="pill-btn text-sm">✎ Edit</button>;
+
+  return (
+    <div className="glass-card p-3 mt-1 w-full space-y-2" style={{ borderRadius: 14 }}>
+      <input className={inp} style={st} value={f.title} onChange={(e) => setF({ ...f, title: e.target.value })} placeholder="Title" />
+      <textarea className={inp} style={st} rows={2} value={f.description} onChange={(e) => setF({ ...f, description: e.target.value })} placeholder="Description" />
+      <select className={inp} style={st} value={f.language} onChange={(e) => setF({ ...f, language: e.target.value })}>
+        <option value="en">English</option>
+        <option value="ar">Arabic</option>
+        <option value="fr">French</option>
+      </select>
+      <div className="flex gap-2">
+        <button onClick={save} disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Save'}</button>
+        <button onClick={() => setEditing(false)} className="pill-btn text-sm">Cancel</button>
+      </div>
     </div>
   );
 }

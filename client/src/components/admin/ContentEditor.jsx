@@ -14,7 +14,12 @@ import Pagination from './Pagination.jsx';
 // implies its country. "Publish to public" is a separate flag (isPublic).
 const MAX_IMAGES = 5;
 
-export default function ContentEditor({ kind }) {
+// Props:
+//   kind          'news' | 'activity'
+//   startInEditId  when set, open directly in edit mode loading that item
+//   hideManage     hide the "find existing" search list (used in a modal)
+//   onDone         called after a successful save (e.g. close the modal)
+export default function ContentEditor({ kind, startInEditId = null, hideManage = false, onDone }) {
   const isNews = kind === 'news';
   const endpoint = isNews ? '/news' : '/activities';
   const { user } = useAuth();
@@ -92,6 +97,15 @@ export default function ContentEditor({ kind }) {
     if (showManage && searched) load();
     // eslint-disable-next-line
   }, [page, perPage]);
+
+  // External edit entry (from a detail page): fetch the item and open edit mode.
+  useEffect(() => {
+    if (!startInEditId) return;
+    api.get(`${endpoint}/${startInEditId}`)
+      .then((r) => { if (r.data) startEdit(r.data); })
+      .catch(() => {});
+    // eslint-disable-next-line
+  }, [startInEditId]);
 
   function runSearch(e) {
     if (e) e.preventDefault();
@@ -183,6 +197,7 @@ export default function ContentEditor({ kind }) {
       reset();
       if (showManage && searched) load();
       toast.success(verb);
+      if (onDone) onDone();
     }
     catch (err) { setError(err.response?.data?.error || 'Could not save'); toast.error(err.response?.data?.error || 'Could not save'); }
     finally { setBusy(false); }
@@ -288,7 +303,7 @@ export default function ContentEditor({ kind }) {
         <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : editId ? 'Save changes' : (isNews ? 'Publish' : 'Save activity')}</button>
       </form>
 
-      {isNews && drafts.length > 0 && (
+      {!hideManage && isNews && drafts.length > 0 && (
         <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, border: '1px solid var(--line)' }}>
           <h3 className="font-serif text-ink text-lg mb-1">AI drafts awaiting review ({drafts.length})</h3>
           <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>Auto-generated from logged activities/values/formation. Review, edit, then publish.</p>
@@ -298,11 +313,12 @@ export default function ContentEditor({ kind }) {
         </div>
       )}
 
-      {/* Manage existing — search-driven + paginated. Nothing is shown until
-          the user searches or opens the panel; results load one page at a time. */}
+      {/* Manage existing — search-driven + paginated. Hidden when embedded in a
+          modal (hideManage); editing existing items happens from their detail page. */}
+      {!hideManage && (
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
         <div className="flex items-center justify-between gap-3 flex-wrap">
-          <h3 className="font-serif text-ink text-lg">Find existing {isNews ? 'news' : 'activities'} to edit or delete</h3>
+          <h3 className="font-serif text-ink text-lg">Find existing {isNews ? 'news' : 'activities'}</h3>
           {showManage && (
             <button type="button" onClick={() => { setShowManage(false); }} className="text-xs" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Hide</button>
           )}
@@ -335,7 +351,8 @@ export default function ContentEditor({ kind }) {
               <div className="space-y-2">
                 {searchTerm && <p className="text-xs" style={{ color: 'var(--muted)' }}>Results for “{searchTerm}”</p>}
                 {items.map((it) => (
-                  <div key={it.id} className="flex items-center justify-between gap-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+                  <a key={it.id} href={isNews ? `/news/${it.id}` : `/activity/content/${it.id}`}
+                    className="flex items-center justify-between gap-3 p-3 rounded-xl transition-colors hover:bg-black/5" style={{ background: 'rgba(31,45,61,0.03)' }}>
                     <div className="flex items-center gap-3 min-w-0">
                       {(it.imageUrl || it.localPath) && <img src={fileUrl(it.localPath || it.imageUrl)} alt="" className="w-12 h-12 object-cover rounded-lg shrink-0" />}
                       <div className="min-w-0">
@@ -348,11 +365,8 @@ export default function ContentEditor({ kind }) {
                         <div className="text-xs" style={{ color: 'var(--muted)' }}>{String(it.postDate || it.activityDate || '').slice(0, 10)}</div>
                       </div>
                     </div>
-                    <div className="flex gap-3 shrink-0">
-                      <button onClick={() => startEdit(it)} className="text-xs" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>Edit</button>
-                      <button onClick={() => remove(it.id)} className="text-xs" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>
-                    </div>
-                  </div>
+                    <span className="text-xs shrink-0" style={{ color: 'var(--flame)' }}>Open →</span>
+                  </a>
                 ))}
                 <Pagination page={page} perPage={perPage} total={total}
                   onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
@@ -365,6 +379,7 @@ export default function ContentEditor({ kind }) {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }

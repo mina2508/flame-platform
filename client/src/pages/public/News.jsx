@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, lazy, Suspense } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
@@ -7,9 +7,9 @@ import { SkeletonList } from '../../components/Loader.jsx';
 import { can } from '../../lib/permissions.js';
 import SectionGuide from '../../components/SectionGuide.jsx';
 
-// Managing (create/edit/delete) is folded into this page for content roles —
-// there is no separate "Post News" admin tab anymore.
-const ContentEditor = lazy(() => import('../../components/admin/ContentEditor.jsx'));
+// Creating/editing opens in a modal via the "+ New" button or an ?edit=<id>
+// link from the detail page — the page itself stays a clean browse view.
+const EditorModal = lazy(() => import('../../components/admin/EditorModal.jsx'));
 
 const PER_PAGE = 10;
 
@@ -18,6 +18,20 @@ export default function News() {
   const roles = user?.roles || [];
   const canManage = can(roles, 'postNews');
   const { t } = useI18n();
+  const [sp, setSp] = useSearchParams();
+  // Editor modal: { editId } (edit) or { editId:null } (new); null = closed.
+  const [editor, setEditor] = useState(null);
+  // Open editor in edit mode when arriving with ?edit=<id> (from detail page).
+  useEffect(() => {
+    const id = sp.get('edit');
+    if (id && canManage) setEditor({ editId: id });
+    // eslint-disable-next-line
+  }, []);
+  function closeEditor() {
+    setEditor(null);
+    if (sp.get('edit')) { sp.delete('edit'); setSp(sp, { replace: true }); }
+    load(1, q, false);
+  }
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -55,21 +69,25 @@ export default function News() {
     <div className="space-y-6">
       <SectionGuide section="news" />
 
-      {/* Content roles manage news right here (create/edit/delete + AI drafts). */}
-      {canManage && (
-        <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading editor…</div>}>
-          <ContentEditor kind="news" />
-        </Suspense>
-      )}
-
       <div className="fade-up flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Latest Updates</p>
           <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>{t('page.news.title')}</h1>
           <p className="mt-2" style={{ color: 'var(--muted)' }}>{t('page.news.subtitle')}</p>
         </div>
-        <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('nav.search')} />
+        <div className="flex items-center gap-2">
+          <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('nav.search')} />
+          {canManage && (
+            <button onClick={() => setEditor({ editId: null })} className="pill-btn pill-btn-primary text-sm whitespace-nowrap">+ New</button>
+          )}
+        </div>
       </div>
+
+      {editor && (
+        <Suspense fallback={null}>
+          <EditorModal kind="news" startInEditId={editor.editId} onClose={closeEditor} />
+        </Suspense>
+      )}
 
       {loading ? (
         <SkeletonList count={4} />

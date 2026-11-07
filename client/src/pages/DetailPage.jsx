@@ -62,6 +62,16 @@ export default function DetailPage({ type }) {
       {type === 'news' && <NewsView d={data} onImg={setLightbox} />}
       {type === 'activity' && <ActivityView d={data} onImg={setLightbox} />}
 
+      {/* Edit a news post / logged activity-content from its detail page
+          (content roles only). Opens the editor modal on the list page. */}
+      {((type === 'news') || (type === 'activity' && params.kind === 'content')) && can(roles, 'postNews') && (
+        <div className="flex gap-2">
+          <button
+            onClick={() => navigate(type === 'news' ? `/news?edit=${params.id}` : `/activities?edit=${params.id}`)}
+            className="pill-btn text-sm">✎ Edit</button>
+        </div>
+      )}
+
       {lightbox && (
         <div onClick={() => setLightbox(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.85)', zIndex: 1000, display: 'grid', placeItems: 'center', cursor: 'zoom-out' }}>
           <img src={lightbox} alt="" style={{ maxWidth: '92vw', maxHeight: '92vh', borderRadius: 12 }} />

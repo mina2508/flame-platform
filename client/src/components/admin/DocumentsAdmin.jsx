@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 
-function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
+function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly = false, onUploaded }) {
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({ title: '', description: '', language: 'en' });
   const [file, setFile] = useState(null);
@@ -33,6 +33,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
       setForm({ title: '', description: '', language: 'en' }); setFile(null); setSchoolIds([]); setClassIds([]);
       load();
       toast.success(`${title} uploaded`);
+      if (onUploaded) onUploaded();
     } catch (err) {
       toast.error(err?.response?.data?.error || err?.message || 'Upload failed. Please try again.');
     } finally { setBusy(false); }
@@ -110,6 +111,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Uploading…' : '+ Upload & Assign'}</button>
       </form>
 
+      {!uploadOnly && (
       <div className="space-y-2">
         {items.map(it => (
           <div key={it.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
@@ -167,11 +169,12 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes }) {
           </div>
         ))}
       </div>
+      )}
     </div>
   );
 }
 
-export default function DocumentsAdmin() {
+export default function DocumentsAdmin({ uploadOnly = false, onUploaded }) {
   const [schools, setSchools] = useState([]);
   const [classes, setClasses] = useState([]);
   useEffect(() => {
@@ -182,9 +185,9 @@ export default function DocumentsAdmin() {
   }, []);
   return (
     <div className="space-y-4">
-      <DocManager title="Curriculum" endpoint="/curriculum-docs" maxMB={12} schools={schools} classes={classes} />
-      <DocManager title="Values Classes" endpoint="/values-classes" maxMB={12} schools={schools} classes={classes} />
-      <DocManager title="Formation" endpoint="/formation" maxMB={12} schools={schools} classes={classes} />
+      <DocManager title="Curriculum" endpoint="/curriculum-docs" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
+      <DocManager title="Values Classes" endpoint="/values-classes" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
+      <DocManager title="Formation" endpoint="/formation" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
     </div>
   );
 }
