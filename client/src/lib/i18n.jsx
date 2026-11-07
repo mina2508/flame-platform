@@ -54,8 +54,26 @@ const STRINGS = {
 
 const I18nContext = createContext(null);
 
+// Apply a country's default language on login (requirements §5) — but ONLY if
+// the user hasn't manually picked a language before. Stored outside React so
+// auth can call it; the provider picks it up via a storage read + event.
+export function applyDefaultLanguage(lang) {
+  if (lang !== 'en' && lang !== 'fr') return;
+  if (localStorage.getItem('flame_lang_manual') === '1') return; // respect manual choice
+  localStorage.setItem('flame_lang', lang);
+  window.dispatchEvent(new CustomEvent('flame-lang', { detail: lang }));
+}
+
 export function I18nProvider({ children }) {
-  const [lang, setLang] = useState(() => localStorage.getItem('flame_lang') || 'en');
+  const [lang, setLangState] = useState(() => localStorage.getItem('flame_lang') || 'en');
+  // Wrap setLang so an explicit user toggle is remembered as a manual choice.
+  const setLang = (l) => { localStorage.setItem('flame_lang_manual', '1'); setLangState(l); };
+  // React to applyDefaultLanguage() calls (login) without a manual choice.
+  useEffect(() => {
+    const h = (e) => setLangState(e.detail);
+    window.addEventListener('flame-lang', h);
+    return () => window.removeEventListener('flame-lang', h);
+  }, []);
   useEffect(() => {
     localStorage.setItem('flame_lang', lang);
     document.documentElement.lang = lang;

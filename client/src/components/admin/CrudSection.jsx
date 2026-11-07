@@ -101,9 +101,17 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
         <div className="mt-4 space-y-3">
           <form onSubmit={add} className="flex gap-2 flex-wrap">
             {fields.map(f => (
-              <input key={f.key} placeholder={f.label} value={form[f.key] || ''}
-                onChange={e => setForm({ ...form, [f.key]: e.target.value })}
-                className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[120px]" style={{ borderColor: 'var(--line)' }} />
+              f.type === 'select' ? (
+                <select key={f.key} value={form[f.key] ?? ''} onChange={e => setForm({ ...form, [f.key]: e.target.value })}
+                  className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[120px]" style={{ borderColor: 'var(--line)' }}>
+                  <option value="">{f.label}…</option>
+                  {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                </select>
+              ) : (
+                <input key={f.key} placeholder={f.label} value={form[f.key] || ''}
+                  onChange={e => setForm({ ...form, [f.key]: e.target.value })}
+                  className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[120px]" style={{ borderColor: 'var(--line)' }} />
+              )
             ))}
             <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add'}</button>
           </form>
@@ -122,8 +130,16 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
                       <>
                         {fields.map(f => (
                           <td key={f.key} className="px-2 py-2">
-                            <input value={editForm[f.key] ?? ''} onChange={e => setEditForm({ ...editForm, [f.key]: e.target.value })}
-                              className="border rounded-lg px-2 py-1 text-sm w-full" style={{ borderColor: 'var(--line)' }} />
+                            {f.type === 'select' ? (
+                              <select value={editForm[f.key] ?? ''} onChange={e => setEditForm({ ...editForm, [f.key]: e.target.value })}
+                                className="border rounded-lg px-2 py-1 text-sm w-full" style={{ borderColor: 'var(--line)' }}>
+                                <option value="">{f.label}…</option>
+                                {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                              </select>
+                            ) : (
+                              <input value={editForm[f.key] ?? ''} onChange={e => setEditForm({ ...editForm, [f.key]: e.target.value })}
+                                className="border rounded-lg px-2 py-1 text-sm w-full" style={{ borderColor: 'var(--line)' }} />
+                            )}
                           </td>
                         ))}
                         <td className="px-2 py-2 whitespace-nowrap">

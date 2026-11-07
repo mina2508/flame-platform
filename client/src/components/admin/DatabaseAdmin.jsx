@@ -50,6 +50,8 @@ export default function DatabaseAdmin() {
       <CrudSection title="🌍 Countries" endpoint="/countries" {...sec('countries')} fields={[
         { key: 'name', label: 'Name' },
         { key: 'code', label: 'Code (GH/BI/GA)' },
+        { key: 'defaultLanguage', label: 'Default language', type: 'select', options: [{ value: 'en', label: 'English' }, { value: 'fr', label: 'French' }] },
+        { key: 'phoneCode', label: 'Phone code (+233)' },
       ]} />
       <ResidenceManager {...sec('residences')} />
       <SchoolManager {...sec('schools')} />
