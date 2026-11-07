@@ -40,7 +40,10 @@ const CAPS = {
   seePeople:      { admin: 'all', viewer: false, team_member: 'assigned', resident: 'own', priest: 'own', principal: 'own', teacher: false },
   seeLeadership:  { admin: 'all', viewer: false, team_member: 'assigned', resident: 'own', priest: 'own', principal: false, teacher: false },
   seeReports:     { admin: 'all', viewer: 'all', team_member: 'assigned', resident: 'own', priest: 'own', principal: 'own', teacher: false },
-  seeMissions:    { admin: 'all', viewer: 'all', team_member: 'all', resident: 'all', priest: 'all', principal: false, teacher: false },
+  // Missions: admin + team_member see all; resident/priest see their country's
+  // missions (view only). Create/edit/delete is admin-only (see manageMissions).
+  seeMissions:    { admin: 'all', viewer: false, team_member: 'all', resident: 'own', priest: 'own', principal: false, teacher: false },
+  manageMissions: { admin: true, viewer: false, team_member: false, resident: false, priest: false, principal: false, teacher: false },
 
   // ── Write: news/activities ──
   postNews:       { admin: true, viewer: false, team_member: true, resident: true, priest: true, principal: false, teacher: false },

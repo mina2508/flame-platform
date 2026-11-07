@@ -13,6 +13,7 @@ import Subscriptions from '../../components/admin/Subscriptions.jsx';
 import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
 import Timetables from '../../components/admin/Timetables.jsx';
 import MissionsAdmin from '../../components/admin/MissionsAdmin.jsx';
+import MyMissions from '../../components/admin/MyMissions.jsx';
 import AttendanceAdmin from '../../components/admin/AttendanceAdmin.jsx';
 import AttendanceReport from '../../components/admin/AttendanceReport.jsx';
 
@@ -100,7 +101,7 @@ export default function AdminHome() {
         {active.id === 'timetables' && <Timetables />}
         {active.id === 'attendance' && <AttendanceAdmin />}
         {active.id === 'attreport' && <AttendanceReport />}
-        {active.id === 'missions' && <MissionsAdmin />}
+        {active.id === 'missions' && (isAdmin ? <MissionsAdmin /> : <MyMissions />)}
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
         {active.id === 'logs' && <LogsView />}

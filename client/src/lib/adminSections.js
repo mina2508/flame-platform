@@ -21,7 +21,9 @@ export function adminSectionsFor(roles) {
     { id: 'timetables',   label: '📅 Timetables',             show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
     { id: 'attendance',   label: '🧮 Attendance',             show: can(roles, 'markAttendance'),     manage: true },
     { id: 'attreport',    label: '📈 Attendance Reports',     show: can(roles, 'viewAttendance') },
-    { id: 'missions',     label: '🚩 Missions',               show: isAdmin,                          manage: true },
+    // Admin → full "Missions" management. team_member/resident/priest → "My
+    // Missions" (view scoped missions + their own participant log).
+    { id: 'missions',     label: isAdmin ? '🚩 Missions' : '🚩 My Missions', show: isAdmin || can(roles, 'seeMissions'), manage: isAdmin },
     { id: 'logs',         label: '📊 Logs & Reports',         show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
     { id: 'subs',         label: '✉️ Subscriptions',          show: true },
   ].filter((t) => t.show);

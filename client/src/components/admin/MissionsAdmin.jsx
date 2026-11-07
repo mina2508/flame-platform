@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, cachedGet } from '../../api/client.js';
+import { api, cachedGet, fileUrl } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 
@@ -34,10 +34,14 @@ export default function MissionsAdmin() {
       api.get('/missions' + q).then(r => r.data),
       cachedGet('/countries'),
       cachedGet('/schools'),
-      cachedGet('/people?light=1'),
+      // Participants are Priests and Servants (team members) only. Medical team
+      // is its own picker (for medical missions). Residents are NOT selected —
+      // a resident sees a mission only when it falls in their territory.
+      cachedGet('/people?light=1&withAccount=1'),
       cachedGet('/medical-team'),
     ]);
-    setMissions(m); setCountries(c); setSchools(s); setPeople(p); setMedics(md);
+    const participantPeople = (Array.isArray(p) ? p : []).filter(x => ['Priest', 'Servant'].includes(x.position));
+    setMissions(Array.isArray(m) ? m : (m?.items || [])); setCountries(c); setSchools(s); setPeople(participantPeople); setMedics(md);
   }
   useEffect(() => { load(); }, [typeFilter]);
 
@@ -200,16 +204,20 @@ export default function MissionsAdmin() {
           </div>
         </div>
 
-        {/* People (with availability) */}
+        {/* Participants — Priests and Servants (team members) only.
+            👤 = has a user account (can enter a mission log after completion). */}
         <div>
-          <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>People (🟢 available / 🔴 not)</span>
+          <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>
+            Participants — priests / servants (🟢 available · 👤 has account)
+          </span>
           <div className="flex gap-2 flex-wrap max-h-28 overflow-auto">
             {people.map(p => (
               <button key={p.id} type="button" onClick={() => toggle(personIds, setPersonIds, p.id)} className="px-2.5 py-1 rounded-full text-xs font-bold"
                 style={personIds.includes(p.id) ? { background: 'var(--leaf)', color: '#fff', border: 'none' } : { background: '#fff', border: '1px solid var(--line)', color: 'var(--muted)' }}>
-                {p.available ? '🟢' : '🔴'} {p.fullName}
+                {p.available ? '🟢' : '🔴'} {p.hasAccount ? '👤 ' : ''}{p.fullName}
               </button>
             ))}
+            {!people.length && <span className="text-xs" style={{ color: 'var(--muted)' }}>No priests/servants found.</span>}
           </div>
         </div>
 
@@ -315,12 +323,82 @@ export default function MissionsAdmin() {
                     </div>
                   )}
                 </div>
+
+                {/* Participant mission logs (admin view: all participants). */}
+                <ParticipantLogsAdmin missionId={editing.id} missionStatus={editing.status} />
               </div>
             )}
           </div>
           );
         })}
       </div>
+    </div>
+  );
+}
+
+// Admin view of participant mission logs for one mission. Shows each
+// participant's account status, whether they logged, and the log + attachments.
+// Participants WITHOUT an account are highlighted (no alert needed).
+function ParticipantLogsAdmin({ missionId, missionStatus }) {
+  const [data, setData] = useState(null);
+  const [loading, setLoading] = useState(false);
+  useEffect(() => {
+    let alive = true;
+    setLoading(true);
+    api.get(`/missions/${missionId}/participant-logs`)
+      .then(r => { if (alive) setData(r.data); })
+      .catch(() => { if (alive) setData(null); })
+      .finally(() => { if (alive) setLoading(false); });
+    return () => { alive = false; };
+  }, [missionId]);
+
+  return (
+    <div className="mt-2">
+      <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Participant mission logs</span>
+      {missionStatus !== 'completed' && (
+        <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>Participants can submit their logs once the mission is marked <strong>completed</strong>.</p>
+      )}
+      {loading ? (
+        <p className="text-xs" style={{ color: 'var(--muted)' }}>Loading…</p>
+      ) : !data?.participants?.length ? (
+        <p className="text-xs" style={{ color: 'var(--muted)' }}>No priests/servants/residents on this mission.</p>
+      ) : (
+        <div className="grid gap-2">
+          {data.participants.map((p) => {
+            // Highlight style: no account (neutral), missing log (watch), logged (good).
+            const state = !p.hasAccount ? 'noacct' : (p.logged ? 'logged' : 'missing');
+            const badge = state === 'noacct'
+              ? { cls: 'badge-neutral', label: 'No account' }
+              : state === 'logged' ? { cls: 'badge-good', label: 'Log submitted' }
+              : { cls: 'badge-watch', label: 'Log missing' };
+            const rowBg = state === 'missing' && missionStatus === 'completed' ? 'rgba(198,150,33,0.08)'
+              : state === 'noacct' ? 'rgba(105,115,131,0.06)' : '#fff';
+            return (
+              <div key={p.personId} className="rounded-lg border p-2" style={{ borderColor: 'var(--line)', background: rowBg }}>
+                <div className="flex items-center gap-2 flex-wrap">
+                  <strong className="text-xs text-ink flex-1 min-w-[120px]">{p.fullName} <span style={{ color: 'var(--muted)', fontWeight: 400 }}>· {p.position}</span></strong>
+                  <span className={`badge ${badge.cls} text-xs`}>{badge.label}</span>
+                </div>
+                {p.log && (
+                  <div className="mt-1.5 text-xs" style={{ color: 'var(--ink)' }}>
+                    {p.log.summary && <p className="whitespace-pre-wrap">{p.log.summary}</p>}
+                    {Array.isArray(p.log.attachments) && p.log.attachments.length > 0 && (
+                      <div className="flex gap-2 flex-wrap mt-1">
+                        {p.log.attachments.map((a) => (
+                          <a key={a.id} href={fileUrl(a.fileUrl)} target="_blank" rel="noreferrer" className="pill-btn text-xs" style={{ minHeight: 30 }}>
+                            📎 {a.fileName || 'Attachment'}
+                          </a>
+                        ))}
+                      </div>
+                    )}
+                    <p className="mt-1" style={{ color: 'var(--muted)' }}>Submitted {String(p.log.createdAt || '').slice(0, 16).replace('T', ' ')}</p>
+                  </div>
+                )}
+              </div>
+            );
+          })}
+        </div>
+      )}
     </div>
   );
 }
