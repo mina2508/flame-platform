@@ -13,8 +13,19 @@ export default function TeachersAdmin() {
   const [fCountry, setFCountry] = useState('');
   const [fSchool, setFSchool] = useState('');
   // create form (teachers attach to a school only — not to a class grade)
-  const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '' });
+  const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '', teacherFlags: [] });
   const today = new Date().toISOString().slice(0, 10);
+
+  // Teacher form flags (requirements §4.7): which of the 3 forms a teacher may fill.
+  const FLAGS = [
+    { id: 'morning_assembly', label: 'Morning Assembly' },
+    { id: 'values', label: 'Values' },
+    { id: 'activities', label: 'Activities' },
+  ];
+  const toggleFlag = (list, id) => (list.includes(id) ? list.filter((x) => x !== id) : [...list, id]);
+  const flagChip = (on) => on
+    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+    : { background: '#fff', color: 'var(--muted)', border: '1px solid var(--line)', cursor: 'pointer' };
 
   async function loadBase() {
     const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet('/schools')]);
@@ -44,6 +55,7 @@ export default function TeachersAdmin() {
       const { data } = await api.post('/people', {
         fullName: f.fullName, birthdate: f.birthdate || null, position: 'Teacher',
         nationality: f.nationality, contact: f.contact, email: f.email, schoolId: f.schoolId || null,
+        teacherFlags: f.teacherFlags,
       });
 
       // Optimistically show the new teacher immediately (clear filters so it's visible).
@@ -53,7 +65,7 @@ export default function TeachersAdmin() {
       };
       setFCountry(''); setFSchool('');
       setTeachers(prev => [optimistic, ...prev.filter(t => t.id !== data.id)]);
-      setF({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '' });
+      setF({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '', teacherFlags: [] });
 
       // Reconcile with the server (fills in nested relations) without blocking the UI.
       loadTeachers('', '');
@@ -76,13 +88,13 @@ export default function TeachersAdmin() {
   const [editF, setEditF] = useState({});
   function startEdit(t) {
     setEditId(t.id);
-    setEditF({ fullName: t.fullName || '', birthdate: t.birthdate ? t.birthdate.slice(0,10) : '', nationality: t.nationality || '', contact: t.contact || '', email: t.email || '', schoolId: t.schoolId || '' });
+    setEditF({ fullName: t.fullName || '', birthdate: t.birthdate ? t.birthdate.slice(0,10) : '', nationality: t.nationality || '', contact: t.contact || '', email: t.email || '', schoolId: t.schoolId || '', teacherFlags: Array.isArray(t.teacherFlags) ? t.teacherFlags : [] });
   }
   async function saveEdit(id) {
     const emErr = emailError(editF.email);
     if (emErr) { toast.error(emErr); return; }
     try {
-      const { data } = await api.patch(`/people/${id}`, { ...editF, birthdate: editF.birthdate || null, schoolId: editF.schoolId || null });
+      const { data } = await api.patch(`/people/${id}`, { ...editF, birthdate: editF.birthdate || null, schoolId: editF.schoolId || null, teacherFlags: editF.teacherFlags || [] });
       // Merge the updated fields in place so the change shows instantly.
       setTeachers(prev => prev.map(t => (t.id === id ? { ...t, ...data } : t)));
       setEditId(null);
@@ -120,6 +132,20 @@ export default function TeachersAdmin() {
             {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </div>
+        <div>
+          <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>
+            Form flags — which forms this teacher may fill (and log in to use)
+          </span>
+          <div className="flex gap-2 flex-wrap">
+            {FLAGS.map((fl) => (
+              <button key={fl.id} type="button" onClick={() => setF({ ...f, teacherFlags: toggleFlag(f.teacherFlags, fl.id) })}
+                className="px-2.5 py-1 rounded-full text-xs font-bold" style={flagChip(f.teacherFlags.includes(fl.id))}>
+                {f.teacherFlags.includes(fl.id) ? '✓ ' : ''}{fl.label}
+              </button>
+            ))}
+          </div>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>No flags = list record only (can't fill forms).</p>
+        </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Teacher'}</button>
       </form>
 
@@ -155,6 +181,17 @@ export default function TeachersAdmin() {
                   <option value="">Unassigned</option>
                   {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
                 </select>
+                <div>
+                  <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Form flags</span>
+                  <div className="flex gap-2 flex-wrap">
+                    {FLAGS.map((fl) => (
+                      <button key={fl.id} type="button" onClick={() => setEditF({ ...editF, teacherFlags: toggleFlag(editF.teacherFlags || [], fl.id) })}
+                        className="px-2.5 py-1 rounded-full text-xs font-bold" style={flagChip((editF.teacherFlags || []).includes(fl.id))}>
+                        {(editF.teacherFlags || []).includes(fl.id) ? '✓ ' : ''}{fl.label}
+                      </button>
+                    ))}
+                  </div>
+                </div>
                 <div className="flex gap-2">
                   <button onClick={() => saveEdit(t.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
                   <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
@@ -169,6 +206,15 @@ export default function TeachersAdmin() {
                     {t.school?.name ? `🏫 ${t.school.name}` : 'Unassigned'}
                     {t.school?.countryRef?.name ? ` · 🌍 ${t.school.countryRef.name}` : ''}
                   </span>
+                  {Array.isArray(t.teacherFlags) && t.teacherFlags.length > 0 && (
+                    <span className="ml-2">
+                      {t.teacherFlags.map((fl) => (
+                        <span key={fl} className="badge text-xs ml-1" style={{ background: 'rgba(240,74,24,0.12)', color: 'var(--flame-deep)' }}>
+                          {FLAGS.find((x) => x.id === fl)?.label || fl}
+                        </span>
+                      ))}
+                    </span>
+                  )}
                 </div>
                 <div className="flex gap-2">
                   <button onClick={() => startEdit(t)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>

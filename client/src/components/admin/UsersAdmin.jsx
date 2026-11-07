@@ -365,8 +365,17 @@ function NewPersonModal({ position, schools, countries, initial, defaults, onCan
       nationality: p.nationality || null, birthdate: p.birthdate || null,
       schoolId: schoolBound ? p.schoolId : null,
       priestCountryId: countryBound ? p.priestCountryId : null,
+      teacherFlags: position === 'Teacher' ? (p.teacherFlags || []) : undefined,
     });
   }
+  const TFLAGS = [
+    { id: 'morning_assembly', label: 'Morning Assembly' },
+    { id: 'values', label: 'Values' },
+    { id: 'activities', label: 'Activities' },
+  ];
+  const tChip = (on) => on
+    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+    : { background: '#fff', color: 'var(--muted)', border: '1px solid var(--line)', cursor: 'pointer' };
   return (
     <div className="fixed inset-0 z-[60] grid place-items-center p-4" style={{ background: 'rgba(0,0,0,0.35)' }}>
       <form onSubmit={submit} className="glass-card p-6 w-full max-w-md space-y-3" style={{ borderRadius: 20, maxHeight: '90vh', overflowY: 'auto' }}>
@@ -395,6 +404,23 @@ function NewPersonModal({ position, schools, countries, initial, defaults, onCan
               <option value="">Select a country…</option>
               {countries.map((cn) => <option key={cn.id} value={cn.id}>{cn.name}</option>)}
             </select>
+          </div>
+        )}
+        {position === 'Teacher' && (
+          <div>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Form flags (which forms this teacher may fill)</label>
+            <div className="flex gap-2 flex-wrap">
+              {TFLAGS.map((fl) => {
+                const on = (p.teacherFlags || []).includes(fl.id);
+                return (
+                  <button key={fl.id} type="button"
+                    onClick={() => setP({ ...p, teacherFlags: on ? (p.teacherFlags || []).filter((x) => x !== fl.id) : [...(p.teacherFlags || []), fl.id] })}
+                    className="px-2.5 py-1 rounded-full text-xs font-bold" style={tChip(on)}>
+                    {on ? '✓ ' : ''}{fl.label}
+                  </button>
+                );
+              })}
+            </div>
           </div>
         )}
         <div className="flex gap-2 justify-end pt-2">
