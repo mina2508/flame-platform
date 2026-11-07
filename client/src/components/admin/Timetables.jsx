@@ -81,9 +81,6 @@ export default function Timetables() {
     } finally { setBusy(false); }
   }
 
-  function viewGrid(id) {
-    api.get(`/timetables/${id}`).then((r) => setGrid(r.data)).catch(() => setErr('Could not load timetable'));
-  }
   async function remove(id) {
     if (!(await confirmDialog({ title: 'Delete timetable version?', message: 'This timetable version will be removed.' }))) return;
     try { await api.delete(`/timetables/${id}`); if (grid?.id === id) setGrid(null); loadList(schoolId); toast.success('Deleted'); }
@@ -207,7 +204,7 @@ export default function Timetables() {
                   {t.active && <span className="ml-2 px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--flame)', color: '#fff' }}>Active</span>}
                 </span>
                 <span className="flex gap-2">
-                  <button onClick={() => viewGrid(t.id)} className="text-xs underline" style={{ color: 'var(--flame)', background: 'none', border: 'none', cursor: 'pointer' }}>View</button>
+                  <a href={`/timetable/${t.id}`} className="text-xs underline" style={{ color: 'var(--flame)' }}>View</a>
                   {canUpload && <button onClick={() => remove(t.id)} className="text-xs underline" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>}
                 </span>
               </li>

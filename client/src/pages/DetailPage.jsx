@@ -26,6 +26,7 @@ export default function DetailPage({ type }) {
     if (type === 'school') return `/details/school/${params.id}`;
     if (type === 'country') return `/details/country/${params.id}`;
     if (type === 'class') return `/details/class/${params.id}`;
+    if (type === 'timetable') return `/timetables/${params.id}`;
     if (type === 'news') return `/details/news/${params.id}`;
     if (type === 'activity') return `/details/activity/${params.kind}/${params.id}`;
     return null;
@@ -54,6 +55,7 @@ export default function DetailPage({ type }) {
       {type === 'school' && <SchoolView d={data} />}
       {type === 'country' && <CountryView d={data} />}
       {type === 'class' && <ClassView d={data} />}
+      {type === 'timetable' && <TimetableView d={data} />}
 
       {/* Inline, permission-gated actions right here on the detail page (no more
           dead "Manage in Database" link). */}
@@ -175,7 +177,7 @@ function SchoolView({ d }) {
         <div className="mt-3 text-sm">
           <strong style={{ color: 'var(--ink)' }}>📅 Timetable:</strong>{' '}
           {d.timetable
-            ? <EntityLink to="/admin?tab=timetables" label={`Active (v${d.timetable.version}) — open`} />
+            ? <EntityLink to={`/timetable/${d.timetable.id}`} label={`Active (v${d.timetable.version}) — open`} />
             : <span style={{ color: 'var(--muted)' }}>none yet</span>}
         </div>
       </div>
@@ -254,6 +256,62 @@ function ClassView({ d }) {
       </div>
       <RelatedList title="🎒 Students" items={d.students} to={(x) => `/student/${x.id}`}
         addTo="/admin?tab=people" addLabel="+ Add student" empty="No students in this class." />
+    </div>
+  );
+}
+
+function TimetableView({ d }) {
+  const rows = d.rows || [];
+  const th = { padding: '8px 12px', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted)', fontWeight: 800, textAlign: 'left' };
+  const td = { padding: '8px 12px', fontSize: '0.88rem', color: 'var(--ink)', borderTop: '1px solid var(--line)' };
+  return (
+    <div className="space-y-4">
+      <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+        <p className="eyebrow">Timetable</p>
+        <h1 className="font-serif text-ink text-2xl mb-3">
+          {d.school?.name || 'School'} — v{d.version}
+          {d.active ? <span className="badge badge-good text-xs ml-2">Active</span> : <span className="badge text-xs ml-2">Inactive</span>}
+        </h1>
+        <Rows rows={[
+          ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
+          ['Version', `v${d.version}`],
+          ['Status', d.active ? 'Active' : 'Inactive'],
+          ['Periods', rows.length],
+          ['Uploaded', d.createdAt ? String(d.createdAt).slice(0, 10) : null],
+        ]} />
+      </div>
+
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+        <h3 className="font-serif text-ink text-lg mb-3">🗓️ Schedule</h3>
+        {rows.length ? (
+          <div className="overflow-x-auto">
+            <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+              <thead>
+                <tr>
+                  <th style={th}>Day</th>
+                  <th style={th}>Period</th>
+                  <th style={th}>Time</th>
+                  <th style={th}>Class</th>
+                  <th style={th}>Subject</th>
+                  <th style={th}>Teacher</th>
+                </tr>
+              </thead>
+              <tbody>
+                {rows.map((r) => (
+                  <tr key={r.id}>
+                    <td style={td}>{r.dayName || r.day}</td>
+                    <td style={td}>{r.period}</td>
+                    <td style={td}>{r.startTime}{r.endTime ? `–${r.endTime}` : ''}</td>
+                    <td style={td}>{r.classId ? <EntityLink to={`/class/${r.classId}`} label={r.className} /> : r.className}</td>
+                    <td style={td}>{r.subject}</td>
+                    <td style={td}>{r.teacherId ? <EntityLink to={`/person/${r.teacherId}`} label={r.teacherName} /> : (r.teacherName || '—')}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        ) : <p className="text-sm" style={{ color: 'var(--muted)' }}>No periods in this timetable.</p>}
+      </div>
     </div>
   );
 }
