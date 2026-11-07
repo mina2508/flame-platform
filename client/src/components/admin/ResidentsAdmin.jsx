@@ -151,7 +151,10 @@ export default function ResidentsAdmin() {
                 {` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId)}`}
               </span>
             </div>
-            <button onClick={() => remove(p.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+            <div className="flex gap-2 shrink-0">
+              <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
+              <button onClick={() => remove(p.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+            </div>
           </div>
         ))}
         {residents.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No residents yet.</p>}

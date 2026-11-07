@@ -173,6 +173,7 @@ export default function StudentsAdmin() {
                   </span>
                 </div>
                 <div className="flex gap-2">
+                  <a href={`/student/${st.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
                   <button onClick={() => startEdit(st)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
                   <button onClick={() => remove(st.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                 </div>

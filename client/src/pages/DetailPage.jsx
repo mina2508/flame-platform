@@ -24,6 +24,8 @@ export default function DetailPage({ type }) {
     if (type === 'person') return `/details/person/${params.id}`;
     if (type === 'student') return `/details/student/${params.id}`;
     if (type === 'school') return `/details/school/${params.id}`;
+    if (type === 'country') return `/details/country/${params.id}`;
+    if (type === 'class') return `/details/class/${params.id}`;
     if (type === 'news') return `/details/news/${params.id}`;
     if (type === 'activity') return `/details/activity/${params.kind}/${params.id}`;
     return null;
@@ -50,6 +52,8 @@ export default function DetailPage({ type }) {
       {type === 'person' && <PersonView d={data} />}
       {type === 'student' && <StudentView d={data} />}
       {type === 'school' && <SchoolView d={data} />}
+      {type === 'country' && <CountryView d={data} />}
+      {type === 'class' && <ClassView d={data} />}
 
       {/* Inline, permission-gated actions right here on the detail page (no more
           dead "Manage in Database" link). */}
@@ -87,10 +91,13 @@ function PersonView({ d }) {
       <p className="eyebrow">{d.isPriest ? 'Priest' : (d.position || 'Person')}</p>
       <h1 className="font-serif text-ink text-2xl mb-3">{d.fullName}</h1>
       <Rows rows={[
-        ['School', d.school?.name],
-        ['Country', d.country || d.priestCountry],
+        ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
+        ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country || d.priestCountry} /> : (d.country || d.priestCountry)],
         ['Position', d.position],
-        ['Classes taught', d.classesTaught?.map((c) => c.name).join(', ')],
+        ['Classes taught', (d.classesTaught || []).length
+          ? d.classesTaught.map((c, i) => <span key={c.id}>{i ? ', ' : ''}<EntityLink to={`/class/${c.id}`} label={c.name} /></span>)
+          : null],
+        ['Form flags', (d.teacherFlags || []).length ? d.teacherFlags.join(', ') : null],
         ['Birthday', d.birthdate ? String(d.birthdate).slice(0, 10) : null],
         ['Contact', d.contact],
         ['Email', d.email],
@@ -106,8 +113,9 @@ function StudentView({ d }) {
       <p className="eyebrow">Student</p>
       <h1 className="font-serif text-ink text-2xl mb-3">{d.fullName}</h1>
       <Rows rows={[
-        ['Class', d.class],
-        ['School', d.school?.name],
+        ['Class', d.classId ? <EntityLink to={`/class/${d.classId}`} label={d.class} /> : d.class],
+        ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
+        ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
         ['Birthday', d.birthday],
         ['Father', d.fatherName],
         ['Father contact', d.fatherContact],
@@ -128,7 +136,7 @@ function SchoolView({ d }) {
         <p className="eyebrow">School</p>
         <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
         <Rows rows={[
-          ['Country', d.country],
+          ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country} /> : d.country],
           ['City / Region', [d.city, d.region].filter(Boolean).join(', ')],
           ['Address', d.address],
           ['Phone', d.phone],
@@ -159,7 +167,9 @@ function SchoolView({ d }) {
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
         <h3 className="font-serif text-ink text-lg mb-2">📚 Classes</h3>
         <div className="flex flex-wrap gap-2">
-          {(d.classes || []).map((cl) => <span key={cl.id} className="badge badge-info text-xs">{cl.name}</span>)}
+          {(d.classes || []).map((cl) => (
+            <a key={cl.id} href={`/class/${cl.id}`} className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5" style={{ borderColor: 'var(--line)', color: 'var(--ink)' }}>{cl.name}</a>
+          ))}
           {!(d.classes || []).length && <span className="text-sm" style={{ color: 'var(--muted)' }}>No classes.</span>}
         </div>
         <div className="mt-3 text-sm">
@@ -197,6 +207,55 @@ function RelatedList({ title, items, to, sub, addTo, addLabel, empty }) {
 
 function EntityLink({ to, label }) {
   return <a href={to} style={{ color: 'var(--sky)', fontWeight: 600 }}>{label}</a>;
+}
+
+function CountryView({ d }) {
+  const c = d.counts || {};
+  return (
+    <div className="space-y-4">
+      <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+        <p className="eyebrow">Country</p>
+        <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
+        <Rows rows={[
+          ['Code', d.code],
+          ['Default language', d.defaultLanguage === 'fr' ? 'French' : 'English'],
+          ['Phone code', d.phoneCode],
+        ]} />
+        <div className="grid grid-cols-2 gap-2 mt-4 max-w-xs">
+          {[['Schools', c.schools], ['Priests/Residents', c.staff]].map(([label, n]) => (
+            <div key={label} className="rounded-xl border p-3 text-center" style={{ borderColor: 'var(--line)', background: '#fffaf4' }}>
+              <span className="block font-black text-xl" style={{ color: 'var(--flame-deep)' }}>{n ?? '—'}</span>
+              <span className="block text-xs" style={{ color: 'var(--muted)' }}>{label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+      <RelatedList title="🏫 Schools" items={d.schools} to={(x) => `/school/${x.id}`} sub={(x) => [x.city, x.region].filter(Boolean).join(', ')}
+        addTo={d.canManage ? '/admin?tab=schools' : null} addLabel="+ Add school" empty="No schools yet." />
+      <RelatedList title="⛪ Priests & residents" items={d.staff} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+        addTo={d.canManage ? '/admin?tab=people' : null} addLabel="+ Add person" empty="None yet." />
+    </div>
+  );
+}
+
+function ClassView({ d }) {
+  return (
+    <div className="space-y-4">
+      <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+        <p className="eyebrow">Class</p>
+        <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
+        <Rows rows={[
+          ['Stage', d.stage],
+          ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
+          ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
+          ['Teacher', d.teacher ? <EntityLink to={`/person/${d.teacher.id}`} label={d.teacher.fullName} /> : null],
+          ['Students', d.counts?.students],
+        ]} />
+      </div>
+      <RelatedList title="🎒 Students" items={d.students} to={(x) => `/student/${x.id}`}
+        addTo="/admin?tab=people" addLabel="+ Add student" empty="No students in this class." />
+    </div>
+  );
 }
 
 function NewsView({ d, onImg }) {

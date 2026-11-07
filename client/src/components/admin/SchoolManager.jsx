@@ -121,7 +121,10 @@ export default function SchoolManager({ open: openProp, onToggle }) {
                     {' '}{expanded === s.id ? '▲' : '▼'}
                   </span>
                 </button>
-                <button onClick={() => removeSchool(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                <div className="flex items-center gap-3 shrink-0">
+                  <a href={`/school/${s.id}`} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>Details →</a>
+                  <button onClick={() => removeSchool(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                </div>
               </div>
               {expanded === s.id && <SchoolDetail school={s} onChange={load} />}
             </div>

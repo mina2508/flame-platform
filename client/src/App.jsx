@@ -89,6 +89,8 @@ function GatedApp() {
               <Route path="/person/:id" element={<DetailPage type="person" />} />
               <Route path="/student/:id" element={<DetailPage type="student" />} />
               <Route path="/school/:id" element={<DetailPage type="school" />} />
+              <Route path="/country/:id" element={<DetailPage type="country" />} />
+              <Route path="/class/:id" element={<DetailPage type="class" />} />
               <Route path="*" element={<Navigate to="/" />} />
             </Routes>
           </Suspense>
