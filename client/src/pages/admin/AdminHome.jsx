@@ -1,6 +1,8 @@
-import { useState, lazy, Suspense } from 'react';
+import { useState, useEffect, lazy, Suspense } from 'react';
+import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth.jsx';
-import { can, capScope, hasRole, roleLabel } from '../../lib/permissions.js';
+import { can, hasRole, roleLabel } from '../../lib/permissions.js';
+import { adminSectionsFor } from '../../lib/adminSections.js';
 import UsersAdmin from '../../components/admin/UsersAdmin.jsx';
 import FormBuilder from '../../components/admin/FormBuilder.jsx';
 import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
@@ -19,10 +21,6 @@ import AttendanceReport from '../../components/admin/AttendanceReport.jsx';
 // via the top navbar like any other logged-in user — not repeated here.
 const LogsView = lazy(() => import('../../components/admin/LogsReports.jsx'));
 
-// Timetable tab is a management tab unless the strongest scope is 'view'
-// (principals view but cannot upload).
-const scopeIsManage = (roles) => capScope(roles, 'uploadTimetable') !== 'view';
-
 const Fallback = () => (
   <div className="flex items-center justify-center py-16">
     <div className="w-7 h-7 border-3 border-flame border-t-transparent rounded-full animate-spin" />
@@ -31,45 +29,22 @@ const Fallback = () => (
 
 export default function AdminHome() {
   const { user } = useAuth();
+  const location = useLocation();
   const roles = user?.roles || [];
   const isAdmin = hasRole(roles, 'admin');
-  const canFillAnyForm = ['fillAssemblyValuesActivities', 'fillFormation', 'fillFollowUpMedical', 'fillVisitation']
-    .some((cap) => can(roles, cap));
 
-  // Build the tab list from capabilities (requirements §3). Management tabs are
-  // admin-only; everything else appears for any role whose scope allows it.
-  // `manage` = this tab lets the user create/edit; otherwise it's read-only.
-  const TABS = [
-    // Management (admin) — the editable database, users, lists, etc.
-    { id: 'database',     label: '🗄️ Database',          show: isAdmin,                        manage: true },
-    { id: 'users',        label: '👥 Users',              show: can(roles, 'manageUsers'),      manage: true },
-    { id: 'content',      label: '✍️ Post News & Activities', show: can(roles, 'postNews'),     manage: true },
-    { id: 'form',         label: '📝 Application Form',   show: can(roles, 'manageForm'),       manage: true },
-    { id: 'applications', label: '📨 Applications',       show: can(roles, 'manageApplications'), manage: true },
-    // Log a form — anyone who may fill at least one of the 8 forms.
-    { id: 'logforms',     label: '📝 Log a Form',         show: canFillAnyForm,                 manage: true },
-    // Timetables — upload roles manage; principals get read-only ('view' scope).
-    { id: 'timetables',   label: '📅 Timetables',         show: can(roles, 'uploadTimetable'),  manage: scopeIsManage(roles) },
-    // Attendance — marking checklist + drill-down reports.
-    { id: 'attendance',   label: '🧮 Attendance',         show: can(roles, 'markAttendance'),   manage: true },
-    { id: 'attreport',    label: '📈 Attendance Reports', show: can(roles, 'viewAttendance') },
-    // Missions — admin-only (create + view), per requirements clarification.
-    { id: 'missions',     label: '🚩 Missions',           show: isAdmin,                        manage: true },
-    // Logs & Reports is the only read-only portal tab: it needs auth and is NOT
-    // a public navbar page. News, Activities, Birthdays, Curriculum, Missions,
-    // Dashboard are browsed through the top navbar (for any logged-in user), so
-    // they are intentionally NOT repeated here.
-    { id: 'logs',         label: '📊 Logs & Reports',     show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
-    // Manage subscriptions — any logged-in user (self-gates on having an email).
-    { id: 'subs',         label: '✉️ Subscriptions',      show: true },
-  ].filter((t) => t.show);
+  // Tab list comes from the shared source so the navbar and this bar agree.
+  const TABS = adminSectionsFor(roles);
 
   // Honor ?tab=<id> from navigation search (only if that tab is visible).
-  const initialTab = (() => {
-    const qp = new URLSearchParams(window.location.search).get('tab');
+  const tabFromUrl = () => {
+    const qp = new URLSearchParams(location.search).get('tab');
     return TABS.some((t) => t.id === qp) ? qp : TABS[0]?.id;
-  })();
-  const [tab, setTab] = useState(initialTab);
+  };
+  const [tab, setTab] = useState(tabFromUrl);
+  // Deep-links from the navbar change the query string while already on /admin;
+  // keep the active tab in sync with the URL.
+  useEffect(() => { const q = tabFromUrl(); if (q) setTab(q); /* eslint-disable-next-line */ }, [location.search]);
   const active = TABS.find((t) => t.id === tab) || TABS[0];
 
   // No tab at all would mean the account has no permissions — shouldn't happen

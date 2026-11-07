@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import AccountBadge from './AccountBadge.jsx';
 
 // Workers (requirements §2): non-teaching staff with a free-text job
 // description, tied to a school (which fixes the country). A worker can later
@@ -142,6 +143,7 @@ export default function WorkersAdmin() {
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <strong className="text-ink text-sm">🧑‍🔧 {w.fullName}</strong>
+                  <AccountBadge person={w} />
                   <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                     {w.jobDescription ? `${w.jobDescription}` : 'No job description'}
                     {w.school?.name ? ` · 🏫 ${w.school.name}` : (w.schoolId ? '' : ' · Unassigned')}

@@ -14,7 +14,14 @@ const ROLE_LABELS = {
 // Roles that are scoped to schools/countries (others see everything).
 const SCOPED = ['team_member', 'resident', 'priest', 'principal', 'teacher'];
 
-const blank = { name: '', email: '', username: '', phone: '', password: '', roles: ['viewer'], schoolIds: [], countryIds: [], sendWelcomeEmail: false };
+// Roles that must be linked to a Person record (one human = one record), and
+// the Person.position each maps to (spec: login-gated-platform §6).
+const ROLE_TO_POSITION = { team_member: 'Servant', resident: 'Resident', priest: 'Priest', principal: 'Principal', teacher: 'Teacher' };
+const POSITION_LABEL = { Servant: 'Team Member (Servant)', Resident: 'Resident', Priest: 'Priest', Principal: 'Principal', Teacher: 'Teacher' };
+// First linkable role in the selection decides which Person position to use.
+const linkableRole = (roles) => roles.find((r) => ROLE_TO_POSITION[r]) || null;
+
+const blank = { name: '', email: '', username: '', phone: '', password: '', roles: ['viewer'], schoolIds: [], countryIds: [], sendWelcomeEmail: false, personId: null, person: null };
 
 export default function UsersAdmin() {
   const [users, setUsers] = useState([]);
@@ -28,6 +35,22 @@ export default function UsersAdmin() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(null);
+
+  // User↔Person linking (spec §6).
+  const [people, setPeople] = useState([]);        // candidates for the current linkable position
+  const [personMode, setPersonMode] = useState('existing'); // 'existing' | 'new'
+  const [newPersonOpen, setNewPersonOpen] = useState(false);
+
+  const needPos = linkableRole(form.roles);         // 'Servant' source role → position
+  const linkPosition = needPos ? ROLE_TO_POSITION[needPos] : null;
+
+  // Load candidate people whenever the linkable position changes.
+  useEffect(() => {
+    if (!linkPosition) { setPeople([]); return; }
+    api.get('/people', { params: { type: linkPosition, light: 1, withAccount: 1 } })
+      .then((r) => setPeople((r.data || []).filter((p) => !p.hasAccount)))
+      .catch(() => setPeople([]));
+  }, [linkPosition]);
 
   async function load() {
     const [u, s, co] = await Promise.all([
@@ -53,14 +76,29 @@ export default function UsersAdmin() {
     if (form.sendWelcomeEmail && !form.email) return toast.error('Email is required to send a welcome email');
     const emErr = emailError(form.email);
     if (emErr) return toast.error(emErr);
+    // Linkable roles must be tied to a person (existing selection or a new one).
+    if (linkPosition) {
+      if (personMode === 'existing' && !form.personId) return toast.error(`Select the existing ${POSITION_LABEL[linkPosition]} to link, or create a new one`);
+      if (personMode === 'new' && !form.person) return toast.error('Fill in the new person details first');
+      if (personMode === 'new' && form.person?.email) {
+        const pe = emailError(form.person.email);
+        if (pe) return toast.error('Person: ' + pe);
+      }
+    }
+    // Build the payload: when linking an existing person, send only personId;
+    // when creating a new one, send the person object.
+    const payload = { ...form };
+    if (!linkPosition) { payload.personId = null; payload.person = null; }
+    else if (personMode === 'existing') payload.person = null;
+    else payload.personId = null;
     setBusy(true); setNotice(null);
     try {
-      const { data } = await api.post('/users', form);
+      const { data } = await api.post('/users', payload);
       // Show temp password on screen if it wasn't emailed.
       if (data.tempPassword || data.emailed) {
         setNotice({ name: form.name || form.username || form.email, tempPassword: data.tempPassword, emailed: data.emailed, emailError: data.emailError });
       }
-      setForm(blank);
+      setForm(blank); setPersonMode('existing');
       load();
       toast.success('User created');
     } catch (err) { toast.error(err.response?.data?.error || 'Could not create user.'); }
@@ -129,6 +167,44 @@ export default function UsersAdmin() {
             </button>
           ))}
         </div>
+
+        {/* Person link (spec §6): linkable roles map to a Person record so the
+            platform keeps one record per human (no duplicate data). */}
+        {linkPosition && (
+          <div className="rounded-xl p-3 space-y-2" style={{ background: '#fff', border: '1px solid var(--flame)' }}>
+            <div className="text-xs font-black uppercase" style={{ color: 'var(--flame-deep)' }}>
+              Link to {POSITION_LABEL[linkPosition]} record
+            </div>
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>
+              This {POSITION_LABEL[linkPosition]} user must be tied to a person. Pick an existing one or create a new record.
+            </p>
+            <div className="flex gap-2">
+              <button type="button" onClick={() => { setPersonMode('existing'); setForm((f) => ({ ...f, person: null })); }}
+                className="px-3 py-1.5 rounded-full text-xs font-bold" style={chip(personMode === 'existing')}>Select existing</button>
+              <button type="button" onClick={() => { setPersonMode('new'); setForm((f) => ({ ...f, personId: null })); setNewPersonOpen(true); }}
+                className="px-3 py-1.5 rounded-full text-xs font-bold" style={chip(personMode === 'new')}>Create new…</button>
+            </div>
+            {personMode === 'existing' && (
+              <select className={inp} style={{ borderColor: 'var(--line)', width: '100%' }} value={form.personId || ''}
+                onChange={(e) => {
+                  const pid = e.target.value || null;
+                  const p = people.find((x) => x.id === pid);
+                  // Prefill the account's name from the chosen person.
+                  setForm((f) => ({ ...f, personId: pid, name: p?.fullName || f.name }));
+                }}>
+                <option value="">Select a {POSITION_LABEL[linkPosition]}…</option>
+                {people.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+                {!people.length && <option value="" disabled>No unlinked {POSITION_LABEL[linkPosition]} records</option>}
+              </select>
+            )}
+            {personMode === 'new' && form.person && (
+              <div className="text-xs flex items-center gap-2 flex-wrap" style={{ color: 'var(--ink)' }}>
+                <span className="badge" style={{ background: 'rgba(39,149,106,0.12)', color: 'var(--good)' }}>New: {form.person.fullName}</span>
+                <button type="button" onClick={() => setNewPersonOpen(true)} className="text-xs" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit details</button>
+              </div>
+            )}
+          </div>
+        )}
 
         {/* Scope pickers (only when a scoped role is selected) */}
         {needsScope && (
@@ -222,6 +298,85 @@ export default function UsersAdmin() {
 
       <Pagination page={page} perPage={perPage} total={total}
         onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
+
+      {/* New-person popup for inline person creation when linking a new user. */}
+      {newPersonOpen && linkPosition && (
+        <NewPersonModal
+          position={linkPosition}
+          schools={schools}
+          countries={countries}
+          initial={form.person}
+          defaults={{ fullName: form.name, email: form.email, phone: form.phone }}
+          onCancel={() => { setNewPersonOpen(false); if (!form.person) setPersonMode('existing'); }}
+          onSave={(person) => {
+            setForm((f) => ({ ...f, person, personId: null, name: f.name || person.fullName, email: f.email || person.email || '' }));
+            setNewPersonOpen(false);
+          }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Inline person-creation popup. Captures the minimum fields for the mapped
+// position; the server fills createdAt/isPriest and enforces email uniqueness.
+function NewPersonModal({ position, schools, countries, initial, defaults, onCancel, onSave }) {
+  const schoolBound = position === 'Teacher' || position === 'Servant' || position === 'Principal';
+  const countryBound = position === 'Resident' || position === 'Priest';
+  const [p, setP] = useState(initial || {
+    fullName: defaults?.fullName || '', email: defaults?.email || '', contact: defaults?.phone || '',
+    nationality: '', birthdate: '', schoolId: '', priestCountryId: '',
+  });
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  function submit(e) {
+    e.preventDefault();
+    if (!p.fullName.trim()) return toast.error('Full name is required');
+    if (p.email) { const er = emailError(p.email); if (er) return toast.error(er); }
+    if (schoolBound && !p.schoolId) return toast.error('A school is required for this role');
+    if (countryBound && !p.priestCountryId) return toast.error('A country is required for this role');
+    onSave({
+      fullName: p.fullName.trim(), email: p.email || null, contact: p.contact || null,
+      nationality: p.nationality || null, birthdate: p.birthdate || null,
+      schoolId: schoolBound ? p.schoolId : null,
+      priestCountryId: countryBound ? p.priestCountryId : null,
+    });
+  }
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center p-4" style={{ background: 'rgba(0,0,0,0.35)' }}>
+      <form onSubmit={submit} className="glass-card p-6 w-full max-w-md space-y-3" style={{ borderRadius: 20, maxHeight: '90vh', overflowY: 'auto' }}>
+        <h3 className="font-serif text-ink text-lg">New {POSITION_LABEL[position]}</h3>
+        <input className={inp} style={st} placeholder="Full name" value={p.fullName} onChange={(e) => setP({ ...p, fullName: e.target.value })} />
+        <input className={inp} style={st} type="email" placeholder="Email (optional)" value={p.email} onChange={(e) => setP({ ...p, email: e.target.value })} />
+        <input className={inp} style={st} placeholder="Contact / phone (optional)" value={p.contact} onChange={(e) => setP({ ...p, contact: e.target.value })} />
+        <input className={inp} style={st} placeholder="Nationality (optional)" value={p.nationality} onChange={(e) => setP({ ...p, nationality: e.target.value })} />
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthdate (optional)</label>
+          <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={p.birthdate || ''} onChange={(e) => setP({ ...p, birthdate: e.target.value })} />
+        </div>
+        {schoolBound && (
+          <div>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>School</label>
+            <select className={inp} style={st} value={p.schoolId} onChange={(e) => setP({ ...p, schoolId: e.target.value })}>
+              <option value="">Select a school…</option>
+              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+        )}
+        {countryBound && (
+          <div>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Country</label>
+            <select className={inp} style={st} value={p.priestCountryId} onChange={(e) => setP({ ...p, priestCountryId: e.target.value })}>
+              <option value="">Select a country…</option>
+              {countries.map((cn) => <option key={cn.id} value={cn.id}>{cn.name}</option>)}
+            </select>
+          </div>
+        )}
+        <div className="flex gap-2 justify-end pt-2">
+          <button type="button" onClick={onCancel} className="pill-btn text-sm">Cancel</button>
+          <button type="submit" className="pill-btn pill-btn-primary text-sm">Use this person</button>
+        </div>
+      </form>
     </div>
   );
 }

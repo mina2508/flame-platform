@@ -1,5 +1,5 @@
 import { lazy, Suspense } from 'react';
-import { Routes, Route, Navigate } from 'react-router-dom';
+import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import GlobalLoader from './components/GlobalLoader.jsx';
 import Loader from './components/Loader.jsx';
@@ -7,6 +7,7 @@ import ProtectedRoute from './components/ProtectedRoute.jsx';
 import SyncBadge from './components/SyncBadge.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import Notify from './components/Notify.jsx';
+import { useAuth } from './lib/auth.jsx';
 
 // Route-level code splitting: each page loads its own chunk on demand.
 // This keeps the initial bundle small (esp. WorldMap/leaflet and the whole
@@ -24,7 +25,42 @@ const ResetPassword = lazy(() => import('./pages/admin/ResetPassword.jsx'));
 const AdminHome = lazy(() => import('./pages/admin/AdminHome.jsx'));
 const DetailPage = lazy(() => import('./pages/DetailPage.jsx'));
 
-export default function App() {
+// ── Login-gated platform ──
+// The whole app is private. Only /login and /admin/reset are reachable without
+// a session; everything else requires auth. Login is the landing page and we
+// remember the intended URL so the user lands where they wanted after signing in.
+function GatedApp() {
+  const { user, loading } = useAuth();
+  const location = useLocation();
+
+  // While we validate the stored token, show a light loader (no chrome).
+  if (loading) {
+    return (
+      <div className="min-h-screen grid place-items-center">
+        <div className="w-8 h-8 border-3 border-flame border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  // Not signed in → only the public auth screens are reachable.
+  if (!user) {
+    return (
+      <div className="min-h-screen">
+        <GlobalLoader />
+        <Notify />
+        <Suspense fallback={<Loader label="Loading…" />}>
+          <Routes>
+            <Route path="/login" element={<Login />} />
+            <Route path="/admin/reset" element={<ResetPassword />} />
+            {/* Any other path → login, remembering where they wanted to go. */}
+            <Route path="*" element={<Navigate to="/login" replace state={{ from: location }} />} />
+          </Routes>
+        </Suspense>
+      </div>
+    );
+  }
+
+  // Signed in → full application shell with the unified navigation.
   return (
     <div className="min-h-screen">
       <GlobalLoader />
@@ -33,29 +69,28 @@ export default function App() {
       <Navbar />
       <main className="max-w-6xl mx-auto px-4 pt-28 pb-16" style={{ width: 'min(1240px, calc(100% - 28px))' }}>
         <ErrorBoundary>
-        <Suspense fallback={<Loader label="Loading…" />}>
-        <Routes>
-          <Route path="/" element={<Home />} />
-          <Route path="/dashboard" element={<Dashboard />} />
-          <Route path="/activities" element={<Activities />} />
-          <Route path="/news" element={<News />} />
-          <Route path="/curriculum" element={<Curriculum />} />
-          <Route path="/birthdays" element={<Birthdays />} />
-          <Route path="/map" element={<WorldMap />} />
-          <Route path="/missions" element={<ProtectedRoute role="admin"><Missions /></ProtectedRoute>} />
-          <Route path="/login" element={<Login />} />
-          <Route path="/admin/reset" element={<ResetPassword />} />
-          <Route path="/admin" element={<ProtectedRoute><AdminHome /></ProtectedRoute>} />
-          {/* Public content detail screens (news & activities are public content). */}
-          <Route path="/news/:id" element={<DetailPage type="news" />} />
-          <Route path="/activity/:kind/:id" element={<DetailPage type="activity" />} />
-          {/* People/school detail screens stay behind auth (scope enforced by the API). */}
-          <Route path="/person/:id" element={<ProtectedRoute><DetailPage type="person" /></ProtectedRoute>} />
-          <Route path="/student/:id" element={<ProtectedRoute><DetailPage type="student" /></ProtectedRoute>} />
-          <Route path="/school/:id" element={<ProtectedRoute><DetailPage type="school" /></ProtectedRoute>} />
-          <Route path="*" element={<Navigate to="/" />} />
-        </Routes>
-        </Suspense>
+          <Suspense fallback={<Loader label="Loading…" />}>
+            <Routes>
+              <Route path="/" element={<Home />} />
+              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/activities" element={<Activities />} />
+              <Route path="/news" element={<News />} />
+              <Route path="/curriculum" element={<Curriculum />} />
+              <Route path="/birthdays" element={<Birthdays />} />
+              <Route path="/map" element={<WorldMap />} />
+              <Route path="/missions" element={<ProtectedRoute role="admin"><Missions /></ProtectedRoute>} />
+              {/* Already signed in — login/reset just send you home. */}
+              <Route path="/login" element={<Navigate to="/" replace />} />
+              <Route path="/admin/reset" element={<ResetPassword />} />
+              <Route path="/admin" element={<AdminHome />} />
+              <Route path="/news/:id" element={<DetailPage type="news" />} />
+              <Route path="/activity/:kind/:id" element={<DetailPage type="activity" />} />
+              <Route path="/person/:id" element={<DetailPage type="person" />} />
+              <Route path="/student/:id" element={<DetailPage type="student" />} />
+              <Route path="/school/:id" element={<DetailPage type="school" />} />
+              <Route path="*" element={<Navigate to="/" />} />
+            </Routes>
+          </Suspense>
         </ErrorBoundary>
       </main>
       <footer className="text-center py-8 text-sm" style={{ color: 'var(--muted)' }}>
@@ -63,4 +98,8 @@ export default function App() {
       </footer>
     </div>
   );
+}
+
+export default function App() {
+  return <GatedApp />;
 }

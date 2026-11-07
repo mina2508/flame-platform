@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import AccountBadge from './AccountBadge.jsx';
 
 export default function TeachersAdmin() {
   const [teachers, setTeachers] = useState([]);
@@ -163,6 +164,7 @@ export default function TeachersAdmin() {
               <div className="flex items-center justify-between flex-wrap gap-2">
                 <div>
                   <strong className="text-ink text-sm">👩‍🏫 {t.fullName}</strong>
+                  <AccountBadge person={t} />
                   <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                     {t.school?.name ? `🏫 ${t.school.name}` : 'Unassigned'}
                     {t.school?.countryRef?.name ? ` · 🌍 ${t.school.countryRef.name}` : ''}

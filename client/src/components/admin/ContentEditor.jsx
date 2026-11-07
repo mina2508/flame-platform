@@ -1,16 +1,33 @@
 import { useEffect, useState } from 'react';
 import { api, fileUrl } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
+import { useAuth } from '../../lib/auth.jsx';
+import { hasRole } from '../../lib/permissions.js';
 
 // News / Activities editor with real image UPLOADS to R2 (max 5), not URLs.
 // `kind` = 'news' | 'activity'. Lists existing items with edit/delete.
+//
+// Linking (spec: login-gated-platform §5): a post may optionally be linked to a
+// Country and/or a School. admin & team_member choose freely; resident/priest
+// default to their own country (and may pick any school in it); a school always
+// implies its country. "Publish to public" is a separate flag (isPublic).
 const MAX_IMAGES = 5;
 
 export default function ContentEditor({ kind }) {
   const isNews = kind === 'news';
   const endpoint = isNews ? '/news' : '/activities';
+  const { user } = useAuth();
+  const roles = user?.roles || [];
+  const scope = user?.scope; // 'all' | { schools:[], countries:[] }
+  const isAdmin = hasRole(roles, 'admin');
+  const isTeam = hasRole(roles, 'team_member');
+  const isResidentPriest = hasRole(roles, 'resident') || hasRole(roles, 'priest');
+  // admin & team_member may link freely; resident/priest default to own country.
+  const freeChoice = isAdmin || isTeam;
+
   const [items, setItems] = useState([]);
   const [schools, setSchools] = useState([]);
+  const [countries, setCountries] = useState([]);
   const [busy, setBusy] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
@@ -20,6 +37,7 @@ export default function ContentEditor({ kind }) {
   const [title, setTitle] = useState('');
   const [body, setBody] = useState('');
   const [date, setDate] = useState(new Date().toISOString().slice(0, 10));
+  const [countryId, setCountryId] = useState('');
   const [schoolId, setSchoolId] = useState('');
   const [images, setImages] = useState([]); // R2 paths
   const [isPublic, setIsPublic] = useState(true); // "Publish to public" — default on
@@ -27,7 +45,24 @@ export default function ContentEditor({ kind }) {
   const [drafts, setDrafts] = useState([]);
   function load() { api.get(endpoint).then((r) => setItems(r.data || [])).catch(() => setItems([])); }
   function loadDrafts() { if (isNews) api.get('/news/drafts').then((r) => setDrafts(r.data || [])).catch(() => setDrafts([])); }
-  useEffect(() => { load(); loadDrafts(); if (!isNews) api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {}); }, [kind]);
+  useEffect(() => {
+    load(); loadDrafts();
+    api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {});
+    api.get('/countries').then((r) => setCountries(r.data || [])).catch(() => {});
+  }, [kind]);
+
+  // Default country for resident/priest = their (first) assigned country.
+  const defaultCountry = (scope && scope !== 'all' && scope.countries?.[0]) || '';
+  useEffect(() => {
+    if (!editId && isResidentPriest && !freeChoice && defaultCountry && !countryId) setCountryId(defaultCountry);
+    // eslint-disable-next-line
+  }, [defaultCountry, editId]);
+
+  // Schools selectable: all for free-choice; otherwise schools in the chosen/own country.
+  const effectiveCountry = countryId || defaultCountry;
+  const selectableSchools = freeChoice
+    ? schools
+    : schools.filter((s) => !effectiveCountry || s.countryId === effectiveCountry);
 
   async function publishDraft(d, title, body) {
     try { await api.post(`/news/${d.id}/publish`, { title, body }); loadDrafts(); load(); } catch {}
@@ -52,7 +87,7 @@ export default function ContentEditor({ kind }) {
     finally { setUploading(false); }
   }
 
-  function reset() { setEditId(null); setTitle(''); setBody(''); setDate(new Date().toISOString().slice(0, 10)); setSchoolId(''); setImages([]); setIsPublic(true); setError(''); }
+  function reset() { setEditId(null); setTitle(''); setBody(''); setDate(new Date().toISOString().slice(0, 10)); setCountryId(isResidentPriest && !freeChoice ? defaultCountry : ''); setSchoolId(''); setImages([]); setIsPublic(true); setError(''); }
 
   // Load an existing item into the form for editing (incl. its images).
   async function startEdit(it) {
@@ -60,9 +95,13 @@ export default function ContentEditor({ kind }) {
     setEditId(it.id);
     setTitle(it.title || it.caption || '');
     setDate(String(it.postDate || it.activityDate || new Date().toISOString()).slice(0, 10));
-    if (!isNews) setSchoolId(it.schoolId || '');
-    // Reflect the item's current public state in the toggle.
-    setIsPublic(isNews ? (it.status ? it.status === 'published' : true) : (it.public === undefined || it.public === null ? true : !!it.public));
+    setCountryId(it.countryId || '');
+    setSchoolId(it.schoolId || '');
+    // Reflect the item's current public state in the toggle (isPublic is now a
+    // dedicated flag on both news and activities).
+    setIsPublic(isNews
+      ? (it.isPublic === undefined || it.isPublic === null ? true : !!it.isPublic)
+      : (it.public === undefined || it.public === null ? true : !!it.public));
     try {
       const path = isNews ? `/details/news/${it.id}` : `/details/activity/content/${it.id}`;
       const { data } = await api.get(path);
@@ -75,11 +114,13 @@ export default function ContentEditor({ kind }) {
   async function save(e) {
     e.preventDefault(); setError('');
     if (!title.trim()) return setError('Title is required');
-    if (!isNews && !schoolId) return setError('School is required');
     if (!isNews && images.length === 0) return setError('At least one photo is required for an activity');
+    // Optional links. A school implies its country (the server normalizes too).
+    const linkCountry = countryId || null;
+    const linkSchool = schoolId || null;
     const payload = isNews
-      ? { title, body, postDate: date, imageUrls: images, isPublic }
-      : { title, summary: body, activityDate: date, schoolId, scope: 'school', imageUrls: images, public: isPublic };
+      ? { title, body, postDate: date, imageUrls: images, isPublic, countryId: linkCountry, schoolId: linkSchool }
+      : { title, summary: body, activityDate: date, schoolId: linkSchool, countryId: linkCountry, scope: linkSchool ? 'school' : 'country', imageUrls: images, public: isPublic };
     setBusy(true);
     try {
       if (editId) await api.patch(`${endpoint}/${editId}`, payload);
@@ -111,15 +152,37 @@ export default function ContentEditor({ kind }) {
           <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Title</label>
           <input className={inp} style={st} value={title} onChange={(e) => setTitle(e.target.value)} placeholder={isNews ? 'News headline' : 'Activity title'} />
         </div>
-        {!isNews && (
+        {/* Optional Country + School links. */}
+        <div className="grid sm:grid-cols-2 gap-3">
           <div>
-            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>School</label>
-            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              <option value="">Select a school…</option>
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>
+              Link to Country {isNews ? '(optional)' : '(optional)'}
+            </label>
+            <select className={inp} style={st} value={countryId}
+              disabled={!freeChoice && !!defaultCountry}
+              onChange={(e) => { setCountryId(e.target.value); setSchoolId(''); }}>
+              <option value="">{freeChoice ? 'No country link' : 'Your country'}</option>
+              {countries.map((cn) => <option key={cn.id} value={cn.id}>{cn.name}</option>)}
+            </select>
+            {!freeChoice && !!defaultCountry && (
+              <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Defaulted to your country.</p>
+            )}
+          </div>
+          <div>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>
+              Link to School {!isNews && schoolId ? '' : '(optional)'}
+            </label>
+            <select className={inp} style={st} value={schoolId}
+              onChange={(e) => {
+                const sid = e.target.value; setSchoolId(sid);
+                const sch = schools.find((s) => s.id === sid);
+                if (sch?.countryId) setCountryId(sch.countryId); // school implies country
+              }}>
+              <option value="">No school link</option>
+              {selectableSchools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
           </div>
-        )}
+        </div>
         <div>
           <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{isNews ? 'Body' : 'Description'}</label>
           <textarea className={inp} style={st} rows={3} value={body} onChange={(e) => setBody(e.target.value)} />
@@ -148,10 +211,21 @@ export default function ContentEditor({ kind }) {
           )}
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{images.length}/{MAX_IMAGES} uploaded</p>
         </div>
-        <label className="flex items-center gap-2 cursor-pointer text-sm" style={{ color: 'var(--ink)' }}>
-          <input type="checkbox" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
-          <span><strong>Publish to public</strong> — {isPublic ? 'visible to everyone (including logged-out visitors)' : 'hidden from the public; only the team can see it'}</span>
-        </label>
+        <div className="rounded-xl p-3 transition-colors" style={isPublic
+          ? { background: 'linear-gradient(135deg, rgba(167,25,20,0.08), rgba(255,170,40,0.10))', border: '1px solid var(--flame)' }
+          : { background: 'rgba(31,45,61,0.03)', border: '1px solid var(--line)' }}>
+          <label className="flex items-start gap-2 cursor-pointer text-sm" style={{ color: 'var(--ink)' }}>
+            <input type="checkbox" className="mt-0.5" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
+            <span>
+              <strong>Publish to public</strong>
+              {isPublic ? (
+                <span style={{ color: 'var(--flame-deep)', fontWeight: 600 }}> — Public: visible to every logged-in user (and highlighted for everyone).</span>
+              ) : (
+                <span style={{ color: 'var(--muted)' }}> — Scoped: only people linked to {schoolId ? 'this school' : (countryId || defaultCountry) ? 'this country' : 'the team'} will see it.</span>
+              )}
+            </span>
+          </label>
+        </div>
         {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
         <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : editId ? 'Save changes' : (isNews ? 'Publish' : 'Save activity')}</button>
       </form>

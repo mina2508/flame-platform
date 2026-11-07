@@ -1,184 +1,191 @@
 # FLAME Platform — Features & Data Model
 
-A React + Node.js rebuild of the FLAME Function platform (currently Google
-AppSheet admin + GitHub Pages public site backed by Google Sheets).
+A React + Vite public/admin client (hosted on Vercel) backed by a Cloudflare
+Worker API (Hono + D1 SQLite + R2 object storage). The platform serves a Coptic
+educational-missions organisation: a public story of the service plus an admin
+area for logging activity and managing data.
+
+- **Client:** `https://flame-platform-ppu3.vercel.app`
+- **API:** `https://flame-api.flamefunction.workers.dev`
+- **Languages:** English and French (app-wide), switchable at any time.
 
 ---
 
-## 1. Feature List
+## 1. Feature List (with steps)
 
-### Admin (authenticated) — replaces the AppSheet "Flame-Admin" app
-- **Auth & roles**: Admin, Priest/Supervisor, Teacher, Viewer.
-- **Schools management**: CRUD schools (name, country, region, working days).
-- **People management**: Teachers, Principals, Students, Servants — with DOB,
-  position, assigned school.
-- **Mission log entry**: record log entries by category:
-  - Morning Assembly, Principals Visit, Values Class, Follow-Up, Medical Log, Activities.
-  - Each log holds task/question records (checklist of performed / not performed).
-- **Curriculum manager**: upload/link PDF lessons, description, folder, language.
-- **Activities manager**: upload activity photos with caption + date + school.
-- **News manager**: create news posts (title, body, image, date).
-- **Birthdays**: derived automatically from People DOB (no separate entry).
+Each feature below lists the steps a user follows. Matching screenshots live in
+`screenshots/` and are embedded in `FLAME_Overview.pptx` and
+`FLAME_Walkthrough.docx`.
 
-### Public (read-only) — replaces the GitHub Pages site
-- **Public Logs Dashboard**: date-range filter; schools × missions summary with
-  actual/expected counts; KPI cards (total missions, active schools, completion
-  signal); per-school drill-down (performed / not performed tasks); progress by
-  category and by school; print view.
-- **Activities gallery**: photo grid with captions and dates.
-- **Last News feed**: cards with image, date, title, body.
-- **Curriculum library**: searchable list of PDFs (search by description), folder
-  grouping, open/download links.
-- **Birthdays calendar**: monthly calendar aggregating all people's birthdays,
-  DOB mapped to current year, day detail, name/position search.
-- **World Missions map**: interactive map of mission locations.
-- **Apply form**: application submission (or link out).
+### For Visitors (public, read-only)
+
+1. **Home & Apply** — `a01_home.png`, `a02_apply_form.png`
+   1. Open the site; the hero introduces the service.
+   2. Click **Apply** to open the data-driven application form.
+   3. Fill in the fields (email fields are checked for a valid format) and submit.
+   4. A confirmation appears and the team receives it instantly.
+
+2. **Missions Story (Dashboard)** — `a03_dashboard.png`
+   1. Open **Dashboard**.
+   2. Read the KPI strip: Tracked Areas, Active Schools, Complete, In progress, Not started.
+   3. Every figure is read live from the logged forms (same source as Reports).
+   4. Scroll to explore each activity area and school.
+
+3. **Period ↔ Dates sync** — `a04_period_sync.png`
+   1. Pick a **Period** (Today / Last 7 / Last 30 / All Time); From & To update to match.
+   2. Or edit **From/To** directly; the Period switches to **Custom Range**.
+   3. The whole dashboard refreshes for that window.
+
+4. **Detailed Story** — `a05_detailed_story.png`
+   1. Expand any school in the Detailed Story.
+   2. See each activity area: sessions logged vs expected.
+   3. Status (Complete / In progress / Not started) is **derived from the date** — never typed.
+
+5. **World Map** — `a06_map.png` · **Birthdays** — `a07_birthdays.png` ·
+   **Curriculum/Values/Formation** — `a08_curriculum.png` ·
+   **Activities & News** — `a09_activities.png`, `a10_news.png`.
+
+### For the Team (authenticated)
+
+6. **Secure sign-in** — `a11_login.png` — email + password; seven roles, each scoped.
+7. **Admin Home** — `a12_admin_home.png` — tabs: Log a Form, Database, Missions, Reports, Users, Application Form.
+8. **Log a Form** — `a13_admin_logform.png` — the 8 structured activity forms; feeds Dashboard + Reports.
+9. **Missions (admin-only)** — `a14_admin_missions.png` — create/track; shows in the Dashboard Missions summary.
+10. **Database** — `a15_admin_database.png` — Schools, People, Residents (optionally linked to a Residence), Workers, and the curriculum/values/formation library. Every add/edit/delete confirms with a toast; deletes ask first.
+11. **Workers & role scope** — `a16_admin_workers.png` — workers need a school + job description; role scope by country/school.
+12. **Reports** — `a17_admin_reports.png` — 11 report types with date-range totals.
+13. **Users & roles** — `a18_admin_users.png` — admin assigns roles; scope limits access.
+14. **Apply-form builder** — `a19_admin_formbuilder.png` — define the public Apply fields with no code.
 
 ---
 
-## 2. Core Domain Concepts
+## 1a. Admin UX conventions (app-wide)
 
-- **School**: a site where missions happen. Has country, working-day calendar.
-- **Person**: teacher / principal / student / servant, optionally tied to a school.
-- **LogType**: Morning Assembly, Principals Visit, Values Class, Follow-Up,
-  Medical Log, Activities. Each has an *expected per working day* rule.
-- **MissionLog**: one recorded instance (responsible person + school + date +
-  log type). Contains many TaskRecords.
-- **TaskRecord**: a single checklist item/question with a done/not-done result.
-- **Mission** (derived, not stored): unique (responsiblePerson, school, date,
-  logType). Completion = all its task records done.
+These apply consistently across every admin screen that creates, edits, or
+deletes data:
 
-### Expected-count rule (from the current dashboard)
-- Per working day: **1 Morning Assembly** + **5 Principals Visits** per school.
-- Expected totals = rule × working days in the selected range.
+- **Success & error toasts.** Every create/edit/delete shows a brief,
+  auto-dismissing toast ("Resident added", "Changes saved", "Deleted",
+  "News published", "Mission created", …). Failures surface the server's
+  message instead of silently doing nothing. Toasts are responsive — they dock
+  bottom-center on phones and bottom-right on larger screens, stack when several
+  fire, and can be tapped to dismiss. Implemented once in
+  `client/src/components/Notify.jsx` (`toast.success/error/info`) and mounted in
+  `App.jsx`.
+- **Styled delete confirmation.** Deleting anything opens an in-app confirmation
+  modal ("Delete this item? This can't be undone." → Cancel / Delete) instead of
+  the browser's native pop-up. Same module (`confirmDialog(...)`).
+- **Email validation.** Every email field uses `type="email"` and is validated on
+  submit; a malformed address blocks the save and shows a clear error toast.
+  Empty is still allowed where email is optional. Helper:
+  `client/src/lib/validate.js` (`emailError`). Covers Residents, Priests,
+  Teachers, Servants, Workers, Medical Team, Schools, Users, the person picker,
+  and the public Apply form.
+- **Friendly date picker.** The shared `DateField` calendar (birthdays, session
+  dates, mission dates) anchors directly to its field and re-measures on open so
+  it never drifts away from the control. On phones it centers as a sheet with a
+  dimmed backdrop.
+- **Document uploads.** Curriculum / Values / Formation PDFs upload through the
+  multipart endpoint (`/api/<lib>/upload`) and are stored in R2; the upload form
+  reports success or the exact error rather than failing quietly.
 
 ---
 
-## 3. Data Model (relational / Cloudflare D1 — SQLite)
+## 2. Roles (7-role model)
+
+`admin`, `viewer`, `team_member`, `resident`, `priest`, `principal`, `teacher`.
+A user may hold more than one role (stored comma-separated). Access is enforced
+server-side via `requireRole(...)`, and data is scoped by country/school.
+
+- **Missions** are admin-only to both create and view.
+- **Follow-Up** forms/reports are hidden from principals.
+- Teachers see only their own submissions.
+
+---
+
+## 3. The 8 structured activity forms (Log a Form)
+
+`morning_assembly`, `classroom_visitation`, `values`, `activity`, `formation`,
+`medical_awareness`, `medical_checkup`, `follow_up`.
+
+Each submission is one `FormSubmission` row with per-question answers
+(`FormAnswer`) and optional photos (`FormPhoto`). Checklist questions live in the
+admin-editable `FormQuestion` table.
+
+### Derived status (Dashboard & Reports)
+Status is computed from logged vs **expected** sessions in the date range — never
+entered by hand:
+
+- `expected` ("not started") — nothing logged yet.
+- `pending` ("in progress") — some but not all expected sessions logged.
+- `completed` ("finished") — all expected sessions logged.
+
+Expected frequencies: morning assembly = each school day · classroom visitation =
+each class each school day · values = once per class per week · activity = once
+per school per week · formation / medical / follow-up = count-only (done if any
+logged).
+
+---
+
+## 4. Data Model (Cloudflare D1 — SQLite)
+
+The live schema is in `flame-cloudflare/*.sql` (`schema.sql` + `migrate-v1v2.sql`).
+Key tables:
 
 ```
-users
-  id (uuid, pk)
-  name
-  email (unique)
-  password_hash
-  role            7-role model: admin | viewer | team_member | resident |
-                  priest | principal | teacher  (comma-separated; a user may
-                  hold more than one)
-  created_at
+User(id, name, email UNIQUE, passwordHash, role CSV, createdAt)
+Country(id, name UNIQUE, code, active, createdAt)
+Residence(id, name, city, address, countryId→Country, createdAt)
+School(id, name, city, address, phone, email, countryId→Country,
+       region, workingDays '1,2,3,4,5', latitude, longitude, active)
+Person(id, fullName REQUIRED, birthdate, nationality, position,
+       jobDescription, contact, email, isPriest, available, dob,
+       schoolId→School, residenceId→Residence, priestCountryId→Country)
+ClassLevel(id, name, stage, order, schoolId→School, teacherId→Person, active)
+Student(id, fullName REQUIRED, birthday, phone, father/mother..., classId→ClassLevel)
 
-schools
-  id (uuid, pk)
-  name
-  country
-  region
-  working_days    int[]  -- 0..6 (Sun..Sat), e.g. {1,2,3,4,5}
-  active          bool
-  created_at
+-- Structured forms (the 8 activities)
+FormSubmission(id, formType, schoolId→School, classId, teacherId, presenter,
+               valueId, topic, title, description, numAttended, sessionDate,
+               loggedById, createdAt)
+FormAnswer(id, submissionId→FormSubmission, questionLabel, answer)
+FormPhoto(id, submissionId→FormSubmission, fileUrl, createdAt)
+FormQuestion(id, formType, label, kind, options, order, active, optional)
 
-people
-  id (uuid, pk)
-  full_name
-  position         -- "G2 - St Anthony", "Teacher", "Principal", "Student"
-  type             enum: teacher | principal | student | servant
-  dob              date
-  school_id        fk -> schools.id (nullable)
-  created_at
+-- Missions (admin-managed)
+Mission(id, title, type, status, startDate, endDate, summary, numPeople,
+        durationDays, anonymousCount, createdAt)
+MissionCountry / MissionSchool / MissionPerson / MissionMedical  (join tables)
 
-log_types
-  id (uuid, pk)
-  key              -- morning_assembly | principals_visit | values_class |
-                   --   follow_up | medical_log | activities
-  label
-  icon             -- emoji or icon name
-  expected_per_working_day  int   -- 1, 5, 0...
+-- Library + content
+Curriculum / ValuesClass / Formation (+ their *School / *Class join tables, each
+  with a per-school status: expected|pending|completed)
+Activity(id, caption/title, activityDate, scope, summary, schoolId, imageUrl)
+NewsPost(id, title, body, status draft|published, postDate, imageUrl)
 
-mission_logs
-  id (uuid, pk)
-  log_type_id      fk -> log_types.id
-  school_id        fk -> schools.id
-  responsible_person_id fk -> people.id
-  log_date         date
-  status           enum: completed | pending | partial  (derived or stored)
-  notes            text
-  created_by       fk -> users.id
-  created_at
+-- Apply form
+FormField(id, label, key UNIQUE, type text|number|dropdown|toggle|rating,
+          options, required, order, active)
+Application(id, values JSON, submittedAt)
 
-task_records
-  id (uuid, pk)
-  mission_log_id   fk -> mission_logs.id
-  question         text
-  performed        bool
-  responsible      -- free text e.g. "Fr.Bishoy - Ghana"
-  recorded_date    date
-
-curriculum_files
-  id (uuid, pk)
-  title
-  description
-  folder           -- "Ghana's Curriculum", "Cours de vie", null
-  language         -- ar | en | fr
-  file_url         -- Drive link or local storage path
-  created_at
-
-activities
-  id (uuid, pk)
-  caption
-  activity_date    date
-  school_id        fk -> schools.id (nullable)
-  image_url
-  created_at
-
-news_posts
-  id (uuid, pk)
-  title
-  body             text
-  post_date        date
-  image_url
-  created_at
-
-applications            -- optional, if not using Google Forms
-  id (uuid, pk)
-  full_name
-  email
-  phone
-  message
-  submitted_at
+-- Legacy mission logs (view-only; superseded by FormSubmission for new logging)
+LogType, MissionLog, TaskRecord
 ```
 
 ### Derived / computed (not tables)
-- **Mission**: group mission_logs or task_records by
-  (responsible_person_id, school_id, log_date, log_type_id).
-- **Dashboard summary**: aggregate missions by school and log type within a date
-  range; compute expected via working_days × expected_per_working_day.
-- **Birthdays**: `SELECT ... FROM people WHERE dob IS NOT NULL`; map month/day to
-  current year on the client/API.
+- **Dashboard summary** (`/api/dashboard/summary`) aggregates `FormSubmission`
+  by school × form type within a date range, derives status from expected
+  frequencies, and folds in admin `Mission` rows as their own category.
+- **Reports** (`/api/reports/*`) read the same `FormSubmission` data, so the
+  Dashboard and Reports are always consistent.
+- **Birthdays** merge `Person.birthdate` / `dob` and `Student.birthday`, mapped
+  to the current year on the server.
 
 ---
 
-## 4. Live schema
+## 5. Storage & hosting
 
-The live schema is defined in `flame-cloudflare/*.sql` and runs on Cloudflare
-D1 (SQLite). See `migrate-v1v2.sql` for the v2 additions (7-role scoping,
-structured forms, timetables, subscriptions, etc.). Example of a mission log
-with its embedded task records (as returned by the API):
-
-```json
-{
-  "_id": "...",
-  "logType": "morning_assembly",
-  "schoolId": "...",
-  "responsiblePersonId": "...",
-  "logDate": "2026-06-16",
-  "status": "completed",
-  "tasks": [
-    { "question": "...", "performed": true,  "responsible": "Fr.Bishoy - Ghana" },
-    { "question": "...", "performed": false, "responsible": "Fr.Bishoy - Ghana" }
-  ],
-  "createdBy": "...",
-  "createdAt": "..."
-}
-```
-
-Reference tables (`schools`, `people`, `logTypes`, `curriculum`, `activities`,
-`newsPosts`) are separate and joined via SQL in the Worker query helpers.
+- **Client:** static build on **Vercel** (auto-deploys from GitHub `main`).
+- **API:** **Cloudflare Worker** (`wrangler deploy`), bound to **D1** (`flame-db`)
+  and **R2** (`flame-uploads`) for PDF/photo uploads served at `/uploads/...`.
+- Free tiers throughout; weekly/monthly email digests run on Worker cron.

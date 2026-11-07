@@ -1,7 +1,13 @@
-import { Link } from 'react-router-dom';
-import { useState } from 'react';
+import { Link, useNavigate } from 'react-router-dom';
+import { useState, lazy, Suspense } from 'react';
 import VideoHero from '../../components/VideoHero.jsx';
 import ApplyModal from '../../components/ApplyModal.jsx';
+import { useAuth } from '../../lib/auth.jsx';
+import { can, hasRole, roleLabel } from '../../lib/permissions.js';
+import { adminSectionsFor } from '../../lib/adminSections.js';
+
+// Embedded live dashboard (same component used by the /dashboard page).
+const Dashboard = lazy(() => import('./Dashboard.jsx'));
 
 const stats = [
   { n: '01', text: 'Major dashboard access button' },
@@ -18,9 +24,46 @@ const areas = [
 
 export default function Home() {
   const [applyOpen, setApplyOpen] = useState(false);
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const roles = user?.roles || [];
+  const firstName = (user?.name || '').split(' ')[0] || '';
+
+  // Role-aware quick-links. Former public pages gated by capability, plus the
+  // management sections this role can reach (deep-linked into the admin portal).
+  const quick = [];
+  quick.push({ label: 'Dashboard', to: '/dashboard', icon: '📊' });
+  if (can(roles, 'seeActivities')) quick.push({ label: 'Activities', to: '/activities', icon: '🎒' });
+  if (can(roles, 'seeNews')) quick.push({ label: 'News', to: '/news', icon: '📰' });
+  if (can(roles, 'seeCurriculum')) quick.push({ label: 'Curriculum', to: '/curriculum', icon: '📚' });
+  if (can(roles, 'seeBirthdays')) quick.push({ label: 'Birthdays', to: '/birthdays', icon: '🎂' });
+  if (hasRole(roles, 'admin')) quick.push({ label: 'Missions', to: '/missions', icon: '🚩' });
+  // Management sections (same list the nav uses). Skip the always-on "subs" noise.
+  for (const s of adminSectionsFor(roles)) {
+    if (s.id === 'subs') continue;
+    quick.push({ label: s.label, to: `/admin?tab=${s.id}`, raw: true });
+  }
+
   return (
     <div className="space-y-5">
       <ApplyModal open={applyOpen} onClose={() => setApplyOpen(false)} />
+
+      {/* Personal welcome + role-aware launcher cards */}
+      <section className="glass-card p-5 lg:p-6 fade-up" style={{ borderRadius: 22 }}>
+        <p className="eyebrow">Welcome{firstName ? `, ${firstName}` : ''}</p>
+        <h2 className="font-serif text-ink" style={{ fontSize: 'clamp(1.3rem, 3vw, 2rem)' }}>Your FLAME workspace</h2>
+        <p className="mt-1 text-sm" style={{ color: 'var(--muted)' }}>Signed in as {roleLabel(roles)}. Jump straight to what you need.</p>
+        <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-3 mt-4">
+          {quick.map((q) => (
+            <button key={q.to} onClick={() => navigate(q.to)}
+              className="rounded-2xl border p-4 text-left transition-transform hover:-translate-y-1 hover:shadow-lg"
+              style={{ borderColor: 'var(--line)', background: '#fffaf4', cursor: 'pointer' }}>
+              <span className="block text-lg">{q.icon || ''}</span>
+              <span className="block font-bold text-sm mt-1 text-ink">{q.label}</span>
+            </button>
+          ))}
+        </div>
+      </section>
       {/* Hero with video */}
       <VideoHero>
         <div className="flex flex-col lg:flex-row items-start gap-8">
@@ -93,6 +136,13 @@ export default function Home() {
             </article>
           ))}
         </div>
+      </section>
+
+      {/* Live dashboard embedded directly in Home */}
+      <section className="fade-up" style={{ animationDelay: '0.35s' }}>
+        <Suspense fallback={<div className="glass-card p-6 text-center text-sm" style={{ borderRadius: 20, color: 'var(--muted)' }}>Loading dashboard…</div>}>
+          <Dashboard />
+        </Suspense>
       </section>
     </div>
   );

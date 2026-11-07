@@ -2,8 +2,12 @@
 """
 Build a NON-TECHNICAL walkthrough presentation:
   FLAME_Overview.pptx
-One friendly slide per action, with simple steps and a screenshot.
+One friendly slide per feature, with simple STEPS and a live SCREENSHOT.
 No code, no APIs, no database jargon — just what you see and do.
+
+Regenerate after recapturing screenshots:
+    python screenshots/capture_live.py
+    python make_overview_deck.py
 """
 import os
 from pptx import Presentation
@@ -32,101 +36,155 @@ def shot(name):
 SLIDES = [
     ("WELCOME", "Welcome to FLAME",
      "A simple window into the FLAME educational missions — see the service story and manage everything in one place.",
-     ["Open the website on any device.",
-      "Visitors explore the public pages.",
-      "The team signs in to manage the data."],
+     ["Open the website on any phone, tablet or computer.",
+      "Visitors explore the public pages freely.",
+      "The team signs in to log activity and manage data.",
+      "Switch language any time (English / French)."],
      "a01_home.png"),
 
     ("FOR VISITORS", "Apply to Join",
      "Anyone can apply to serve, right from the home page.",
      ["Click the Apply button.",
-      "A simple form pops up.",
-      "Fill it in and submit — the team receives it instantly."],
+      "A simple form opens.",
+      "Fill it in and submit.",
+      "The team receives the application instantly for review."],
      "a02_apply_form.png"),
 
     ("FOR VISITORS", "The Missions Story (Dashboard)",
-     "A live, colourful summary of what is happening across the schools.",
+     "A live, colourful summary of what is happening across the schools — one shared source of truth with the Reports.",
      ["Open the Dashboard.",
-      "See totals: missions, schools, completed, pending, not started.",
-      "Scroll to explore each school's progress."],
+      "See the totals: tracked areas, active schools, complete, in progress, not started.",
+      "Every number is read live from the logged forms.",
+      "Scroll down to explore each activity area and school."],
      "a03_dashboard.png"),
 
-    ("FOR VISITORS", "Pick a Date Range Easily",
-     "Choose any period with a friendly calendar — no typing dates.",
-     ["Click a date field.",
-      "Use the calendar to pick a day, or Today / Clear.",
-      "The whole dashboard updates to that period."],
-     "a04_datepicker.png"),
+    ("FOR VISITORS", "Choose a Period (dates stay in sync)",
+     "Pick a time window once — the Period menu and the From/To dates update each other automatically.",
+     ["Pick a Period (Today, Last 7/30 Days, All Time).",
+      "The From and To dates update to match instantly.",
+      "Or type your own From/To — the Period switches to 'Custom Range'.",
+      "The whole dashboard refreshes for that window."],
+     "a04_period_sync.png"),
 
-    ("FOR VISITORS", "Browse Missions",
-     "See every mission with its status and details.",
-     ["Open the Missions page.",
-      "Each mission shows where, when and its progress.",
-      "Status is clearly flagged: completed, in progress, or not started."],
-     "a05_missions.png"),
+    ("FOR VISITORS", "What Happened & What Didn't",
+     "Open any school to see each activity area and whether it is complete, in progress, or not started.",
+     ["Scroll to the Detailed Story.",
+      "Click a school to expand it.",
+      "See each area: how many sessions were logged vs expected.",
+      "Status is derived automatically from the dates — nothing is typed."],
+     "a05_detailed_story.png"),
 
     ("FOR VISITORS", "Explore the World Map",
      "See where the service reaches on an interactive map.",
      ["Open the Map page.",
-      "Click a country bubble to focus on it.",
-      "Click a school pin to see its missions and people."],
+      "Click a country to focus on it.",
+      "Click a school pin to see its details.",
+      "Use the filters to narrow the view."],
      "a06_map.png"),
 
     ("FOR VISITORS", "Birthday Calendar",
      "Never miss a celebration — with one-tap contact copying.",
      ["Open the Birthdays page.",
-      "Pick a day to see whose birthday it is.",
-      "Tap the phone chip to copy the contact number."],
+      "Pick a month or day to see whose birthday it is.",
+      "Tap a contact chip to copy the number.",
+      "Search by name if you are looking for someone."],
      "a07_birthdays.png"),
 
-    ("FOR VISITORS", "Curriculum Library",
+    ("FOR VISITORS", "Curriculum & Formation Library",
      "Read the shared curriculum, values and formation materials.",
      ["Open the Curriculum page.",
-      "Switch between Curriculum, Values and Formation tabs.",
-      "Open any document to read it."],
+      "Switch between Curriculum, Values and Formation.",
+      "Open any document to read it.",
+      "Materials are managed by the team in the admin area."],
      "a08_curriculum.png"),
+
+    ("FOR VISITORS", "Activities & News",
+     "Follow the latest activities and published news from the service.",
+     ["Open Activities to see recent events.",
+      "Open News for published stories.",
+      "News is written by the team and reviewed before publishing.",
+      "Everything respects the chosen language."],
+     "a09_activities.png"),
 
     ("FOR THE TEAM", "Secure Sign-In",
      "The team signs in to manage everything safely.",
      ["Open the Login page.",
       "Enter your email and password.",
-      "You only see what your role allows."],
-     "a09_login.png"),
+      "You only see what your role allows.",
+      "Seven roles: admin, viewer, team member, resident, priest, principal, teacher."],
+     "a11_login.png"),
 
     ("FOR THE TEAM", "The Admin Home",
      "Everything the team manages, organised into simple tabs.",
-     ["After signing in, you land on the admin area.",
-      "Use the tabs: Database, Missions, News, Users, Forms.",
-      "Each tab holds friendly, collapsible sections."],
-     "a10_admin_home.png"),
+     ["After signing in you land on the admin area.",
+      "Use the tabs: Log a Form, Database, Missions, Reports, Users, Application Form.",
+      "Each tab holds friendly, collapsible sections.",
+      "Admin-only tabs are hidden from other roles."],
+     "a12_admin_home.png"),
 
-    ("FOR THE TEAM", "Create & Track Missions",
-     "Plan a mission, pick schools and people, and track its status.",
-     ["Open the Missions tab.",
-      "Add a title, dates, status and the schools visited.",
-      "Edit any mission later — its progress shows on the dashboard."],
-     "a11_admin_missions.png"),
+    ("FOR THE TEAM", "Log a Form (the 8 activities)",
+     "The single place to record what happened: assembly, visitation, values, activity, formation, medical, follow-up.",
+     ["Open the Log a Form tab.",
+      "Pick the form type and the school.",
+      "Answer the short checklist and set the date.",
+      "Saved logs feed the Dashboard and the Reports automatically."],
+     "a13_admin_logform.png"),
 
-    ("FOR THE TEAM", "Manage a School",
-     "Open a school to add logs, tasks, people and content — all in one place.",
-     ["Open Database → Schools and expand a school.",
-      "Add a log or task (medical, principal visit, etc.).",
-      "Assign principals/teachers and update statuses."],
-     "a12_admin_schools.png"),
+    ("FOR THE TEAM", "Create & Track Missions (admin)",
+     "Plan a mission, pick schools and people, and track its status. Missions are admin-only to create and view.",
+     ["Open the Missions tab (admin only).",
+      "Add a title, dates, status and the schools involved.",
+      "Edit any mission later.",
+      "Its progress shows on the Dashboard's Missions summary."],
+     "a14_admin_missions.png"),
 
-    ("FOR THE TEAM", "Design the Apply Form",
-     "Decide what applicants are asked — no developer needed.",
-     ["Open the Application Form tab.",
-      "Add fields: text, number, dropdown, toggle or rating.",
-      "Changes appear on the public Apply form instantly."],
-     "a13_admin_formbuilder.png"),
+    ("FOR THE TEAM", "The Database (schools, people, workers)",
+     "Manage the people and places behind the service in one organised tab.",
+     ["Open the Database tab.",
+      "Expand Schools to manage each school and assign roles.",
+      "Manage People, and add Workers with a job description.",
+      "Open the Curriculum, Values & Formation library here."],
+     "a15_admin_database.png"),
+
+    ("FOR THE TEAM", "Workers & Role Scope",
+     "Add workers with a free-text job description, and assign roles correctly by country and school.",
+     ["In Database, open the Workers section.",
+      "Add a worker — a school is required, plus a job description.",
+      "Teachers and Workers are assigned to a school; residents and priests to a country.",
+      "People already holding a role are highlighted when you assign."],
+     "a16_admin_workers.png"),
+
+    ("FOR THE TEAM", "Reports",
+     "Eleven report types with date-range totals — sharing the same logged data as the Dashboard.",
+     ["Open the Reports tab.",
+      "Choose a report (assembly, visitation, values, medical, etc.).",
+      "Set the date range and scope.",
+      "Review the per-school breakdown and totals."],
+     "a17_admin_reports.png"),
 
     ("FOR THE TEAM", "Manage Team Members",
      "Admins add team members and choose what each can do.",
      ["Open the Users tab (admin only).",
       "Add a member and assign one or more roles.",
-      "Roles control who edits content, reviews, or manages forms."],
-     "a14_admin_users.png"),
+      "Roles control who edits, reviews, or manages forms.",
+      "Scope limits each person to their country or school."],
+     "a18_admin_users.png"),
+
+    ("FOR THE TEAM", "Design the Apply Form",
+     "Decide what applicants are asked — no developer needed.",
+     ["Open the Application Form tab.",
+      "Add fields: text, number, dropdown, toggle or rating.",
+      "Reorder or deactivate fields.",
+      "Changes appear on the public Apply form instantly."],
+     "a19_admin_formbuilder.png"),
+
+    ("FOR THE TEAM", "Clear Feedback Everywhere",
+     "Every action tells you what happened — create, edit and delete all confirm with a short message, and deletes ask first.",
+     ["Add or edit anything — a green success message appears.",
+      "If something fails, a clear error message explains why.",
+      "Deleting opens a tidy 'Are you sure?' confirmation.",
+      "Email fields must be valid; the calendar opens beside its field."],
+     "a15_admin_database.png"),
 ]
 
 def rgb(t): return RGBColor(*t)
@@ -178,15 +236,15 @@ for section, title, intro, steps, img in SLIDES:
     txt(s, Inches(0.62), Inches(0.78), Inches(12), Inches(0.32), intro, 13, (255,255,255))
 
     # Steps card (left)
-    box(s, Inches(0.5), Inches(1.5), Inches(5.0), Inches(5.4), (255,255,255))
+    box(s, Inches(0.5), Inches(1.5), Inches(5.0), Inches(5.6), (255,255,255))
     txt(s, Inches(0.72), Inches(1.68), Inches(4.6), Inches(0.4), "Steps", 17, accent, True)
-    yy = Inches(2.4)
+    yy = Inches(2.3)
     for i, st in enumerate(steps, 1):
         tb = s.shapes.add_textbox(Inches(0.72), yy, Inches(4.6), Inches(1.0)); tf = tb.text_frame; tf.word_wrap = True
         p = tf.paragraphs[0]
         r1 = p.add_run(); r1.text = f"{i}  "; r1.font.bold = True; r1.font.size = Pt(15); r1.font.color.rgb = rgb(accent)
-        r2 = p.add_run(); r2.text = st; r2.font.size = Pt(13.5); r2.font.color.rgb = rgb(INK)
-        yy = Emu(int(yy) + Inches(0.85))
+        r2 = p.add_run(); r2.text = st; r2.font.size = Pt(13); r2.font.color.rgb = rgb(INK)
+        yy = Emu(int(yy) + Inches(0.72))
 
     # Screenshot (right)
     sp = shot(img)
@@ -204,7 +262,7 @@ for section, title, intro, steps, img in SLIDES:
 s = prs.slides.add_slide(blank); bg(s, FLAME_DEEP)
 txt(s, Inches(0.8), Inches(2.9), Inches(11.7), Inches(1.0), "That's FLAME", 46, (255,255,255), True, PP_ALIGN.CENTER, "Georgia")
 txt(s, Inches(0.8), Inches(4.0), Inches(11.7), Inches(0.6), "Simple for visitors. Powerful for the team.", 20, (255,224,214), False, PP_ALIGN.CENTER)
-txt(s, Inches(0.8), Inches(5.6), Inches(11.7), Inches(0.5), "FLAME Function · St. Paul Coptic Service", 14, (255,220,210), False, PP_ALIGN.CENTER)
+txt(s, Inches(0.8), Inches(5.6), Inches(11.7), Inches(0.5), "FLAME Function - Coptic Educational Missions", 14, (255,220,210), False, PP_ALIGN.CENTER)
 
 out = os.path.join(HERE, "FLAME_Overview.pptx")
 prs.save(out)

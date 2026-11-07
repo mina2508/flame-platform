@@ -3,6 +3,7 @@ import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import AccountBadge from './AccountBadge.jsx';
 
 export default function ServantsAdmin() {
   const [servants, setServants] = useState([]);
@@ -124,6 +125,7 @@ export default function ServantsAdmin() {
               <div className="flex items-center gap-3 flex-wrap">
                 <div className="flex-1 min-w-[150px]">
                   <strong className="text-ink text-sm">🙏 {p.fullName}</strong>
+                  <AccountBadge person={p} />
                   <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                     {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${countryName(p.priestCountryId) || ''}` : ''}
                   </span>

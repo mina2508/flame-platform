@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import AccountBadge from './AccountBadge.jsx';
 
 export default function PriestsAdmin() {
   const [priests, setPriests] = useState([]);
@@ -185,6 +186,7 @@ export default function PriestsAdmin() {
                 <div className="flex items-center justify-between flex-wrap gap-2">
                   <div>
                     <strong className="text-ink text-sm">⛪ {p.fullName}</strong>
+                    <AccountBadge person={p} />
                     <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                       {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId) || ''}` : ''}
                     </span>

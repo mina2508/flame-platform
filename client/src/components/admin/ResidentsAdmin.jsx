@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import AccountBadge from './AccountBadge.jsx';
 
 // Residents (country-bound people). A resident may optionally live in a
 // Residence. If a residence is chosen, the country is taken from it and the
@@ -144,6 +145,7 @@ export default function ResidentsAdmin() {
           <div key={p.id} className="rounded-xl border p-3 bg-white flex items-center justify-between flex-wrap gap-2" style={{ borderColor: 'var(--line)' }}>
             <div>
               <strong className="text-ink text-sm">🏠 {p.fullName}</strong>
+              <AccountBadge person={p} />
               <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                 {p.residenceId ? `🏡 ${residenceName(p.residenceId) || 'Residence'}` : 'No residence'}
                 {` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId)}`}

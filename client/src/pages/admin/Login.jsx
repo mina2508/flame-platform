@@ -1,41 +1,80 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth.jsx';
+import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../api/client.js';
+import ApplyModal from '../../components/ApplyModal.jsx';
 
+// Login-gated platform: this is the landing page for everyone who isn't signed
+// in. Branding, show/hide password, remember-me, forgot-password, EN/FR toggle,
+// friendly errors, and an "Apply to FLAME" entry for prospective members.
 export default function Login() {
   const { login, changePassword } = useAuth();
+  const { lang, setLang } = useI18n();
   const navigate = useNavigate();
-  const [loginId, setLoginId] = useState('');
+  const location = useLocation();
+  // Where to land after a successful sign-in (set by the gate when it bounced us here).
+  const from = location.state?.from?.pathname && location.state.from.pathname !== '/login'
+    ? location.state.from.pathname
+    : '/';
+
+  const [loginId, setLoginId] = useState(() => localStorage.getItem('flame_remember_id') || '');
   const [password, setPassword] = useState('');
+  const [showPw, setShowPw] = useState(false);
+  const [remember, setRemember] = useState(() => !!localStorage.getItem('flame_remember_id'));
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
+  const [applyOpen, setApplyOpen] = useState(false);
 
-  // First-login password change state
+  // First-login password change
   const [mustChange, setMustChange] = useState(false);
   const [newPass, setNewPass] = useState('');
   const [newPass2, setNewPass2] = useState('');
 
-  // Forgot-password state
+  // Forgot password
   const [forgot, setForgot] = useState(false);
   const [forgotSent, setForgotSent] = useState(false);
+
+  const T = lang === 'fr'
+    ? { title: 'Bienvenue', sub: 'Connectez-vous pour accéder à la plateforme FLAME.',
+        idph: "Nom d'utilisateur ou e-mail", pwph: 'Mot de passe', show: 'Afficher', hide: 'Masquer',
+        remember: 'Se souvenir de moi', login: 'Se connecter', loggingIn: 'Connexion…',
+        forgot: 'Mot de passe oublié ?', bad: 'Identifiants invalides. Vérifiez et réessayez.',
+        apply: 'Postuler à FLAME', applyHint: 'Pas encore membre ?',
+        setTitle: 'Définir votre mot de passe', setSub: 'Pour votre sécurité, choisissez un nouveau mot de passe.',
+        np: 'Nouveau mot de passe', np2: 'Confirmer le mot de passe', saveCont: 'Enregistrer et continuer', saving: 'Enregistrement…',
+        resetTitle: 'Réinitialiser le mot de passe', sendLink: 'Envoyer le lien', sending: 'Envoi…',
+        resetSent: "Si un compte avec e-mail existe pour cet identifiant, un lien a été envoyé. Les utilisateurs sans e-mail doivent demander à un administrateur.",
+        back: '← Retour à la connexion', short: 'Le mot de passe doit comporter au moins 6 caractères', mism: 'Les mots de passe ne correspondent pas' }
+    : { title: 'Welcome back', sub: 'Sign in to access the FLAME platform.',
+        idph: 'Username or email', pwph: 'Password', show: 'Show', hide: 'Hide',
+        remember: 'Remember me', login: 'Login', loggingIn: 'Signing in…',
+        forgot: 'Forgot password?', bad: 'Invalid credentials. Please check and try again.',
+        apply: 'Apply to FLAME', applyHint: 'Not a member yet?',
+        setTitle: 'Set your password', setSub: 'For security, choose a new password before continuing.',
+        np: 'New password', np2: 'Confirm new password', saveCont: 'Save & continue', saving: 'Saving…',
+        resetTitle: 'Reset password', sendLink: 'Send reset link', sending: 'Sending…',
+        resetSent: 'If an account with an email exists for that login, a reset link has been sent. Users without an email should ask an admin to reset their password.',
+        back: '← Back to login', short: 'Password must be at least 6 characters', mism: 'Passwords do not match' };
 
   async function submit(e) {
     e.preventDefault(); setError(''); setBusy(true);
     try {
       const user = await login(loginId, password);
-      if (user.mustChangePassword) { setMustChange(true); }
-      else navigate('/admin', { replace: true });
-    } catch { setError('Invalid credentials'); }
+      if (remember) localStorage.setItem('flame_remember_id', loginId);
+      else localStorage.removeItem('flame_remember_id');
+      if (user.mustChangePassword) setMustChange(true);
+      else navigate(from, { replace: true });
+    } catch { setError(T.bad); }
     finally { setBusy(false); }
   }
 
   async function doChange(e) {
     e.preventDefault(); setError('');
-    if (newPass.length < 6) return setError('Password must be at least 6 characters');
-    if (newPass !== newPass2) return setError('Passwords do not match');
+    if (newPass.length < 6) return setError(T.short);
+    if (newPass !== newPass2) return setError(T.mism);
     setBusy(true);
-    try { await changePassword(password, newPass); navigate('/admin', { replace: true }); }
+    try { await changePassword(password, newPass); navigate(from, { replace: true }); }
     catch (err) { setError(err.response?.data?.error || 'Could not change password'); }
     finally { setBusy(false); }
   }
@@ -43,60 +82,101 @@ export default function Login() {
   async function doForgot(e) {
     e.preventDefault(); setBusy(true);
     try { await api.post('/auth/forgot', { login: loginId }); setForgotSent(true); }
-    catch { setForgotSent(true); } // always succeed (don't reveal accounts)
+    catch { setForgotSent(true); }
     finally { setBusy(false); }
   }
 
-  const inp = "w-full px-4 py-2.5 rounded-full border text-sm outline-none";
+  const inp = 'w-full px-4 py-2.5 rounded-full border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
+
+  const Shell = ({ children }) => (
+    <div className="min-h-screen grid place-items-center px-4" style={{ background: 'radial-gradient(1200px 600px at 50% -10%, rgba(167,25,20,0.08), transparent)' }}>
+      <ApplyModal open={applyOpen} onClose={() => setApplyOpen(false)} />
+      <button
+        onClick={() => setLang(lang === 'en' ? 'fr' : 'en')}
+        className="fixed top-4 right-4 px-3 py-1.5 rounded-full text-xs font-bold glass-card"
+        style={{ color: 'var(--ink)', cursor: 'pointer' }} title="Language">
+        {lang === 'en' ? 'FR' : 'EN'}
+      </button>
+      <div className="w-full max-w-sm">
+        <div className="flex flex-col items-center mb-6 fade-up">
+          <img src="/flame-logo.png" alt="FLAME" className="w-20 h-20 object-contain mb-3" />
+          <span className="font-serif font-bold text-2xl" style={{ background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', letterSpacing: '0.02em' }}>FLAME Function</span>
+          <span className="text-xs mt-1" style={{ color: 'var(--muted)' }}>St. Paul Coptic Service</span>
+        </div>
+        {children}
+      </div>
+    </div>
+  );
 
   // ── First-login: set a new password ──
   if (mustChange) {
     return (
-      <div className="max-w-sm mx-auto glass-card p-8 mt-10 fade-up" style={{ borderRadius: 24 }}>
-        <h1 className="font-serif font-bold text-ink text-xl mb-1">Set your password</h1>
-        <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>For security, choose a new password before continuing.</p>
-        <form onSubmit={doChange} className="space-y-4">
-          <input type="password" className={inp} style={st} value={newPass} onChange={e => setNewPass(e.target.value)} placeholder="New password" />
-          <input type="password" className={inp} style={st} value={newPass2} onChange={e => setNewPass2(e.target.value)} placeholder="Confirm new password" />
-          {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
-          <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? 'Saving…' : 'Save & continue'}</button>
-        </form>
-      </div>
+      <Shell>
+        <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
+          <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.setTitle}</h1>
+          <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.setSub}</p>
+          <form onSubmit={doChange} className="space-y-4">
+            <input type="password" className={inp} style={st} value={newPass} onChange={e => setNewPass(e.target.value)} placeholder={T.np} />
+            <input type="password" className={inp} style={st} value={newPass2} onChange={e => setNewPass2(e.target.value)} placeholder={T.np2} />
+            {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
+            <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.saving : T.saveCont}</button>
+          </form>
+        </div>
+      </Shell>
     );
   }
 
   // ── Forgot password ──
   if (forgot) {
     return (
-      <div className="max-w-sm mx-auto glass-card p-8 mt-10 fade-up" style={{ borderRadius: 24 }}>
-        <h1 className="font-serif font-bold text-ink text-xl mb-1">Reset password</h1>
-        {forgotSent ? (
-          <p className="text-sm mt-3" style={{ color: 'var(--muted)' }}>
-            If an account with an email exists for that login, a reset link has been sent. Users without an email should ask an admin to reset their password.
-          </p>
-        ) : (
-          <form onSubmit={doForgot} className="space-y-4 mt-3">
-            <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder="Username or email" />
-            <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? 'Sending…' : 'Send reset link'}</button>
-          </form>
-        )}
-        <button onClick={() => { setForgot(false); setForgotSent(false); }} className="text-xs mt-4" style={{ color: 'var(--flame)', border: 'none', background: 'none', cursor: 'pointer' }}>← Back to login</button>
-      </div>
+      <Shell>
+        <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
+          <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.resetTitle}</h1>
+          {forgotSent ? (
+            <p className="text-sm mt-3" style={{ color: 'var(--muted)' }}>{T.resetSent}</p>
+          ) : (
+            <form onSubmit={doForgot} className="space-y-4 mt-3">
+              <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder={T.idph} />
+              <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.sending : T.sendLink}</button>
+            </form>
+          )}
+          <button onClick={() => { setForgot(false); setForgotSent(false); }} className="text-xs mt-4" style={{ color: 'var(--flame)', border: 'none', background: 'none', cursor: 'pointer' }}>{T.back}</button>
+        </div>
+      </Shell>
     );
   }
 
   // ── Normal login ──
   return (
-    <div className="max-w-sm mx-auto glass-card p-8 mt-10 fade-up" style={{ borderRadius: 24 }}>
-      <h1 className="font-serif font-bold text-ink text-xl mb-5">Sign in</h1>
-      <form onSubmit={submit} className="space-y-4">
-        <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder="Username or email" autoComplete="username" />
-        <input type="password" className={inp} style={st} value={password} onChange={e => setPassword(e.target.value)} placeholder="Password" autoComplete="current-password" />
-        {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
-        <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? 'Signing in…' : 'Login'}</button>
-      </form>
-      <button onClick={() => setForgot(true)} className="text-xs mt-4" style={{ color: 'var(--flame)', border: 'none', background: 'none', cursor: 'pointer' }}>Forgot password?</button>
-    </div>
+    <Shell>
+      <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
+        <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.title}</h1>
+        <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.sub}</p>
+        <form onSubmit={submit} className="space-y-4">
+          <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder={T.idph} autoComplete="username" />
+          <div className="relative">
+            <input type={showPw ? 'text' : 'password'} className={inp} style={{ ...st, paddingRight: 64 }} value={password} onChange={e => setPassword(e.target.value)} placeholder={T.pwph} autoComplete="current-password" />
+            <button type="button" onClick={() => setShowPw(s => !s)} className="absolute right-3 top-1/2 -translate-y-1/2 text-xs font-bold" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>{showPw ? T.hide : T.show}</button>
+          </div>
+          <label className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: 'var(--muted)' }}>
+            <input type="checkbox" checked={remember} onChange={e => setRemember(e.target.checked)} />
+            {T.remember}
+          </label>
+          {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
+          <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.loggingIn : T.login}</button>
+        </form>
+        <div className="flex items-center justify-between mt-4">
+          <button onClick={() => setForgot(true)} className="text-xs" style={{ color: 'var(--flame)', border: 'none', background: 'none', cursor: 'pointer' }}>{T.forgot}</button>
+        </div>
+        <div className="h-px my-5" style={{ background: 'var(--line)' }} />
+        <div className="text-center">
+          <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>{T.applyHint}</p>
+          <button onClick={() => setApplyOpen(true)} className="pill-btn w-full text-sm" style={{ color: '#fff', border: 0, background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))' }}>
+            {T.apply}
+          </button>
+        </div>
+      </div>
+    </Shell>
   );
 }

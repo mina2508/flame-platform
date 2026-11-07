@@ -97,8 +97,15 @@ def safe(label, fn):
 # ── run ─────────────────────────────────────────────────────────────────
 with sync_playwright() as p:
     b = p.chromium.launch()
-    ctx = b.new_context(viewport={"width": 1440, "height": 950})
+    ctx = b.new_context(viewport={"width": 1440, "height": 950}, bypass_csp=True)
+    # Disable HTTP cache so we always test the freshly-deployed chunks (not a
+    # stale lazily-loaded admin chunk from a previous run).
     pg = ctx.new_page()
+    try:
+        cdp = ctx.new_cdp_session(pg)
+        cdp.send("Network.setCacheDisabled", {"cacheDisabled": True})
+    except Exception as _e:
+        pass
     attach(pg)
 
     print("== PUBLIC PAGES ==")
