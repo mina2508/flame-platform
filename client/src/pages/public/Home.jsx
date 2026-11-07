@@ -1,7 +1,5 @@
-import { Link, useNavigate } from 'react-router-dom';
-import { useState, lazy, Suspense } from 'react';
-import VideoHero from '../../components/VideoHero.jsx';
-import ApplyModal from '../../components/ApplyModal.jsx';
+import { useNavigate } from 'react-router-dom';
+import { lazy, Suspense } from 'react';
 import { useAuth } from '../../lib/auth.jsx';
 import { can, hasRole, roleLabel } from '../../lib/permissions.js';
 import { adminSectionsFor } from '../../lib/adminSections.js';
@@ -23,7 +21,6 @@ const areas = [
 ];
 
 export default function Home() {
-  const [applyOpen, setApplyOpen] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
   const roles = user?.roles || [];
@@ -46,8 +43,6 @@ export default function Home() {
 
   return (
     <div className="space-y-5">
-      <ApplyModal open={applyOpen} onClose={() => setApplyOpen(false)} />
-
       {/* Personal welcome + role-aware launcher cards */}
       <section className="glass-card p-5 lg:p-6 fade-up" style={{ borderRadius: 22 }}>
         <p className="eyebrow">Welcome{firstName ? `, ${firstName}` : ''}</p>
@@ -64,38 +59,6 @@ export default function Home() {
           ))}
         </div>
       </section>
-      {/* Hero with video */}
-      <VideoHero>
-        <div className="flex flex-col lg:flex-row items-start gap-8">
-          {/* Logo */}
-          <div className="flame-logo-hero shrink-0" style={{ width: 'clamp(96px, 11vw, 136px)', aspectRatio: '1/1' }}>
-            <img src="/flame-logo.png" alt="FLAME Function logo" className="w-full h-full object-contain rounded-full" />
-          </div>
-          {/* Copy */}
-          <div className="flex-1">
-            <p className="eyebrow">St. Paul Coptic Service</p>
-            <h1 className="font-serif font-bold text-ink" style={{ fontSize: 'clamp(2.6rem, 6vw, 5.5rem)', lineHeight: 0.94, maxWidth: '12ch' }}>
-              FLAME Function
-            </h1>
-            <p className="mt-5 max-w-2xl text-base leading-relaxed" style={{ color: 'var(--muted)' }}>
-              A unified digital home for school missions, public service progress, follow-up,
-              values, medical care, activities, and clear reporting for decision makers.
-            </p>
-            <div className="mt-7 flex gap-3 flex-wrap">
-              <Link to="/dashboard" className="pill-btn pill-btn-primary">Open Public Dashboard</Link>
-              <Link to="/activities" className="pill-btn">Activities</Link>
-              <Link to="/news" className="pill-btn">Last News</Link>
-              <Link to="/curriculum" className="pill-btn">Curriculum</Link>
-              <Link to="/birthdays" className="pill-btn">Birthdays Calendar</Link>
-              <button onClick={() => setApplyOpen(true)}
-                className="pill-btn" style={{ color: '#fff', border: 0, background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', boxShadow: '0 14px 28px rgba(167,25,20,0.16)' }}>
-                Apply to FLAME Function
-              </button>
-            </div>
-          </div>
-        </div>
-      </VideoHero>
-
       {/* Public Story / Mission section */}
       <section className="glass-card p-6 lg:p-8 fade-up grid lg:grid-cols-[1.2fr_1fr] gap-8 items-center" style={{ borderRadius: 24, animationDelay: '0.15s' }}>
         <div>

@@ -4,16 +4,17 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../api/client.js';
 import ApplyModal from '../../components/ApplyModal.jsx';
+import VideoHero from '../../components/VideoHero.jsx';
 
 // Login-gated platform: this is the landing page for everyone who isn't signed
-// in. Branding, show/hide password, remember-me, forgot-password, EN/FR toggle,
-// friendly errors, and an "Apply to FLAME" entry for prospective members.
+// in. The intro VideoHero sits on top (video + info only — no nav/tabs), with
+// the auth card below. Branding, show/hide password, remember-me,
+// forgot-password, EN/FR toggle, friendly errors, and an "Apply to FLAME" entry.
 export default function Login() {
   const { login, changePassword } = useAuth();
   const { lang, setLang } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
-  // Where to land after a successful sign-in (set by the gate when it bounced us here).
   const from = location.state?.from?.pathname && location.state.from.pathname !== '/login'
     ? location.state.from.pathname
     : '/';
@@ -45,7 +46,8 @@ export default function Login() {
         np: 'Nouveau mot de passe', np2: 'Confirmer le mot de passe', saveCont: 'Enregistrer et continuer', saving: 'Enregistrement…',
         resetTitle: 'Réinitialiser le mot de passe', sendLink: 'Envoyer le lien', sending: 'Envoi…',
         resetSent: "Si un compte avec e-mail existe pour cet identifiant, un lien a été envoyé. Les utilisateurs sans e-mail doivent demander à un administrateur.",
-        back: '← Retour à la connexion', short: 'Le mot de passe doit comporter au moins 6 caractères', mism: 'Les mots de passe ne correspondent pas' }
+        back: '← Retour à la connexion', short: 'Le mot de passe doit comporter au moins 6 caractères', mism: 'Les mots de passe ne correspondent pas',
+        heroTag: 'Service copte de Saint-Paul', heroText: 'Un foyer numérique unifié pour les missions scolaires, le suivi, les valeurs, les soins médicaux, les activités et des rapports clairs.' }
     : { title: 'Welcome back', sub: 'Sign in to access the FLAME platform.',
         idph: 'Username or email', pwph: 'Password', show: 'Show', hide: 'Hide',
         remember: 'Remember me', login: 'Login', loggingIn: 'Signing in…',
@@ -55,7 +57,8 @@ export default function Login() {
         np: 'New password', np2: 'Confirm new password', saveCont: 'Save & continue', saving: 'Saving…',
         resetTitle: 'Reset password', sendLink: 'Send reset link', sending: 'Sending…',
         resetSent: 'If an account with an email exists for that login, a reset link has been sent. Users without an email should ask an admin to reset their password.',
-        back: '← Back to login', short: 'Password must be at least 6 characters', mism: 'Passwords do not match' };
+        back: '← Back to login', short: 'Password must be at least 6 characters', mism: 'Passwords do not match',
+        heroTag: 'St. Paul Coptic Service', heroText: 'A unified digital home for school missions, follow-up, values, medical care, activities, and clear reporting for decision makers.' };
 
   async function submit(e) {
     e.preventDefault(); setError(''); setBusy(true);
@@ -89,67 +92,38 @@ export default function Login() {
   const inp = 'w-full px-4 py-2.5 rounded-full border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
-  const Shell = ({ children }) => (
-    <div className="min-h-screen grid place-items-center px-4" style={{ background: 'radial-gradient(1200px 600px at 50% -10%, rgba(167,25,20,0.08), transparent)' }}>
-      <ApplyModal open={applyOpen} onClose={() => setApplyOpen(false)} />
-      <button
-        onClick={() => setLang(lang === 'en' ? 'fr' : 'en')}
-        className="fixed top-4 right-4 px-3 py-1.5 rounded-full text-xs font-bold glass-card"
-        style={{ color: 'var(--ink)', cursor: 'pointer' }} title="Language">
-        {lang === 'en' ? 'FR' : 'EN'}
-      </button>
-      <div className="w-full max-w-sm">
-        <div className="flex flex-col items-center mb-6 fade-up">
-          <img src="/flame-logo.png" alt="FLAME" className="w-20 h-20 object-contain mb-3" />
-          <span className="font-serif font-bold text-2xl" style={{ background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', letterSpacing: '0.02em' }}>FLAME Function</span>
-          <span className="text-xs mt-1" style={{ color: 'var(--muted)' }}>St. Paul Coptic Service</span>
-        </div>
-        {children}
-      </div>
-    </div>
-  );
-
-  // ── First-login: set a new password ──
+  // ── The auth card (changes per mode). Rendered below the hero. ──
+  let card;
   if (mustChange) {
-    return (
-      <Shell>
-        <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
-          <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.setTitle}</h1>
-          <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.setSub}</p>
-          <form onSubmit={doChange} className="space-y-4">
-            <input type="password" className={inp} style={st} value={newPass} onChange={e => setNewPass(e.target.value)} placeholder={T.np} />
-            <input type="password" className={inp} style={st} value={newPass2} onChange={e => setNewPass2(e.target.value)} placeholder={T.np2} />
-            {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
-            <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.saving : T.saveCont}</button>
+    card = (
+      <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
+        <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.setTitle}</h1>
+        <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.setSub}</p>
+        <form onSubmit={doChange} className="space-y-4">
+          <input type="password" className={inp} style={st} value={newPass} onChange={e => setNewPass(e.target.value)} placeholder={T.np} />
+          <input type="password" className={inp} style={st} value={newPass2} onChange={e => setNewPass2(e.target.value)} placeholder={T.np2} />
+          {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
+          <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.saving : T.saveCont}</button>
+        </form>
+      </div>
+    );
+  } else if (forgot) {
+    card = (
+      <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
+        <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.resetTitle}</h1>
+        {forgotSent ? (
+          <p className="text-sm mt-3" style={{ color: 'var(--muted)' }}>{T.resetSent}</p>
+        ) : (
+          <form onSubmit={doForgot} className="space-y-4 mt-3">
+            <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder={T.idph} />
+            <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.sending : T.sendLink}</button>
           </form>
-        </div>
-      </Shell>
+        )}
+        <button onClick={() => { setForgot(false); setForgotSent(false); }} className="text-xs mt-4" style={{ color: 'var(--flame)', border: 'none', background: 'none', cursor: 'pointer' }}>{T.back}</button>
+      </div>
     );
-  }
-
-  // ── Forgot password ──
-  if (forgot) {
-    return (
-      <Shell>
-        <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
-          <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.resetTitle}</h1>
-          {forgotSent ? (
-            <p className="text-sm mt-3" style={{ color: 'var(--muted)' }}>{T.resetSent}</p>
-          ) : (
-            <form onSubmit={doForgot} className="space-y-4 mt-3">
-              <input className={inp} style={st} value={loginId} onChange={e => setLoginId(e.target.value)} placeholder={T.idph} />
-              <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.sending : T.sendLink}</button>
-            </form>
-          )}
-          <button onClick={() => { setForgot(false); setForgotSent(false); }} className="text-xs mt-4" style={{ color: 'var(--flame)', border: 'none', background: 'none', cursor: 'pointer' }}>{T.back}</button>
-        </div>
-      </Shell>
-    );
-  }
-
-  // ── Normal login ──
-  return (
-    <Shell>
+  } else {
+    card = (
       <div className="glass-card p-8 fade-up" style={{ borderRadius: 24 }}>
         <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.title}</h1>
         <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.sub}</p>
@@ -177,6 +151,45 @@ export default function Login() {
           </button>
         </div>
       </div>
-    </Shell>
+    );
+  }
+
+  return (
+    <div className="min-h-screen px-4 py-6" style={{ background: 'radial-gradient(1200px 600px at 50% -10%, rgba(167,25,20,0.08), transparent)' }}>
+      <ApplyModal open={applyOpen} onClose={() => setApplyOpen(false)} />
+
+      {/* Language toggle (fixed) */}
+      <button
+        onClick={() => setLang(lang === 'en' ? 'fr' : 'en')}
+        className="fixed top-4 right-4 z-50 px-3 py-1.5 rounded-full text-xs font-bold glass-card"
+        style={{ color: 'var(--ink)', cursor: 'pointer' }} title="Language">
+        {lang === 'en' ? 'FR' : 'EN'}
+      </button>
+
+      <div className="max-w-5xl mx-auto space-y-5">
+        {/* Intro hero — video + info only (no nav/tabs). */}
+        <VideoHero>
+          <div className="flex flex-col sm:flex-row items-start gap-6">
+            <div className="flame-logo-hero shrink-0" style={{ width: 'clamp(72px, 9vw, 110px)', aspectRatio: '1/1' }}>
+              <img src="/flame-logo.png" alt="FLAME Function logo" className="w-full h-full object-contain rounded-full" />
+            </div>
+            <div className="flex-1">
+              <p className="eyebrow">{T.heroTag}</p>
+              <h1 className="font-serif font-bold text-ink" style={{ fontSize: 'clamp(2rem, 5vw, 3.6rem)', lineHeight: 0.96, maxWidth: '12ch' }}>
+                FLAME Function
+              </h1>
+              <p className="mt-4 max-w-2xl text-base leading-relaxed" style={{ color: 'var(--muted)' }}>
+                {T.heroText}
+              </p>
+            </div>
+          </div>
+        </VideoHero>
+
+        {/* Auth card, centered under the hero. */}
+        <div className="max-w-sm mx-auto w-full">
+          {card}
+        </div>
+      </div>
+    </div>
   );
 }
