@@ -3,6 +3,7 @@ import { api, fileUrl } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { hasRole } from '../../lib/permissions.js';
+import Pagination from './Pagination.jsx';
 
 // News / Activities editor with real image UPLOADS to R2 (max 5), not URLs.
 // `kind` = 'news' | 'activity'. Lists existing items with edit/delete.
@@ -32,6 +33,18 @@ export default function ContentEditor({ kind }) {
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState('');
 
+  // ── Manage-existing search (spec: don't preload the whole list). The results
+  // panel is empty until the user searches or clicks "Browse", and is paginated
+  // so we never pull everything at once. ──
+  const [showManage, setShowManage] = useState(false);
+  const [query, setQuery] = useState('');
+  const [searchTerm, setSearchTerm] = useState(''); // the term actually sent
+  const [searched, setSearched] = useState(false);
+  const [listLoading, setListLoading] = useState(false);
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
+
   // form state
   const [editId, setEditId] = useState(null); // null = create mode
   const [title, setTitle] = useState('');
@@ -43,13 +56,54 @@ export default function ContentEditor({ kind }) {
   const [isPublic, setIsPublic] = useState(true); // "Publish to public" — default on
 
   const [drafts, setDrafts] = useState([]);
-  function load() { api.get(endpoint).then((r) => setItems(r.data || [])).catch(() => setItems([])); }
+
+  // Load one paginated page of results for the current search term. Only called
+  // when the manage panel is open — nothing loads on first entry.
+  function load(opts = {}) {
+    const p = opts.page ?? page;
+    const pp = opts.perPage ?? perPage;
+    const q = opts.q ?? searchTerm;
+    setListLoading(true);
+    const params = { page: p, perPage: pp };
+    if (q) params.q = q;
+    api.get(endpoint, { params })
+      .then((r) => {
+        const d = r.data;
+        if (Array.isArray(d)) { setItems(d); setTotal(d.length); }
+        else { setItems(d.items || []); setTotal(d.total ?? 0); }
+        setSearched(true);
+      })
+      .catch(() => { setItems([]); setTotal(0); setSearched(true); })
+      .finally(() => setListLoading(false));
+  }
   function loadDrafts() { if (isNews) api.get('/news/drafts').then((r) => setDrafts(r.data || [])).catch(() => setDrafts([])); }
+
+  // On mount: load only the light reference data (schools/countries) + the news
+  // drafts review queue. The existing-items list is NOT loaded here.
   useEffect(() => {
-    load(); loadDrafts();
+    loadDrafts();
     api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {});
     api.get('/countries').then((r) => setCountries(r.data || [])).catch(() => {});
+    // eslint-disable-next-line
   }, [kind]);
+
+  // Re-fetch when page/perPage change (only while the manage panel is active).
+  useEffect(() => {
+    if (showManage && searched) load();
+    // eslint-disable-next-line
+  }, [page, perPage]);
+
+  function runSearch(e) {
+    if (e) e.preventDefault();
+    setSearchTerm(query.trim());
+    setPage(1);
+    setShowManage(true);
+    load({ page: 1, q: query.trim() });
+  }
+  function openManage() {
+    setShowManage(true);
+    if (!searched) load({ page: 1, q: '' });
+  }
 
   // Default country for resident/priest = their (first) assigned country.
   const defaultCountry = (scope && scope !== 'all' && scope.countries?.[0]) || '';
@@ -65,7 +119,7 @@ export default function ContentEditor({ kind }) {
     : schools.filter((s) => !effectiveCountry || s.countryId === effectiveCountry);
 
   async function publishDraft(d, title, body) {
-    try { await api.post(`/news/${d.id}/publish`, { title, body }); loadDrafts(); load(); } catch {}
+    try { await api.post(`/news/${d.id}/publish`, { title, body }); loadDrafts(); refreshIfManaging(); } catch {}
   }
   async function discardDraft(id) {
     if (!(await confirmDialog({ title: 'Discard draft?', message: 'This draft will be removed.', confirmLabel: 'Discard' }))) return;
@@ -126,7 +180,8 @@ export default function ContentEditor({ kind }) {
       if (editId) await api.patch(`${endpoint}/${editId}`, payload);
       else await api.post(endpoint, payload);
       const verb = editId ? 'Changes saved' : (isNews ? 'News published' : 'Activity saved');
-      reset(); load();
+      reset();
+      if (showManage && searched) load();
       toast.success(verb);
     }
     catch (err) { setError(err.response?.data?.error || 'Could not save'); toast.error(err.response?.data?.error || 'Could not save'); }
@@ -137,6 +192,9 @@ export default function ContentEditor({ kind }) {
     if (!(await confirmDialog({ message: 'Delete this item? This can\u2019t be undone.' }))) return;
     try { await api.delete(`${endpoint}/${id}`); load(); toast.success('Deleted'); } catch { toast.error('Could not delete.'); }
   }
+
+  // publishDraft refresh guard: only reload the list if the manage panel is open.
+  const refreshIfManaging = () => { if (showManage && searched) load(); };
 
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
@@ -240,31 +298,72 @@ export default function ContentEditor({ kind }) {
         </div>
       )}
 
+      {/* Manage existing — search-driven + paginated. Nothing is shown until
+          the user searches or opens the panel; results load one page at a time. */}
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
-        <h3 className="font-serif text-ink text-lg mb-3">{isNews ? 'Published news' : 'Activities'} ({items.length})</h3>
-        <div className="space-y-2">
-          {items.map((it) => (
-            <div key={it.id} className="flex items-center justify-between gap-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
-              <div className="flex items-center gap-3 min-w-0">
-                {(it.imageUrl || it.localPath) && <img src={fileUrl(it.localPath || it.imageUrl)} alt="" className="w-12 h-12 object-cover rounded-lg shrink-0" />}
-                <div className="min-w-0">
-                  <div className="text-sm font-bold text-ink truncate">
-                    {it.title || it.caption || 'Untitled'}
-                    {((isNews && it.status && it.status !== 'published') || (!isNews && (it.public === 0 || it.public === false))) && (
-                      <span className="badge badge-watch text-xs ml-2">Hidden from public</span>
-                    )}
-                  </div>
-                  <div className="text-xs" style={{ color: 'var(--muted)' }}>{String(it.postDate || it.activityDate || '').slice(0, 10)}</div>
-                </div>
-              </div>
-              <div className="flex gap-3 shrink-0">
-                <button onClick={() => startEdit(it)} className="text-xs" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>Edit</button>
-                <button onClick={() => remove(it.id)} className="text-xs" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>
-              </div>
-            </div>
-          ))}
-          {!items.length && <p className="text-sm" style={{ color: 'var(--muted)' }}>Nothing yet.</p>}
+        <div className="flex items-center justify-between gap-3 flex-wrap">
+          <h3 className="font-serif text-ink text-lg">Find existing {isNews ? 'news' : 'activities'} to edit or delete</h3>
+          {showManage && (
+            <button type="button" onClick={() => { setShowManage(false); }} className="text-xs" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Hide</button>
+          )}
         </div>
+        <form onSubmit={runSearch} className="flex gap-2 flex-wrap mt-3">
+          <input
+            className={`${inp} flex-1 min-w-[180px]`} style={st}
+            value={query} onChange={(e) => setQuery(e.target.value)}
+            placeholder={isNews ? 'Search news by title or body…' : 'Search activities by title or caption…'} />
+          <button type="submit" className="pill-btn pill-btn-primary text-sm">Search</button>
+          {!showManage && (
+            <button type="button" onClick={openManage} className="pill-btn text-sm">Browse all</button>
+          )}
+          {showManage && query && (
+            <button type="button" onClick={() => { setQuery(''); setSearchTerm(''); setPage(1); load({ page: 1, q: '' }); }} className="pill-btn text-sm">Clear</button>
+          )}
+        </form>
+
+        {!showManage && (
+          <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>
+            Search above (or Browse all) to find an existing item. To keep things fast, nothing loads until you ask.
+          </p>
+        )}
+
+        {showManage && (
+          <div className="mt-4">
+            {listLoading ? (
+              <div className="py-8 text-center"><span className="flame-spinner" /></div>
+            ) : items.length ? (
+              <div className="space-y-2">
+                {searchTerm && <p className="text-xs" style={{ color: 'var(--muted)' }}>Results for “{searchTerm}”</p>}
+                {items.map((it) => (
+                  <div key={it.id} className="flex items-center justify-between gap-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+                    <div className="flex items-center gap-3 min-w-0">
+                      {(it.imageUrl || it.localPath) && <img src={fileUrl(it.localPath || it.imageUrl)} alt="" className="w-12 h-12 object-cover rounded-lg shrink-0" />}
+                      <div className="min-w-0">
+                        <div className="text-sm font-bold text-ink truncate">
+                          {it.title || it.caption || 'Untitled'}
+                          {((isNews && it.status && it.status !== 'published') || (!isNews && (it.public === 0 || it.public === false))) && (
+                            <span className="badge badge-watch text-xs ml-2">Hidden from public</span>
+                          )}
+                        </div>
+                        <div className="text-xs" style={{ color: 'var(--muted)' }}>{String(it.postDate || it.activityDate || '').slice(0, 10)}</div>
+                      </div>
+                    </div>
+                    <div className="flex gap-3 shrink-0">
+                      <button onClick={() => startEdit(it)} className="text-xs" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>Edit</button>
+                      <button onClick={() => remove(it.id)} className="text-xs" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>
+                    </div>
+                  </div>
+                ))}
+                <Pagination page={page} perPage={perPage} total={total}
+                  onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
+              </div>
+            ) : (
+              <p className="text-sm" style={{ color: 'var(--muted)' }}>
+                {searchTerm ? `No ${isNews ? 'news' : 'activities'} match “${searchTerm}”.` : `No ${isNews ? 'news' : 'activities'} yet.`}
+              </p>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

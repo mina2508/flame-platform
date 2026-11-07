@@ -8,7 +8,7 @@ import FormBuilder from '../../components/admin/FormBuilder.jsx';
 import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
 import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
 import LogForms from '../../components/admin/LogForms.jsx';
-import ContentEditor from '../../components/admin/ContentEditor.jsx';
+import ContentHub from '../../components/admin/ContentHub.jsx';
 import Subscriptions from '../../components/admin/Subscriptions.jsx';
 import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
 import Timetables from '../../components/admin/Timetables.jsx';
@@ -93,12 +93,7 @@ export default function AdminHome() {
         {/* ── Management (admin) ── */}
         {active.id === 'database' && <DatabaseAdmin />}
         {active.id === 'users' && <UsersAdmin />}
-        {active.id === 'content' && (
-          <div className="space-y-6">
-            <ContentEditor kind="news" />
-            <ContentEditor kind="activity" />
-          </div>
-        )}
+        {active.id === 'content' && <ContentHub />}
         {active.id === 'form' && <FormBuilder />}
         {active.id === 'applications' && <ApplicationsAdmin />}
         {active.id === 'logforms' && <LogForms />}

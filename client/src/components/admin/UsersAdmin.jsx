@@ -94,13 +94,29 @@ export default function UsersAdmin() {
     setBusy(true); setNotice(null);
     try {
       const { data } = await api.post('/users', payload);
-      // Show temp password on screen if it wasn't emailed.
+      // Build a clear notice. Explain exactly why the password was/wasn't
+      // emailed so the admin knows whether they must share it manually.
       if (data.tempPassword || data.emailed) {
-        setNotice({ name: form.name || form.username || form.email, tempPassword: data.tempPassword, emailed: data.emailed, emailError: data.emailError });
+        let reason = null;
+        if (!data.emailed) {
+          if (!form.email) reason = 'No email was entered, so the password could not be sent. Share it with the user manually.';
+          else if (!form.sendWelcomeEmail) reason = 'The "send welcome email" option was off, so the password was not sent. Share it manually or re-create with the option on.';
+          else if (data.emailError) reason = 'Email could not be sent: ' + data.emailError + '. Share the password manually.';
+          else reason = 'The password was not emailed. Share it with the user manually.';
+        }
+        setNotice({
+          name: form.name || form.username || form.email,
+          tempPassword: data.tempPassword,
+          emailed: data.emailed,
+          reason,
+        });
       }
+      const createdWithEmail = data.emailed;
       setForm(blank); setPersonMode('existing');
       load();
-      toast.success('User created');
+      toast.success(createdWithEmail
+        ? 'User created and welcome email sent'
+        : 'User created — share the temporary password manually');
     } catch (err) { toast.error(err.response?.data?.error || 'Could not create user.'); }
     finally { setBusy(false); }
   }
@@ -143,8 +159,10 @@ export default function UsersAdmin() {
             ? <span>✅ Welcome email sent to <strong>{notice.name}</strong> with their temporary password.</span>
             : <>
                 <div>🔑 Temporary password for <strong>{notice.name}</strong> (share it securely — shown once):</div>
-                <code style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--flame-deep)' }}>{notice.tempPassword}</code>
-                {notice.emailError && <div className="text-xs mt-1" style={{ color: 'var(--danger)' }}>Email not sent: {notice.emailError}</div>}
+                {notice.tempPassword && <code style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--flame-deep)' }}>{notice.tempPassword}</code>}
+                {notice.reason && (
+                  <div className="text-xs mt-1" style={{ color: 'var(--danger)' }}>⚠ Not emailed — {notice.reason}</div>
+                )}
               </>}
           <button onClick={() => setNotice(null)} className="text-xs ml-3" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>dismiss</button>
         </div>
@@ -154,7 +172,14 @@ export default function UsersAdmin() {
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Full name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required />
           <input placeholder="Username (optional if email)" value={form.username} onChange={e => setForm({ ...form, username: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
-          <input placeholder="Email (optional if username)" type="email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
+          <input placeholder="Email (optional if username)" type="email" value={form.email}
+            onChange={e => {
+              const email = e.target.value;
+              // Default the welcome-email option ON once a (non-empty) email is
+              // entered and there's no manual password; clear it when email is removed.
+              setForm(f => ({ ...f, email, sendWelcomeEmail: email.trim() && !f.password ? true : (email.trim() ? f.sendWelcomeEmail : false) }));
+            }}
+            className={inp} style={{ borderColor: 'var(--line)' }} />
           <input placeholder="Phone" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         </div>
 
