@@ -3,17 +3,15 @@ import { useLocation } from 'react-router-dom';
 import { useAuth } from '../../lib/auth.jsx';
 import { can, hasRole, roleLabel } from '../../lib/permissions.js';
 import { adminSectionsFor } from '../../lib/adminSections.js';
+import SectionGuide from '../../components/SectionGuide.jsx';
 import UsersAdmin from '../../components/admin/UsersAdmin.jsx';
 import FormBuilder from '../../components/admin/FormBuilder.jsx';
 import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
 import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
 import LogForms from '../../components/admin/LogForms.jsx';
-import ContentHub from '../../components/admin/ContentHub.jsx';
 import Subscriptions from '../../components/admin/Subscriptions.jsx';
 import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
 import Timetables from '../../components/admin/Timetables.jsx';
-import MissionsAdmin from '../../components/admin/MissionsAdmin.jsx';
-import MyMissions from '../../components/admin/MyMissions.jsx';
 import AttendanceAdmin from '../../components/admin/AttendanceAdmin.jsx';
 import AttendanceReport from '../../components/admin/AttendanceReport.jsx';
 
@@ -90,18 +88,19 @@ export default function AdminHome() {
         </div>
       )}
 
+      {/* Role-aware manual for the active section. */}
+      {active && <SectionGuide section={active.id} />}
+
       <Suspense fallback={<Fallback />}>
         {/* ── Management (admin) ── */}
         {active.id === 'database' && <DatabaseAdmin />}
         {active.id === 'users' && <UsersAdmin />}
-        {active.id === 'content' && <ContentHub />}
         {active.id === 'form' && <FormBuilder />}
         {active.id === 'applications' && <ApplicationsAdmin />}
         {active.id === 'logforms' && <LogForms />}
         {active.id === 'timetables' && <Timetables />}
         {active.id === 'attendance' && <AttendanceAdmin />}
         {active.id === 'attreport' && <AttendanceReport />}
-        {active.id === 'missions' && (isAdmin ? <MissionsAdmin /> : <MyMissions />)}
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
         {active.id === 'logs' && <LogsView />}

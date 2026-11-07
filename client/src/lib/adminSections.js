@@ -14,16 +14,15 @@ export function adminSectionsFor(roles) {
   return [
     { id: 'database',     label: '🗄️ Database',              show: isAdmin,                          manage: true },
     { id: 'users',        label: '👥 Users',                  show: can(roles, 'manageUsers'),        manage: true },
-    { id: 'content',      label: '✍️ Post News & Activities', show: can(roles, 'postNews'),           manage: true },
+    // News & Activities are managed in-place on their own pages now (no separate tab).
     { id: 'form',         label: '📝 Application Form',       show: can(roles, 'manageForm'),         manage: true },
     { id: 'applications', label: '📨 Applications',           show: can(roles, 'manageApplications'), manage: true },
     { id: 'logforms',     label: '📝 Log a Form',             show: canFillAnyForm,                   manage: true },
     { id: 'timetables',   label: '📅 Timetables',             show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
     { id: 'attendance',   label: '🧮 Attendance',             show: can(roles, 'markAttendance'),     manage: true },
     { id: 'attreport',    label: '📈 Attendance Reports',     show: can(roles, 'viewAttendance') },
-    // Admin → full "Missions" management. team_member/resident/priest → "My
-    // Missions" (view scoped missions + their own participant log).
-    { id: 'missions',     label: isAdmin ? '🚩 Missions' : '🚩 My Missions', show: isAdmin || can(roles, 'seeMissions'), manage: isAdmin },
+    // Missions is a top-nav destination now (role-aware inside the page); it is
+    // no longer repeated as an admin tab.
     { id: 'logs',         label: '📊 Logs & Reports',         show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
     { id: 'subs',         label: '✉️ Subscriptions',          show: true },
   ].filter((t) => t.show);

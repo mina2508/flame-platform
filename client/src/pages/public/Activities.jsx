@@ -1,14 +1,21 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { SkeletonGrid } from '../../components/Loader.jsx';
+import { can } from '../../lib/permissions.js';
+import SectionGuide from '../../components/SectionGuide.jsx';
+
+// Managing (log/edit/delete) is folded into this page for content roles.
+const ContentEditor = lazy(() => import('../../components/admin/ContentEditor.jsx'));
 
 const PER_PAGE = 12;
 
 export default function Activities() {
   const { user } = useAuth();
+  const roles = user?.roles || [];
+  const canManage = can(roles, 'postNews');
   const { t } = useI18n();
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -48,6 +55,14 @@ export default function Activities() {
 
   return (
     <div className="space-y-6">
+      <SectionGuide section="activities" />
+
+      {canManage && (
+        <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading editor…</div>}>
+          <ContentEditor kind="activity" />
+        </Suspense>
+      )}
+
       <div className="fade-up flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Latest Activities</p>

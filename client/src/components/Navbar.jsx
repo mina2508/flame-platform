@@ -15,7 +15,7 @@ const links = [
   { to: '/news', key: 'nav.news', cap: 'seeNews' },
   { to: '/curriculum', key: 'nav.curriculum', cap: 'seeCurriculum' },
   { to: '/birthdays', key: 'nav.birthdays', cap: 'seeBirthdays' },
-  { to: '/missions', key: 'nav.missions', adminOnly: true },
+  { to: '/missions', key: 'nav.missions', cap: 'seeMissions' },
   { to: '/map', key: 'nav.map' },
 ];
 

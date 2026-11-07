@@ -9,7 +9,6 @@ import PriestsAdmin from './PriestsAdmin.jsx';
 import ServantsAdmin from './ServantsAdmin.jsx';
 import WorkersAdmin from './WorkersAdmin.jsx';
 import ResidentsAdmin from './ResidentsAdmin.jsx';
-import DocumentsAdmin from './DocumentsAdmin.jsx';
 import MedicalTeamAdmin from './MedicalTeamAdmin.jsx';
 
 // The Database tab organizes all the "building block" records of the platform.
@@ -18,7 +17,6 @@ import MedicalTeamAdmin from './MedicalTeamAdmin.jsx';
 const GROUPS = [
   { step: 1, icon: '🌍', title: 'Locations & Structure', blurb: 'Set these up first. Everything else (people, classes) links to a country and school.' },
   { step: 2, icon: '👥', title: 'People', blurb: 'Add teachers, students, priests and servants. Each links to a country/school above.' },
-  { step: 3, icon: '📚', title: 'Learning Content', blurb: 'Curriculum, values and formation materials. (Daily logs like Morning Assembly are filed under "Log a Form".)' },
 ];
 
 function GroupHeader({ group }) {
@@ -37,39 +35,15 @@ function GroupHeader({ group }) {
 }
 
 export default function DatabaseAdmin() {
-  const [showGuide, setShowGuide] = useState(true);
   // Accordion: only one section open at a time across the whole tab.
   const [openId, setOpenId] = useState(null);
   const sec = (id) => ({ open: openId === id, onToggle: () => setOpenId(cur => (cur === id ? null : id)) });
 
   return (
     <div className="space-y-5">
-      {/* Getting-started guide */}
-      {showGuide ? (
-        <div className="glass-card p-4 fade-up" style={{ borderRadius: 18, borderLeft: '4px solid var(--flame)' }}>
-          <div className="flex justify-between items-start gap-3">
-            <div>
-              <h3 className="font-serif text-ink" style={{ fontSize: '1.05rem' }}>👋 New here? Set things up in this order</h3>
-              <ol className="mt-2 text-sm space-y-1" style={{ color: 'var(--muted)', paddingLeft: '1.1rem', listStyle: 'decimal' }}>
-                <li><strong className="text-ink">Country</strong> → add the countries you serve (e.g. Ghana, Burundi).</li>
-                <li><strong className="text-ink">School</strong> → add schools inside each country, their location on the map, and their <strong className="text-ink">classes</strong>.</li>
-                <li><strong className="text-ink">People</strong> → add teachers, students, priests and servants (they link to a school/class).</li>
-                <li><strong className="text-ink">Content</strong> → upload curriculum, values and formation materials.</li>
-              </ol>
-              <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
-                Tip: each section below shows how many items it holds. Click a section to expand it.
-              </p>
-            </div>
-            <button onClick={() => setShowGuide(false)} className="text-xs font-bold" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>
-              Hide
-            </button>
-          </div>
-        </div>
-      ) : (
-        <button onClick={() => setShowGuide(true)} className="text-xs font-bold" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>
-          ❔ Show setup guide
-        </button>
-      )}
+      {/* The role-aware "what you can do here" manual is rendered by the parent
+          (AdminHome → SectionGuide), so the old inline guide was removed to
+          avoid showing two guides on this tab. */}
 
       {/* 1 — Locations & Structure */}
       <GroupHeader group={GROUPS[0]} />
@@ -90,12 +64,8 @@ export default function DatabaseAdmin() {
       <Collapsible title="🏠 Residents" countEndpoint="/people?type=Resident" {...sec('residents')}><ResidentsAdmin /></Collapsible>
       <Collapsible title="🏥 Medical Team" countEndpoint="/medical-team" {...sec('medical')}><MedicalTeamAdmin /></Collapsible>
 
-      {/* 3 — Learning Content */}
-      <GroupHeader group={GROUPS[2]} />
-      <Collapsible title="📚 Curriculum, Values & Formation" {...sec('docs')}><DocumentsAdmin /></Collapsible>
-      {/* Daily logs (Morning Assembly, Values/Formation sessions, visitations,
-          follow-ups, medical, activities) are filed under the "Log a Form" tab,
-          not here. The "Other / Miscellaneous" scratch section was removed too. */}
+      {/* Learning content (curriculum, values, formation) is managed on the
+          Curriculum page now, not here. Daily logs live under "Log a Form". */}
     </div>
   );
 }

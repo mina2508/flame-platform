@@ -79,7 +79,7 @@ function GatedApp() {
               <Route path="/curriculum" element={<Curriculum />} />
               <Route path="/birthdays" element={<Birthdays />} />
               <Route path="/map" element={<WorldMap />} />
-              <Route path="/missions" element={<ProtectedRoute role="admin"><Missions /></ProtectedRoute>} />
+              <Route path="/missions" element={<Missions />} />
               {/* Already signed in — login/reset just send you home. */}
               <Route path="/login" element={<Navigate to="/" replace />} />
               <Route path="/admin/reset" element={<ResetPassword />} />

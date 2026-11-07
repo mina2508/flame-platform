@@ -1,14 +1,22 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, lazy, Suspense } from 'react';
 import { Link } from 'react-router-dom';
 import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { SkeletonList } from '../../components/Loader.jsx';
+import { can } from '../../lib/permissions.js';
+import SectionGuide from '../../components/SectionGuide.jsx';
+
+// Managing (create/edit/delete) is folded into this page for content roles —
+// there is no separate "Post News" admin tab anymore.
+const ContentEditor = lazy(() => import('../../components/admin/ContentEditor.jsx'));
 
 const PER_PAGE = 10;
 
 export default function News() {
   const { user } = useAuth();
+  const roles = user?.roles || [];
+  const canManage = can(roles, 'postNews');
   const { t } = useI18n();
   const [items, setItems] = useState([]);
   const [total, setTotal] = useState(0);
@@ -45,6 +53,15 @@ export default function News() {
 
   return (
     <div className="space-y-6">
+      <SectionGuide section="news" />
+
+      {/* Content roles manage news right here (create/edit/delete + AI drafts). */}
+      {canManage && (
+        <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading editor…</div>}>
+          <ContentEditor kind="news" />
+        </Suspense>
+      )}
+
       <div className="fade-up flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Latest Updates</p>

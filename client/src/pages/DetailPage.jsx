@@ -1,8 +1,9 @@
 import { useEffect, useState } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { useParams, useNavigate } from 'react-router-dom';
 import { api, fileUrl } from '../api/client.js';
 import { useAuth } from '../lib/auth.jsx';
-import { can } from '../lib/permissions.js';
+import { can, hasRole } from '../lib/permissions.js';
+import { toast, confirmDialog } from '../components/Notify.jsx';
 
 // One detail screen for all searchable/clickable entities:
 //   /person/:id  /school/:id  /news/:id
@@ -49,18 +50,15 @@ export default function DetailPage({ type }) {
       {type === 'person' && <PersonView d={data} />}
       {type === 'student' && <StudentView d={data} />}
       {type === 'school' && <SchoolView d={data} />}
-      {/* Role-aware actions: people/students managed in the Database tab by
-          those allowed (admin; resident/priest for own-school teachers/students). */}
-      {(type === 'person' || type === 'student') && (can(roles, 'manageTeachers') || can(roles, 'manageStudents')) && (
-        <div className="flex gap-2">
-          <Link to="/admin?tab=database" className="pill-btn text-sm">✎ Manage in Database</Link>
-        </div>
+
+      {/* Inline, permission-gated actions right here on the detail page (no more
+          dead "Manage in Database" link). */}
+      {(type === 'person' || type === 'student' || type === 'school') && (
+        <EntityActions type={type} data={data} roles={roles}
+          onSaved={(fresh) => setData((d) => ({ ...d, ...fresh }))}
+          onDeleted={() => navigate(-1)} />
       )}
-      {type === 'school' && roles.includes('admin') && (
-        <div className="flex gap-2">
-          <Link to="/admin?tab=database" className="pill-btn text-sm">✎ Manage in Database</Link>
-        </div>
-      )}
+
       {type === 'news' && <NewsView d={data} onImg={setLightbox} />}
       {type === 'activity' && <ActivityView d={data} onImg={setLightbox} />}
 
@@ -177,6 +175,89 @@ function Rows({ rows }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+// Inline Edit + Delete for a person / student / school, shown on the detail
+// page itself (permission-gated). The backend enforces the real rules; this UI
+// only appears when the role is allowed to manage the entity.
+function EntityActions({ type, data, roles, onSaved, onDeleted }) {
+  const [editing, setEditing] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [form, setForm] = useState({});
+
+  // Who may edit/delete here:
+  //   person/student → admin, or resident/priest (scope enforced server-side)
+  //   school         → admin only
+  const canManage = type === 'school'
+    ? hasRole(roles, 'admin')
+    : (hasRole(roles, 'admin') || can(roles, 'manageTeachers') || can(roles, 'manageStudents'));
+  if (!canManage) return null;
+
+  const endpoint = type === 'person' ? '/people' : type === 'student' ? '/students' : '/schools';
+  const titleField = type === 'school' ? 'name' : 'fullName';
+
+  // Editable fields per entity (kept minimal + safe).
+  const fields = type === 'person'
+    ? [['fullName', 'Full name'], ['position', 'Position'], ['contact', 'Contact'], ['email', 'Email'], ['birthdate', 'Birthdate (YYYY-MM-DD)']]
+    : type === 'student'
+      ? [['fullName', 'Full name'], ['fatherName', 'Father'], ['fatherContact', 'Father contact'], ['motherName', 'Mother'], ['motherContact', 'Mother contact']]
+      : [['name', 'School name'], ['city', 'City'], ['region', 'Region'], ['address', 'Address'], ['phone', 'Phone'], ['email', 'Email']];
+
+  function startEdit() {
+    const seed = {};
+    for (const [k] of fields) seed[k] = (data[k] ?? (k === 'birthdate' ? (data.birthdate || '').slice(0, 10) : '')) || '';
+    setForm(seed);
+    setEditing(true);
+  }
+
+  async function save() {
+    setBusy(true);
+    try {
+      const { data: fresh } = await api.patch(`${endpoint}/${data.id}`, form);
+      toast.success('Changes saved');
+      setEditing(false);
+      onSaved?.(fresh || form);
+    } catch (e) { toast.error(e.response?.data?.error || 'Could not save changes.'); }
+    finally { setBusy(false); }
+  }
+
+  async function remove() {
+    const name = data[titleField] || 'this record';
+    if (!(await confirmDialog({ title: 'Delete?', message: `Delete ${name}? This can\u2019t be undone.`, confirmLabel: 'Delete', danger: true }))) return;
+    setBusy(true);
+    try { await api.delete(`${endpoint}/${data.id}`); toast.success('Deleted'); onDeleted?.(); }
+    catch (e) { toast.error(e.response?.data?.error || 'Could not delete.'); setBusy(false); }
+  }
+
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  if (!editing) {
+    return (
+      <div className="flex gap-2">
+        <button onClick={startEdit} className="pill-btn text-sm">✎ Edit</button>
+        <button onClick={remove} disabled={busy} className="pill-btn text-sm" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}>🗑 Delete</button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 18 }}>
+      <h3 className="font-serif text-ink text-lg">Edit {type}</h3>
+      <div className="grid sm:grid-cols-2 gap-3">
+        {fields.map(([k, label]) => (
+          <div key={k}>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{label}</label>
+            <input className={inp} style={st} value={form[k] ?? ''} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />
+          </div>
+        ))}
+      </div>
+      <div className="flex gap-2">
+        <button onClick={save} disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Save changes'}</button>
+        <button onClick={() => setEditing(false)} className="pill-btn text-sm">Cancel</button>
+      </div>
+    </div>
   );
 }
 

@@ -1,6 +1,13 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useState, lazy, Suspense } from 'react';
 import { api } from '../../api/client.js';
 import { SkeletonGrid } from '../../components/Loader.jsx';
+import { useAuth } from '../../lib/auth.jsx';
+import { can, hasRole } from '../../lib/permissions.js';
+import SectionGuide from '../../components/SectionGuide.jsx';
+
+// Managing documents is folded into this page for content roles (no separate
+// "Curriculum" entry in the Database tab anymore).
+const DocumentsAdmin = lazy(() => import('../../components/admin/DocumentsAdmin.jsx'));
 
 const LANG = { en: 'English', ar: 'Arabic', fr: 'French' };
 const TABS = [
@@ -10,6 +17,9 @@ const TABS = [
 ];
 
 export default function Curriculum() {
+  const { user } = useAuth();
+  const roles = user?.roles || [];
+  const canManage = hasRole(roles, 'admin') || can(roles, 'postNews');
   const [tab, setTab] = useState('curriculum');
   const [items, setItems] = useState([]);
   const [q, setQ] = useState('');
@@ -35,11 +45,20 @@ export default function Curriculum() {
 
   return (
     <div className="space-y-6">
+      <SectionGuide section="curriculum" />
+
       <div className="fade-up">
         <p className="eyebrow">FLAME Public Library</p>
         <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>Library</h1>
         <p className="mt-2" style={{ color: 'var(--muted)' }}>Browse curriculum, values classes, and formation materials.</p>
       </div>
+
+      {/* Content roles upload / manage documents right here. */}
+      {canManage && (
+        <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading manager…</div>}>
+          <DocumentsAdmin />
+        </Suspense>
+      )}
 
       {/* Tabs */}
       <div className="glass-card p-2 flex gap-2 flex-wrap fade-up" style={{ borderRadius: 16 }}>
