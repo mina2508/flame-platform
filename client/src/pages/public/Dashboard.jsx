@@ -94,7 +94,7 @@ export default function Dashboard() {
       if (filterStatus) params.status = filterStatus;
       const [d, s] = await Promise.allSettled([
         api.get('/dashboard/summary', { params }),
-        api.get('/schools'),
+        api.get('/schools', { params: { scoped: 1 } }),
       ]);
       if (d.status === 'fulfilled') setData(d.value.data);
       if (s.status === 'fulfilled') setSchools(Array.isArray(s.value.data) ? s.value.data : (s.value.data?.items || []));
@@ -111,10 +111,14 @@ export default function Dashboard() {
   return (
     <div className="space-y-5">
       {/* Welcome + role-aware launcher (landing page after login). */}
-      <section className="glass-card sheen p-5 lg:p-6 pop-in" style={{ borderRadius: 22 }}>
-        <p className="eyebrow">Welcome{firstName ? `, ${firstName}` : ''}</p>
-        <h2 className="font-serif gradient-text" style={{ fontSize: 'clamp(1.4rem, 3vw, 2.1rem)', display: 'inline-block' }}>Your FLAME workspace</h2>
-        <p className="mt-1 text-sm" style={{ color: 'var(--muted)' }}>Signed in as {roleLabel(roles)}. Jump straight to what you need.</p>
+      <section className="glass-card sheen p-6 lg:p-8 pop-in" style={{ borderRadius: 24 }}>
+        <p className="eyebrow">Welcome back</p>
+        <h1 className="font-serif font-bold gradient-text" style={{ fontSize: 'clamp(2rem, 5vw, 3.4rem)', lineHeight: 1.02, display: 'inline-block' }}>
+          {firstName ? `Hello, ${firstName}` : 'Hello'}
+        </h1>
+        <p className="mt-2 text-base" style={{ color: 'var(--muted)' }}>
+          Signed in as <strong style={{ color: 'var(--ink)' }}>{roleLabel(roles)}</strong>. Jump straight to what you need.
+        </p>
         {quick.length > 0 && (
           <div className="stagger grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-5">
             {quick.map((q) => (

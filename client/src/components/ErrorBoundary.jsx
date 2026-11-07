@@ -16,6 +16,21 @@ export default class ErrorBoundary extends Component {
   componentDidCatch(error, info) {
     // Keep a console trace for debugging; never swallow silently.
     console.error('[FLAME] Screen error:', error, info);
+
+    // Stale-deploy recovery: after a new version ships, the browser may still
+    // reference old lazy-chunk hashes that no longer exist on the CDN, so the
+    // dynamic import 404s. Reload ONCE (guarded) to pull the fresh index + chunks.
+    const msg = String(error?.message || error || '');
+    const isChunkError = /dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk|Failed to fetch/i.test(msg);
+    if (isChunkError) {
+      const KEY = 'flame_chunk_reloaded_at';
+      const last = Number(sessionStorage.getItem(KEY) || 0);
+      // Only auto-reload if we haven't just done so (avoid reload loops).
+      if (Date.now() - last > 10000) {
+        sessionStorage.setItem(KEY, String(Date.now()));
+        window.location.reload();
+      }
+    }
   }
 
   reset = () => {
