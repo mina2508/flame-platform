@@ -12,7 +12,8 @@ import { useAuth } from './lib/auth.jsx';
 // Route-level code splitting: each page loads its own chunk on demand.
 // This keeps the initial bundle small (esp. WorldMap/leaflet and the whole
 // admin tree), so first paint is much faster.
-const Home = lazy(() => import('./pages/public/Home.jsx'));
+// The Dashboard IS the home page (labeled "Home" in the nav). The old separate
+// Home page was removed; "/" and "/dashboard" both render the Dashboard.
 const Dashboard = lazy(() => import('./pages/public/Dashboard.jsx'));
 const Activities = lazy(() => import('./pages/public/Activities.jsx'));
 const News = lazy(() => import('./pages/public/News.jsx'));
@@ -71,8 +72,8 @@ function GatedApp() {
         <ErrorBoundary>
           <Suspense fallback={<Loader label="Loading…" />}>
             <Routes>
-              <Route path="/" element={<Home />} />
-              <Route path="/dashboard" element={<Dashboard />} />
+              <Route path="/" element={<Dashboard />} />
+              <Route path="/dashboard" element={<Navigate to="/" replace />} />
               <Route path="/activities" element={<Activities />} />
               <Route path="/news" element={<News />} />
               <Route path="/curriculum" element={<Curriculum />} />

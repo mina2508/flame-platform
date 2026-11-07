@@ -9,8 +9,8 @@ import { adminSectionsFor } from '../lib/adminSections.js';
 // Former public pages, now gated like everything else. Each carries an optional
 // capability key; links the current role can't use are hidden.
 const links = [
+  // "Home" is the dashboard (the landing page after login).
   { to: '/', key: 'nav.home' },
-  { to: '/dashboard', key: 'nav.dashboard' },
   { to: '/activities', key: 'nav.activities', cap: 'seeActivities' },
   { to: '/news', key: 'nav.news', cap: 'seeNews' },
   { to: '/curriculum', key: 'nav.curriculum', cap: 'seeCurriculum' },

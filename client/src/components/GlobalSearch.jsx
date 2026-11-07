@@ -9,8 +9,7 @@ import { can } from '../lib/permissions.js';
 // French aliases can be added in the i18n slice.
 function navTargets(roles) {
   const all = [
-    { label: 'Home', to: '/', keywords: 'home start' },
-    { label: 'Dashboard', to: '/dashboard', keywords: 'dashboard overview' },
+    { label: 'Home (Dashboard)', to: '/', keywords: 'home dashboard overview start' },
     { label: 'News', to: '/news', keywords: 'news updates' },
     { label: 'Activities', to: '/activities', keywords: 'activities events' },
     { label: 'Curriculum', to: '/curriculum', keywords: 'curriculum library lessons' },
