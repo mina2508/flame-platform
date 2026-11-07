@@ -3,14 +3,31 @@ import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import Pagination from './Pagination.jsx';
 
 export default function MedicalTeamAdmin() {
   const [members, setMembers] = useState([]);
   const today = new Date().toISOString().slice(0, 10);
   const [form, setForm] = useState({ fullName: '', specialty: '', contact: '', email: '', birthdate: '' });
+  const [showAdd, setShowAdd] = useState(false);
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
 
-  async function load() { setMembers((await api.get('/medical-team')).data); }
-  useEffect(() => { load(); }, []);
+  async function load(pg = page, pp = perPage, term = q) {
+    const params = new URLSearchParams({ page: pg, perPage: pp });
+    if (term) params.append('q', term);
+    const { data } = await api.get('/medical-team?' + params.toString());
+    if (Array.isArray(data)) { setMembers(data); setTotal(null); }
+    else { setMembers(data.items || []); setTotal(data.total ?? null); }
+  }
+  useEffect(() => { load(); }, [page, perPage]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else load(1, perPage, q); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   const [busy, setBusy] = useState(false);
 
@@ -67,16 +84,27 @@ export default function MedicalTeamAdmin() {
 
   return (
     <div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>Manage medical team members. Toggle availability — shown when selecting for missions.</p>
+      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>Medical team members. Toggle availability — shown when selecting for missions.</p>
+        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Member'}</button>
+      </div>
 
+      {showAdd && (
       <form onSubmit={add} className="flex gap-2 flex-wrap mb-4 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <input placeholder="Full name *" value={form.fullName} onChange={e => setForm({ ...form, fullName: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required />
         <input placeholder="Specialty" value={form.specialty} onChange={e => setForm({ ...form, specialty: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         <input placeholder="Contact" value={form.contact} onChange={e => setForm({ ...form, contact: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         <DateField value={form.birthdate} onChange={v => setForm({ ...form, birthdate: v })} max={today} placeholder="Birthdate" />
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add'}</button>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save member'}</button>
       </form>
+      )}
+
+      {/* Search */}
+      <div className="flex items-center gap-3 flex-wrap mb-3">
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name or specialty…" className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+        <span className="badge badge-info text-xs">{total != null ? total : members.length} members</span>
+      </div>
 
       <div className="space-y-2">
         {members.map(m => (
@@ -110,7 +138,11 @@ export default function MedicalTeamAdmin() {
             )}
           </div>
         ))}
+        {members.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No members found.</p>}
       </div>
+
+      <Pagination page={page} perPage={perPage} total={total}
+        onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
     </div>
   );
 }

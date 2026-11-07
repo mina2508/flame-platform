@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
-import { toast, confirmDialog } from '../Notify.jsx';
+import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
+import Pagination from './Pagination.jsx';
 
 export default function ServantsAdmin() {
   const [servants, setServants] = useState([]);
@@ -11,11 +12,29 @@ export default function ServantsAdmin() {
   const today = new Date().toISOString().slice(0, 10);
   const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', priestCountryId: '', contact: '', email: '', available: true });
 
-  async function load() {
-    setServants((await api.get('/people?type=Servant')).data);
-    setCountries((await api.get('/countries')).data);
+  // filter + search + pagination
+  const [fCountry, setFCountry] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
+
+  async function loadServants(country = fCountry, pg = page, pp = perPage, term = q) {
+    const params = new URLSearchParams({ type: 'Servant', page: pg, perPage: pp });
+    if (country) params.append('countryId', country);
+    if (term) params.append('q', term);
+    const { data } = await api.get('/people?' + params.toString());
+    if (Array.isArray(data)) { setServants(data); setTotal(null); }
+    else { setServants(data.items || []); setTotal(data.total ?? null); }
   }
-  useEffect(() => { load(); }, []);
+  async function loadCountries() { setCountries((await api.get('/countries')).data); }
+  useEffect(() => { loadCountries(); }, []);
+  useEffect(() => { loadServants(); }, [fCountry, page, perPage]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else loadServants(fCountry, 1, perPage, q); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   const [busy, setBusy] = useState(false);
 
@@ -44,40 +63,20 @@ export default function ServantsAdmin() {
     try { await api.patch(`/people/${p.id}`, { available: !p.available }); }
     catch { setServants(prev => prev.map(s => (s.id === p.id ? { ...s, available: p.available } : s))); }
   }
-  async function remove(id) {
-    if (!(await confirmDialog({ message: 'Delete this servant? This can\u2019t be undone.' }))) return;
-    const prev = servants;
-    setServants(servants.filter(s => s.id !== id));
-    try { await api.delete(`/people/${id}`); toast.success('Deleted'); }
-    catch { setServants(prev); toast.error('Could not delete.'); }
-  }
 
-  const [editId, setEditId] = useState(null);
-  const [editF, setEditF] = useState({});
-  function startEdit(p) {
-    setEditId(p.id);
-    setEditF({ fullName: p.fullName || '', birthdate: p.birthdate ? p.birthdate.slice(0,10) : '', nationality: p.nationality || '', priestCountryId: p.priestCountryId || '', contact: p.contact || '', email: p.email || '' });
-  }
-  async function saveEdit(id) {
-    const emErr = emailError(editF.email);
-    if (emErr) { toast.error(emErr); return; }
-    try {
-      const { data } = await api.patch(`/people/${id}`, { ...editF, birthdate: editF.birthdate || null, priestCountryId: editF.priestCountryId || null });
-      setServants(prev => prev.map(s => (s.id === id ? { ...s, ...data } : s)));
-      setEditId(null);
-      toast.success('Changes saved');
-    } catch (err) {
-      toast.error(err?.response?.data?.error || 'Could not save changes.');
-    }
-  }
+  const [showAdd, setShowAdd] = useState(false);
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
   const countryName = (id) => countries.find(c => c.id === id)?.name;
 
   return (
     <div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>Add acting servants. Availability shows when selecting people for missions.</p>
+      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>Acting servants. Availability shows when selecting people for missions. Open any servant for full details, edit and delete.</p>
+        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Servant'}</button>
+      </div>
 
+      {showAdd && (
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Servant name *" value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={{ borderColor: 'var(--line)' }} required />
@@ -95,53 +94,44 @@ export default function ServantsAdmin() {
           <input placeholder="Phone * (e.g. +233…)" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Servant'}</button>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save servant'}</button>
       </form>
+      )}
+
+      {/* Search + filter */}
+      <div className="flex items-center gap-3 flex-wrap mb-3">
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
+        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
+          <option value="">All countries</option>
+          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <span className="badge badge-info text-xs">{total != null ? total : servants.length} servants</span>
+      </div>
 
       <div className="space-y-2">
         {servants.map(p => (
           <div key={p.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            {editId === p.id ? (
-              <div className="grid gap-2">
-                <div className="flex gap-2 flex-wrap">
-                  <input value={editF.fullName} onChange={e => setEditF({ ...editF, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Name" />
-                  <input value={editF.nationality} onChange={e => setEditF({ ...editF, nationality: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Nationality" />
-                  <DateField value={editF.birthdate} onChange={v => setEditF({ ...editF, birthdate: v })} max={today} placeholder="Birthdate" />
-                  <select value={editF.priestCountryId} onChange={e => setEditF({ ...editF, priestCountryId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
-                    <option value="">Country (optional)...</option>
-                    {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                  </select>
-                </div>
-                <div className="flex gap-2 flex-wrap">
-                  <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
-                  <input type="email" value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => saveEdit(p.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
-                  <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
-                </div>
+            <div className="flex items-center gap-3 flex-wrap">
+              <div className="flex-1 min-w-[150px]">
+                <strong className="text-ink text-sm">🙏 {p.fullName}</strong>
+                <AccountBadge person={p} />
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
+                  {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${countryName(p.priestCountryId) || ''}` : ''}
+                </span>
               </div>
-            ) : (
-              <div className="flex items-center gap-3 flex-wrap">
-                <div className="flex-1 min-w-[150px]">
-                  <strong className="text-ink text-sm">🙏 {p.fullName}</strong>
-                  <AccountBadge person={p} />
-                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                    {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${countryName(p.priestCountryId) || ''}` : ''}
-                  </span>
-                </div>
-                <button onClick={() => toggleAvailable(p)} className="px-3 py-1 rounded-full text-xs font-bold"
-                  style={p.available ? { background: 'rgba(39,149,106,0.12)', color: 'var(--good)', border: 'none', cursor: 'pointer' } : { background: 'rgba(199,53,53,0.12)', color: 'var(--danger)', border: 'none', cursor: 'pointer' }}>
-                  {p.available ? '🟢 Available' : '🔴 Unavailable'}
-                </button>
-                <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-                <button onClick={() => startEdit(p)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                <button onClick={() => remove(p.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-              </div>
-            )}
+              <button onClick={() => toggleAvailable(p)} className="px-3 py-1 rounded-full text-xs font-bold"
+                style={p.available ? { background: 'rgba(39,149,106,0.12)', color: 'var(--good)', border: 'none', cursor: 'pointer' } : { background: 'rgba(199,53,53,0.12)', color: 'var(--danger)', border: 'none', cursor: 'pointer' }}>
+                {p.available ? '🟢 Available' : '🔴 Unavailable'}
+              </button>
+              <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
+            </div>
           </div>
         ))}
+        {servants.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No servants found.</p>}
       </div>
+
+      <Pagination page={page} perPage={perPage} total={total}
+        onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
     </div>
   );
 }

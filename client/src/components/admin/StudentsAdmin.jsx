@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
-import { toast, confirmDialog } from '../Notify.jsx';
+import { toast } from '../Notify.jsx';
+import Pagination from './Pagination.jsx';
 
 export default function StudentsAdmin() {
   const [schools, setSchools] = useState([]);
@@ -10,8 +11,15 @@ export default function StudentsAdmin() {
   const [students, setStudents] = useState([]);
   const [schoolId, setSchoolId] = useState('');
   const [countryId, setCountryId] = useState(''); // create-form country
+  // filters + search + pagination
   const [fCountry, setFCountry] = useState('');
   const [fSchool, setFSchool] = useState('');
+  const [fClass, setFClass] = useState('');
+  const [filterClasses, setFilterClasses] = useState([]);
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
   const [f, setF] = useState({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
 
   async function loadBase() {
@@ -20,17 +28,31 @@ export default function StudentsAdmin() {
   }
   useEffect(() => { loadBase(); }, []);
 
-  async function loadStudents(country = fCountry, school = fSchool) {
-    const params = new URLSearchParams();
+  async function loadStudents(country = fCountry, school = fSchool, cls = fClass, pg = page, pp = perPage, term = q) {
+    const params = new URLSearchParams({ page: pg, perPage: pp });
     if (country) params.append('countryId', country);
     if (school) params.append('schoolId', school);
-    setStudents((await api.get('/students' + (params.toString() ? `?${params}` : ''))).data);
+    if (cls) params.append('classId', cls);
+    if (term) params.append('q', term);
+    const { data } = await api.get('/students?' + params.toString());
+    if (Array.isArray(data)) { setStudents(data); setTotal(null); }
+    else { setStudents(data.items || []); setTotal(data.total ?? null); }
   }
-  useEffect(() => { loadStudents(); }, [fCountry, fSchool]);
+  useEffect(() => { loadStudents(); }, [fCountry, fSchool, fClass, page, perPage]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else loadStudents(fCountry, fSchool, fClass, 1, perPage, q); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   async function loadClasses(sid) {
     setClasses(sid ? (await api.get(`/classes?schoolId=${sid}`)).data : []);
   }
+  // Load the class list for the filter bar when a school filter is chosen.
+  useEffect(() => {
+    if (!fSchool) { setFilterClasses([]); return; }
+    api.get(`/classes?schoolId=${fSchool}`).then(r => setFilterClasses(r.data || [])).catch(() => setFilterClasses([]));
+  }, [fSchool]);
 
   const [busy, setBusy] = useState(false);
 
@@ -50,8 +72,8 @@ export default function StudentsAdmin() {
       setStudents(prev => [optimistic, ...prev.filter(s => s.id !== data.id)]);
       setF({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
       setCountryId(''); setSchoolId(''); setClasses([]);
-      setFCountry(''); setFSchool('');
-      loadStudents('', ''); // background reconcile
+      setFCountry(''); setFSchool(''); setFClass('');
+      loadStudents('', '', '', 1, perPage, q); // background reconcile
       toast.success('Student added');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not add student.');
@@ -59,39 +81,20 @@ export default function StudentsAdmin() {
       setBusy(false);
     }
   }
-  async function remove(id) {
-    if (!(await confirmDialog({ message: 'Delete this student? This can\u2019t be undone.' }))) return;
-    const prev = students;
-    setStudents(students.filter(s => s.id !== id));
-    try { await api.delete(`/students/${id}`); toast.success('Deleted'); }
-    catch { setStudents(prev); toast.error('Could not delete.'); }
-  }
 
-  const [editId, setEditId] = useState(null);
-  const [editF, setEditF] = useState({});
-  function startEdit(st) {
-    setEditId(st.id);
-    setEditF({ fullName: st.fullName || '', birthday: st.birthday ? st.birthday.slice(0,10) : '', phone: st.phone || '', fatherName: st.fatherName || '', fatherContact: st.fatherContact || '', motherName: st.motherName || '', motherContact: st.motherContact || '' });
-  }
-  async function saveEdit(id) {
-    try {
-      const { data } = await api.patch(`/students/${id}`, { ...editF, birthday: editF.birthday || null });
-      setStudents(prev => prev.map(s => (s.id === id ? { ...s, ...data } : s)));
-      setEditId(null);
-      loadStudents(); // background reconcile
-      toast.success('Changes saved');
-    } catch (err) {
-      toast.error(err?.response?.data?.error || 'Could not save changes.');
-    }
-  }
+  const [showAdd, setShowAdd] = useState(false);
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
   const schoolsForCountry = fCountry ? schools.filter(s => s.countryId === fCountry) : schools;
 
   return (
     <div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>Create a student. Each student must be linked to a school and class.</p>
+      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>Each student is linked to a school and class. Open any student for full details, edit and delete.</p>
+        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Student'}</button>
+      </div>
 
+      {showAdd && (
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         {/* Cascade: Country → School → Class */}
         <div className="flex gap-2 flex-wrap">
@@ -124,64 +127,48 @@ export default function StudentsAdmin() {
           <input placeholder="Mother name" value={f.motherName} onChange={e => setF({ ...f, motherName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
           <input placeholder="Mother contact" value={f.motherContact} onChange={e => setF({ ...f, motherContact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Student'}</button>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save student'}</button>
       </form>
+      )}
 
-      {/* Filters */}
+      {/* Search + filters */}
       <div className="flex items-center gap-3 flex-wrap mb-3">
-        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setFSchool(''); }} className={inp} style={{ borderColor: 'var(--line)' }}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
+        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setFSchool(''); setFClass(''); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
           <option value="">All countries</option>
           {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <select value={fSchool} onChange={e => setFSchool(e.target.value)} className={inp} style={{ borderColor: 'var(--line)' }}>
+        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setFClass(''); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
           <option value="">All schools</option>
           {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{students.length} students</span>
+        <select value={fClass} onChange={e => { setFClass(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }} disabled={!fSchool}>
+          <option value="">All classes</option>
+          {filterClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        <span className="badge badge-info text-xs">{total != null ? total : students.length} students</span>
       </div>
 
       <div className="space-y-2">
         {students.map(st => (
           <div key={st.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            {editId === st.id ? (
-              <div className="grid gap-2">
-                <div className="flex gap-2 flex-wrap">
-                  <input value={editF.fullName} onChange={e => setEditF({ ...editF, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Name" />
-                  <DateField value={editF.birthday} onChange={v => setEditF({ ...editF, birthday: v })} max={new Date().toISOString().slice(0,10)} placeholder="Birthday" />
-                  <input value={editF.phone} onChange={e => setEditF({ ...editF, phone: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Phone" />
-                </div>
-                <div className="flex gap-2 flex-wrap">
-                  <input value={editF.fatherName} onChange={e => setEditF({ ...editF, fatherName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Father name" />
-                  <input value={editF.fatherContact} onChange={e => setEditF({ ...editF, fatherContact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Father contact" />
-                </div>
-                <div className="flex gap-2 flex-wrap">
-                  <input value={editF.motherName} onChange={e => setEditF({ ...editF, motherName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Mother name" />
-                  <input value={editF.motherContact} onChange={e => setEditF({ ...editF, motherContact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Mother contact" />
-                </div>
-                <div className="flex gap-2">
-                  <button onClick={() => saveEdit(st.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
-                  <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
-                </div>
+            <div className="flex items-center justify-between flex-wrap gap-2">
+              <div>
+                <strong className="text-ink text-sm">{st.fullName}</strong>
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
+                  {st.classLevel?.school?.name ? `🏫 ${st.classLevel.school.name}` : ''} {st.classLevel?.name ? `· ${st.classLevel.name}` : ''}
+                  {st.phone ? ` · ${st.phone}` : ''}
+                </span>
               </div>
-            ) : (
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <div>
-                  <strong className="text-ink text-sm">{st.fullName}</strong>
-                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                    {st.classLevel?.school?.name ? `🏫 ${st.classLevel.school.name}` : ''} {st.classLevel?.name ? `· ${st.classLevel.name}` : ''}
-                    {st.phone ? ` · ${st.phone}` : ''}
-                  </span>
-                </div>
-                <div className="flex gap-2">
-                  <a href={`/student/${st.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-                  <button onClick={() => startEdit(st)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                  <button onClick={() => remove(st.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-                </div>
-              </div>
-            )}
+              <a href={`/student/${st.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
+            </div>
           </div>
         ))}
+        {students.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No students found.</p>}
       </div>
+
+      <Pagination page={page} perPage={perPage} total={total}
+        onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
     </div>
   );
 }

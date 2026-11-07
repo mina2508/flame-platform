@@ -4,6 +4,7 @@ import DateField from '../DateField.jsx';
 import LocationPicker from './LocationPicker.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
+import Pagination from './Pagination.jsx';
 
 // Known school log types — mirrors the server's /logs/types/school response.
 // Used as a safety fallback so the "Add Log / Task" dropdown is never empty
@@ -27,12 +28,31 @@ export default function SchoolManager({ open: openProp, onToggle }) {
   const [expanded, setExpanded] = useState(null);
   const [form, setForm] = useState({ name: '', city: '', address: '', phone: '', email: '', countryId: '', latitude: null, longitude: null });
   const [busy, setBusy] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  // filter + search + pagination
+  const [fCountry, setFCountry] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
 
-  async function load() {
-    setSchools((await api.get('/schools')).data);
-    setCountries((await api.get('/countries')).data);
+  async function loadSchools(country = fCountry, pg = page, pp = perPage, term = q) {
+    const params = new URLSearchParams({ page: pg, perPage: pp });
+    if (country) params.append('countryId', country);
+    if (term) params.append('q', term);
+    const { data } = await api.get('/schools?' + params.toString());
+    if (Array.isArray(data)) { setSchools(data); setTotal(null); }
+    else { setSchools(data.items || []); setTotal(data.total ?? null); }
   }
-  useEffect(() => { load(); }, []);
+  async function loadCountries() { setCountries((await api.get('/countries')).data); }
+  const load = () => { loadSchools(); loadCountries(); };
+  useEffect(() => { loadCountries(); }, []);
+  useEffect(() => { loadSchools(); }, [fCountry, page, perPage]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else loadSchools(fCountry, 1, perPage, q); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   async function addSchool(e) {
     e.preventDefault();
@@ -42,9 +62,9 @@ export default function SchoolManager({ open: openProp, onToggle }) {
     setBusy(true);
     try {
       const { data } = await api.post('/schools', form);
-      setSchools(prev => [...prev, data]);
+      setSchools(prev => [data, ...prev.filter(s => s.id !== data.id)]);
       setForm({ name: '', city: '', address: '', phone: '', email: '', countryId: '', latitude: null, longitude: null });
-      load(); // background reconcile (brings nested relations / classes)
+      loadSchools(fCountry, 1, perPage, q); // background reconcile (brings nested relations / classes)
       toast.success('School created');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not create school.');
@@ -52,28 +72,23 @@ export default function SchoolManager({ open: openProp, onToggle }) {
       setBusy(false);
     }
   }
-  async function removeSchool(id) {
-    if (!(await confirmDialog({ message: 'Delete this school? This can\u2019t be undone.' }))) return;
-    const prev = schools;
-    setSchools(schools.filter(s => s.id !== id));
-    try { await api.delete(`/schools/${id}`); toast.success('Deleted'); }
-    catch { setSchools(prev); toast.error('Could not delete.'); }
-  }
-
-  const [fCountry, setFCountry] = useState('');
-  const filteredSchools = fCountry ? schools.filter(s => s.countryId === fCountry) : schools;
+  const filteredSchools = schools;
   const inp = "border rounded-xl px-3 py-2 text-sm";
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
       <button onClick={toggleOpen} className="w-full text-left font-serif text-lg text-ink flex justify-between items-center" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
         <span>Schools</span>
-        <span className="text-sm" style={{ color: 'var(--muted)' }}>{schools.length} items {open ? '▲' : '▼'}</span>
+        <span className="text-sm" style={{ color: 'var(--muted)' }}>{total ?? schools.length} items {open ? '▲' : '▼'}</span>
       </button>
 
       {open && (
         <div className="mt-4 space-y-4">
-          {/* Add school */}
+          <div className="flex items-center justify-end">
+            <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add School'}</button>
+          </div>
+          {/* Add school (toggled) */}
+          {showAdd && (
           <form onSubmit={addSchool} className="grid gap-2 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
             <div className="flex gap-2 flex-wrap">
               <input placeholder="School name *" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={`${inp} flex-1 min-w-[140px]`} style={{ borderColor: 'var(--line)' }} required />
@@ -97,16 +112,18 @@ export default function SchoolManager({ open: openProp, onToggle }) {
               cityHint={form.city}
               countryHint={countries.find(c => c.id === form.countryId)?.name || ''}
             />
-            <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add School'}</button>
+            <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save school'}</button>
           </form>
+          )}
 
-          {/* Filter */}
+          {/* Search + filter */}
           <div className="flex items-center gap-3 flex-wrap">
-            <select value={fCountry} onChange={e => setFCountry(e.target.value)} className={inp} style={{ borderColor: 'var(--line)' }}>
+            <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name, city, region…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
+            <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
               <option value="">All countries</option>
               {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <span className="badge badge-info text-xs">{filteredSchools.length} schools</span>
+            <span className="badge badge-info text-xs">{total != null ? total : filteredSchools.length} schools</span>
           </div>
 
           {/* School list */}
@@ -123,12 +140,15 @@ export default function SchoolManager({ open: openProp, onToggle }) {
                 </button>
                 <div className="flex items-center gap-3 shrink-0">
                   <a href={`/school/${s.id}`} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>Details →</a>
-                  <button onClick={() => removeSchool(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                 </div>
               </div>
               {expanded === s.id && <SchoolDetail school={s} onChange={load} />}
             </div>
           ))}
+          {filteredSchools.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No schools found.</p>}
+
+          <Pagination page={page} perPage={perPage} total={total}
+            onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
         </div>
       )}
     </div>

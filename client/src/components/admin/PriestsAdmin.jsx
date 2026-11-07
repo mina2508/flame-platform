@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
-import { toast, confirmDialog } from '../Notify.jsx';
+import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
+import Pagination from './Pagination.jsx';
 
 export default function PriestsAdmin() {
   const [priests, setPriests] = useState([]);
@@ -12,20 +13,32 @@ export default function PriestsAdmin() {
   const today = new Date().toISOString().slice(0, 10);
   const [f, setF] = useState({ fullName: '', birthdate: '', nationality: 'Egyptian', nationalityOther: '', priestCountryId: '', schoolId: '', position: '', contact: '', email: '' });
 
+  // filter + search + pagination
   const [fCountry, setFCountry] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
 
   async function loadBase() {
     const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet('/schools')]);
     setCountries(c); setSchools(s);
   }
-  async function loadPriests(country = fCountry) {
-    const params = new URLSearchParams({ isPriest: 'true' });
+  async function loadPriests(country = fCountry, pg = page, pp = perPage, term = q) {
+    const params = new URLSearchParams({ isPriest: 'true', page: pg, perPage: pp });
     if (country) params.append('countryId', country);
-    setPriests((await api.get('/people?' + params.toString())).data);
+    if (term) params.append('q', term);
+    const { data } = await api.get('/people?' + params.toString());
+    if (Array.isArray(data)) { setPriests(data); setTotal(null); }
+    else { setPriests(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { loadBase(); }, []);
-  useEffect(() => { loadPriests(); }, [fCountry]);
-  const load = () => { loadBase(); loadPriests(); };
+  useEffect(() => { loadPriests(); }, [fCountry, page, perPage]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else loadPriests(fCountry, 1, perPage, q); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   const [busy, setBusy] = useState(false);
 
@@ -47,7 +60,7 @@ export default function PriestsAdmin() {
       setPriests(prev => [data, ...prev.filter(p => p.id !== data.id)]);
       setF({ fullName: '', birthdate: '', nationality: 'Egyptian', nationalityOther: '', priestCountryId: '', schoolId: '', position: '', contact: '', email: '' });
       setFCountry('');
-      loadPriests(''); // background reconcile for nested relations
+      loadPriests('', 1, perPage, q); // background reconcile for nested relations
       toast.success('Priest added');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not add priest.');
@@ -55,33 +68,8 @@ export default function PriestsAdmin() {
       setBusy(false);
     }
   }
-  async function remove(id) {
-    if (!(await confirmDialog({ message: 'Delete this priest? This can\u2019t be undone.' }))) return;
-    const prev = priests;
-    setPriests(priests.filter(p => p.id !== id));
-    try { await api.delete(`/people/${id}`); toast.success('Deleted'); }
-    catch { setPriests(prev); toast.error('Could not delete.'); }
-  }
 
-  const [editId, setEditId] = useState(null);
-  const [editF, setEditF] = useState({});
-  function startEdit(p) {
-    setEditId(p.id);
-    setEditF({ fullName: p.fullName || '', birthdate: p.birthdate ? p.birthdate.slice(0,10) : '', nationality: p.nationality || '', priestCountryId: p.priestCountryId || '', schoolId: p.schoolId || '', position: p.position || 'Priest', contact: p.contact || '', email: p.email || '' });
-  }
-  async function saveEdit(id) {
-    const emErr = emailError(editF.email);
-    if (emErr) { toast.error(emErr); return; }
-    try {
-      const { data } = await api.patch(`/people/${id}`, { ...editF, birthdate: editF.birthdate || null, priestCountryId: editF.priestCountryId || null, schoolId: editF.schoolId || null });
-      setPriests(prev => prev.map(p => (p.id === id ? { ...p, ...data } : p)));
-      setEditId(null);
-      loadPriests(); // background reconcile
-      toast.success('Changes saved');
-    } catch (err) {
-      toast.error(err?.response?.data?.error || 'Could not save changes.');
-    }
-  }
+  const [showAdd, setShowAdd] = useState(false);
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
   const countryName = (id) => countries.find(c => c.id === id)?.name;
@@ -89,8 +77,12 @@ export default function PriestsAdmin() {
 
   return (
     <div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>A priest is mainly assigned to a country, can also serve as principal/teacher/resident, and may be linked to a school.</p>
+      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>A priest is mainly assigned to a country, can also serve as principal/teacher/resident. Open any priest for full details, edit and delete.</p>
+        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Priest'}</button>
+      </div>
 
+      {showAdd && (
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Priest name *" value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={{ borderColor: 'var(--line)' }} required />
@@ -128,16 +120,18 @@ export default function PriestsAdmin() {
           <input placeholder="Phone * (e.g. +233…)" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Priest'}</button>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save priest'}</button>
       </form>
+      )}
 
-      {/* Filter */}
+      {/* Search + filter */}
       <div className="flex items-center gap-3 flex-wrap mb-3">
-        <select value={fCountry} onChange={e => setFCountry(e.target.value)} className={inp} style={{ borderColor: 'var(--line)' }}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
+        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
           <option value="">All countries</option>
           {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{priests.length} priests</span>
+        <span className="badge badge-info text-xs">{total != null ? total : priests.length} priests</span>
       </div>
 
       <div className="space-y-2">
@@ -150,63 +144,29 @@ export default function PriestsAdmin() {
           if (p.classesTaught?.length > 0) roles.push(`Teaches ${p.classesTaught.map(c => c.name).join(', ')}`);
           return (
             <div key={p.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-              {editId === p.id ? (
-                <div className="grid gap-2">
-                  <div className="flex gap-2 flex-wrap">
-                    <input value={editF.fullName} onChange={e => setEditF({ ...editF, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Name" />
-                    <input value={editF.nationality} onChange={e => setEditF({ ...editF, nationality: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Nationality" />
-                    <DateField value={editF.birthdate} onChange={v => setEditF({ ...editF, birthdate: v })} max={today} placeholder="Birthdate" />
-                  </div>
-                  <div className="flex gap-2 flex-wrap">
-                    <select value={editF.priestCountryId} onChange={e => setEditF({ ...editF, priestCountryId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
-                      <option value="">Assigned country...</option>
-                      {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-                    </select>
-                    <select value={editF.schoolId} onChange={e => setEditF({ ...editF, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
-                      <option value="">School (optional)...</option>
-                      {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-                    </select>
-                    <select value={editF.position} onChange={e => setEditF({ ...editF, position: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
-                      <option value="Priest">Priest</option>
-                      <option value="Principal">Also Principal</option>
-                      <option value="Teacher">Also Teacher</option>
-                      <option value="Resident">Also Resident</option>
-                    </select>
-                  </div>
-                  <div className="flex gap-2 flex-wrap">
-                    <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
-                    <input type="email" value={editF.email} onChange={e => setEditF({ ...editF, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} placeholder="Email" />
-                  </div>
-                  <div className="flex gap-2">
-                    <button onClick={() => saveEdit(p.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
-                    <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
-                  </div>
+              <div className="flex items-center justify-between flex-wrap gap-2">
+                <div>
+                  <strong className="text-ink text-sm">⛪ {p.fullName}</strong>
+                  <AccountBadge person={p} />
+                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
+                    {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId) || ''}` : ''}
+                  </span>
+                  {roles.length > 0 && (
+                    <div className="flex flex-wrap gap-1 mt-1">
+                      {roles.map((r, i) => <span key={i} className="badge badge-good text-xs">{r}</span>)}
+                    </div>
+                  )}
                 </div>
-              ) : (
-                <div className="flex items-center justify-between flex-wrap gap-2">
-                  <div>
-                    <strong className="text-ink text-sm">⛪ {p.fullName}</strong>
-                    <AccountBadge person={p} />
-                    <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                      {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId) || ''}` : ''}
-                    </span>
-                    {roles.length > 0 && (
-                      <div className="flex flex-wrap gap-1 mt-1">
-                        {roles.map((r, i) => <span key={i} className="badge badge-good text-xs">{r}</span>)}
-                      </div>
-                    )}
-                  </div>
-                  <div className="flex gap-2">
-                    <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-                    <button onClick={() => startEdit(p)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                    <button onClick={() => remove(p.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-                  </div>
-                </div>
-              )}
+                <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
+              </div>
             </div>
           );
         })}
+        {priests.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No priests found.</p>}
       </div>
+
+      <Pagination page={page} perPage={perPage} total={total}
+        onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
     </div>
   );
 }

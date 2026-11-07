@@ -1,9 +1,10 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
-import { toast, confirmDialog } from '../Notify.jsx';
+import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
+import Pagination from './Pagination.jsx';
 
 // Residents (country-bound people). A resident may optionally live in a
 // Residence. If a residence is chosen, the country is taken from it and the
@@ -14,8 +15,13 @@ export default function ResidentsAdmin() {
   const [countries, setCountries] = useState([]);
   const [residences, setResidences] = useState([]);
   const [fCountry, setFCountry] = useState('');
+  const [q, setQ] = useState('');
+  const [page, setPage] = useState(1);
+  const [perPage, setPerPage] = useState(20);
+  const [total, setTotal] = useState(null);
   const [f, setF] = useState({ fullName: '', birthdate: '', priestCountryId: '', residenceId: '', address: '', contact: '', email: '' });
   const [busy, setBusy] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
   const today = new Date().toISOString().slice(0, 10);
 
   async function loadBase() {
@@ -24,12 +30,20 @@ export default function ResidentsAdmin() {
   }
   useEffect(() => { loadBase(); }, []);
 
-  async function loadResidents(country = fCountry) {
-    const params = new URLSearchParams({ type: 'Resident' });
+  async function loadResidents(country = fCountry, pg = page, pp = perPage, term = q) {
+    const params = new URLSearchParams({ type: 'Resident', page: pg, perPage: pp });
     if (country) params.append('countryId', country);
-    setResidents((await api.get('/people?' + params.toString())).data);
+    if (term) params.append('q', term);
+    const { data } = await api.get('/people?' + params.toString());
+    if (Array.isArray(data)) { setResidents(data); setTotal(null); }
+    else { setResidents(data.items || []); setTotal(data.total ?? null); }
   }
-  useEffect(() => { loadResidents(); }, [fCountry]);
+  useEffect(() => { loadResidents(); }, [fCountry, page, perPage]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else loadResidents(fCountry, 1, perPage, q); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   // When a residence is picked, inherit its country and disable the address.
   const chosenResidence = residences.find(r => r.id === f.residenceId) || null;
@@ -67,18 +81,11 @@ export default function ResidentsAdmin() {
       setResidents(prev => [data, ...prev.filter(p => p.id !== data.id)]);
       setF({ fullName: '', birthdate: '', priestCountryId: '', residenceId: '', address: '', contact: '', email: '' });
       setFCountry('');
-      loadResidents('');
+      loadResidents('', 1, perPage, q);
       loadBase(); // refresh residence resident-counts
       toast.success('Resident added');
     } catch (err) { toast.error(err.response?.data?.error || 'Could not add resident.'); }
     finally { setBusy(false); }
-  }
-  async function remove(id) {
-    if (!(await confirmDialog({ message: 'Delete this resident? This can\u2019t be undone.' }))) return;
-    const prev = residents;
-    setResidents(residents.filter(p => p.id !== id));
-    try { await api.delete(`/people/${id}`); loadBase(); toast.success('Deleted'); }
-    catch { setResidents(prev); toast.error('Could not delete.'); }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
@@ -88,11 +95,15 @@ export default function ResidentsAdmin() {
 
   return (
     <div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>
-        Residents belong to a country. Optionally attach a resident to a residence — then the country comes from that residence and the address is taken from it (no separate address needed).
-      </p>
+      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>
+          Residents belong to a country, optionally to a residence. Open any resident for full details, edit and delete.
+        </p>
+        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Resident'}</button>
+      </div>
 
-      {/* Create form */}
+      {/* Create form (toggled by the + Add button) */}
+      {showAdd && (
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Resident name *" value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1 min-w-[140px]`} style={{ borderColor: 'var(--line)' }} required />
@@ -127,16 +138,18 @@ export default function ResidentsAdmin() {
           <input placeholder="Phone * (e.g. +233…)" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add Resident'}</button>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save resident'}</button>
       </form>
+      )}
 
-      {/* Filter */}
+      {/* Search + filter */}
       <div className="flex items-center gap-3 flex-wrap mb-3">
-        <select value={fCountry} onChange={e => setFCountry(e.target.value)} className={inp} style={{ borderColor: 'var(--line)' }}>
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
+        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
           <option value="">All countries</option>
           {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{residents.length} residents</span>
+        <span className="badge badge-info text-xs">{total != null ? total : residents.length} residents</span>
       </div>
 
       {/* List */}
@@ -151,14 +164,14 @@ export default function ResidentsAdmin() {
                 {` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId)}`}
               </span>
             </div>
-            <div className="flex gap-2 shrink-0">
-              <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-              <button onClick={() => remove(p.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-            </div>
+            <a href={`/person/${p.id}`} className="text-xs font-bold shrink-0" style={{ color: 'var(--leaf)' }}>Details →</a>
           </div>
         ))}
-        {residents.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No residents yet.</p>}
+        {residents.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No residents found.</p>}
       </div>
+
+      <Pagination page={page} perPage={perPage} total={total}
+        onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
     </div>
   );
 }

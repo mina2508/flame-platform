@@ -23,7 +23,7 @@ export default function DatabaseAdmin({ section = 'people' }) {
   if (section === 'countries') {
     return (
       <div className="space-y-5">
-        <CrudSection title="🌍 Countries" endpoint="/countries" {...sec('countries')} fields={[
+        <CrudSection title="🌍 Countries" endpoint="/countries" detailBase="/country" {...sec('countries')} fields={[
           { key: 'name', label: 'Name' },
           { key: 'code', label: 'Code (GH/BI/GA)' },
           { key: 'defaultLanguage', label: 'Default language', type: 'select', options: [{ value: 'en', label: 'English' }, { value: 'fr', label: 'French' }] },

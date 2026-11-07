@@ -30,6 +30,9 @@ export default function UsersAdmin() {
   const [busy, setBusy] = useState(false);
   const [form, setForm] = useState(blank);
   const [notice, setNotice] = useState(null); // {name, tempPassword, emailed}
+  const [showAdd, setShowAdd] = useState(false);
+  const [q, setQ] = useState('');
+  const [fRole, setFRole] = useState('');
   // Server-side pagination (the /users endpoint returns {items,total,page,perPage}
   // when ?page/?perPage are sent).
   const [page, setPage] = useState(1);
@@ -52,9 +55,12 @@ export default function UsersAdmin() {
       .catch(() => setPeople([]));
   }, [linkPosition]);
 
-  async function load() {
+  async function load(pg = page, pp = perPage, term = q, role = fRole) {
+    const params = { page: pg, perPage: pp };
+    if (term) params.q = term;
+    if (role) params.role = role;
     const [u, s, co] = await Promise.all([
-      api.get('/users', { params: { page, perPage } }).then(r => r.data),
+      api.get('/users', { params }).then(r => r.data),
       cachedGet('/schools'),
       cachedGet('/countries'),
     ]);
@@ -63,7 +69,12 @@ export default function UsersAdmin() {
     else { setUsers(u.items || []); setTotal(u.total ?? null); }
     setSchools(s); setCountries(co);
   }
-  useEffect(() => { load(); }, [page, perPage]);
+  useEffect(() => { load(); }, [page, perPage, fRole]);
+  useEffect(() => {
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else load(1, perPage, q, fRole); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   const needsScope = form.roles.some(r => SCOPED.includes(r));
 
@@ -168,6 +179,11 @@ export default function UsersAdmin() {
         </div>
       )}
 
+      <div className="flex items-center justify-end mb-3">
+        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add User'}</button>
+      </div>
+
+      {showAdd && (
       <form onSubmit={add} className="p-4 rounded-2xl mb-4 space-y-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Full name" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required />
@@ -266,8 +282,19 @@ export default function UsersAdmin() {
         </div>
         {form.sendWelcomeEmail && <p className="text-xs" style={{ color: 'var(--muted)' }}>An email with the username and temporary password will be sent. The user sets a new password on first login.</p>}
 
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add User'}</button>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save user'}</button>
       </form>
+      )}
+
+      {/* Search + role filter */}
+      <div className="flex items-center gap-3 flex-wrap mb-3">
+        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name, username or email…" className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[200px]" style={{ borderColor: 'var(--line)' }} />
+        <select value={fRole} onChange={e => { setFRole(e.target.value); setPage(1); }} className="border rounded-xl px-3 py-2 text-sm" style={{ borderColor: 'var(--line)' }}>
+          <option value="">All roles</option>
+          {ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
+        </select>
+        <span className="badge badge-info text-xs">{total != null ? total : users.length} users</span>
+      </div>
 
       {/* User list */}
       <div className="space-y-2">

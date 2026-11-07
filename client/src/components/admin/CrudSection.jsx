@@ -4,7 +4,7 @@ import Pagination from './Pagination.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 
-export default function CrudSection({ title, endpoint, fields, open: openProp, onToggle }) {
+export default function CrudSection({ title, endpoint, fields, open: openProp, onToggle, detailBase, searchable = true }) {
   const [items, setItems] = useState([]);
   const [form, setForm] = useState({});
   const [showState, setShowState] = useState(false);
@@ -14,18 +14,30 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
   const [editId, setEditId] = useState(null);
   const [editForm, setEditForm] = useState({});
   const [busy, setBusy] = useState(false);
+  const [showAdd, setShowAdd] = useState(false);
+  const [q, setQ] = useState('');
   // Server-side pagination (endpoint returns {items,total,page,perPage} when
   // ?page/?perPage are sent; falls back to a plain array otherwise).
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(null);
+  // When detailBase is set, rows link to a detail page instead of inline edit/delete.
+  const hasDetail = !!detailBase;
 
-  async function load() {
-    const { data } = await api.get(endpoint, { params: { page, perPage } });
+  async function load(pg = page, pp = perPage, term = q) {
+    const params = { page: pg, perPage: pp };
+    if (term) params.q = term;
+    const { data } = await api.get(endpoint, { params });
     if (Array.isArray(data)) { setItems(data); setTotal(null); }
     else { setItems(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { load(); }, [page, perPage]);
+  useEffect(() => {
+    if (!show) return;
+    const t = setTimeout(() => { if (page !== 1) setPage(1); else load(1, perPage, q); }, 300);
+    return () => clearTimeout(t);
+    // eslint-disable-next-line
+  }, [q]);
 
   // Validate any field whose key looks like an email.
   function emailFieldError(obj) {
@@ -99,7 +111,17 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
       </button>
       {show && (
         <div className="mt-4 space-y-3">
-          <form onSubmit={add} className="flex gap-2 flex-wrap">
+          <div className="flex items-center gap-2 flex-wrap">
+            {searchable && (
+              <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search…"
+                className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[160px]" style={{ borderColor: 'var(--line)' }} />
+            )}
+            <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">
+              {showAdd ? 'Close' : `+ Add ${title.replace(/s$/, '')}`}
+            </button>
+          </div>
+          {showAdd && (
+          <form onSubmit={add} className="flex gap-2 flex-wrap p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
             {fields.map(f => (
               f.type === 'select' ? (
                 <select key={f.key} value={form[f.key] ?? ''} onChange={e => setForm({ ...form, [f.key]: e.target.value })}
@@ -113,8 +135,9 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
                   className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[120px]" style={{ borderColor: 'var(--line)' }} />
               )
             ))}
-            <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : '+ Add'}</button>
+            <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save'}</button>
           </form>
+          )}
           <div className="overflow-x-auto">
             <table className="w-full text-sm">
               <thead>
@@ -150,9 +173,15 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
                     ) : (
                       <>
                         {fields.map(f => <td key={f.key} className="px-2 py-2">{String(item[f.key] ?? '').slice(0, 40)}</td>)}
-                        <td className="px-2 py-2 whitespace-nowrap">
-                          <button onClick={() => startEdit(item)} className="text-xs font-bold mr-2" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                          <button onClick={() => remove(item.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                        <td className="px-2 py-2 whitespace-nowrap text-right">
+                          {hasDetail ? (
+                            <a href={`${detailBase}/${item.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
+                          ) : (
+                            <>
+                              <button onClick={() => startEdit(item)} className="text-xs font-bold mr-2" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
+                              <button onClick={() => remove(item.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                            </>
+                          )}
                         </td>
                       </>
                     )}
