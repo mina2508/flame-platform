@@ -215,14 +215,14 @@ Legend for validation: **✅** implemented & matches requirement · **⚠️** w
 
 ---
 
-## KNOWN DEVIATIONS / GAPS to acknowledge before running
+## STATUS OF DEVIATIONS / GAPS (after fixes)
 
-1. **Public page replaced by login-gate** (C4) — intentional owner decision; the spec's logged-out public page (3 news titles) is not present.
-2. **Teacher "login only if a flag is on"** (§3) — **not enforced**; flagless teachers can still log in. Flags gate form submission only. (Owner agreed to leave login open.)
-3. **Phone required for priest/resident/team member** (§2) — not enforced in person forms (optional).
-4. **"Exactly 1 principal" per school** (§2) — not hard-enforced.
-5. **Country default-language field** (§2) / **per-post language tag** (§5/§7) — verify presence in the forms; may be partial.
-6. **Teacher "insert timetable"** — per spec a teacher CANNOT upload a timetable; test step adjusted to resident/priest/admin.
+1. **Public page replaced by login-gate** (C4) — **agreed deviation** (owner: everything gated, login is the landing page). The spec's logged-out public page (3 news titles) is intentionally not present.
+2. **Teacher "login only if a flag is on"** (§3) — **intentionally left open** (owner): flagless teachers can still log in; flags gate form submission only.
+3. **Phone required + country format for priest/resident/servant** (§2) — ✅ **FIXED**: backend enforces required + validates/normalizes against the country's phone code (e.g. +233); person forms mark Phone required.
+4. **"Exactly 1 principal" per school** (§2) — ✅ **FIXED**: creating/assigning a 2nd principal to a school is rejected (409).
+5. **Country default language** (§2/§5) — ✅ **FIXED**: Country has a Default language (EN/FR) + phone code; on login the user's country language becomes their UI default (unless they picked one manually). *Per-post language tag (§7) remains minor/optional — news still saves without an explicit tag.*
+6. **Teacher "insert timetable"** — per spec a teacher CANNOT upload a timetable (resident/priest/admin do; teacher views). Teacher **can take attendance** (timetable-driven). Test steps reflect this.
 7. **Attendance** is implemented though the spec lists it as "later"; it works and is role/scope gated.
 
 Everything else in the plan is implemented and matches the requirements.

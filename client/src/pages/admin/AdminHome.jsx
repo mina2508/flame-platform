@@ -93,7 +93,11 @@ export default function AdminHome() {
 
       <Suspense fallback={<Fallback />}>
         {/* ── Management (admin) ── */}
-        {active.id === 'database' && <DatabaseAdmin />}
+        {active.id === 'people' && <DatabaseAdmin section="people" />}
+        {active.id === 'countries' && <DatabaseAdmin section="countries" />}
+        {active.id === 'schools' && <DatabaseAdmin section="schools" />}
+        {/* Legacy: old ?tab=database still lands on People. */}
+        {active.id === 'database' && <DatabaseAdmin section="people" />}
         {active.id === 'users' && <UsersAdmin />}
         {active.id === 'form' && <FormBuilder />}
         {active.id === 'applications' && <ApplicationsAdmin />}

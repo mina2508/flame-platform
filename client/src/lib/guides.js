@@ -82,13 +82,29 @@ const GUIDES = {
   }),
 
   // ── Admin / management sections ──
-  database: (roles) => {
-    const g = mk(roles);
-    g.canDo.push('Set things up in order: Countries → Schools (+ classes) → People → Content.');
-    g.canDo.push('Add and edit countries, schools, classes, teachers, students, priests, servants and more.');
-    g.canDo.push('Each section shows how many items it holds — click to expand it.');
-    return { icon: '🗄️', title: 'Database', intro: 'The structural backbone of the platform.', ...g };
-  },
+  people: () => ({
+    icon: '👥', title: 'People',
+    intro: 'Everyone in the service — add, edit, and open any person for full details.',
+    canDo: [
+      'Manage teachers, students, priests, servants, workers, residents and the medical team.',
+      'Open any person to see their details and related records, and edit them there.',
+    ],
+    cantDo: [],
+  }),
+  countries: () => ({
+    icon: '🌍', title: 'Countries',
+    intro: 'The countries you serve (set these up first).',
+    canDo: ['Add/edit countries with their code, default language and phone code; manage residences.'],
+    cantDo: [],
+  }),
+  schools: () => ({
+    icon: '🏫', title: 'Schools',
+    intro: 'Schools, their classes and map location.',
+    canDo: ['Add/edit schools and their classes; open a school to see students, teachers, missions, timetable and logs.'],
+    cantDo: [],
+  }),
+  // Legacy alias.
+  database: (roles) => GUIDES.people(roles),
 
   users: () => ({
     icon: '👥', title: 'Users & Roles',

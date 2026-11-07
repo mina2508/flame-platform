@@ -120,22 +120,83 @@ function StudentView({ d }) {
 }
 
 function SchoolView({ d }) {
+  const c = d.counts || {};
   return (
-    <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
-      <p className="eyebrow">School</p>
-      <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
-      <Rows rows={[
-        ['Country', d.country],
-        ['City / Region', [d.city, d.region].filter(Boolean).join(', ')],
-        ['Address', d.address],
-        ['Phone', d.phone],
-        ['Email', d.email],
-        ['Classes', d.classes?.map((c) => c.name).join(', ')],
-        ['People', d.peopleCount != null ? d.peopleCount : null],
-        ['Status', d.active ? 'Active' : 'Inactive'],
-      ]} />
+    <div className="space-y-4">
+      {/* Summary card */}
+      <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+        <p className="eyebrow">School</p>
+        <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
+        <Rows rows={[
+          ['Country', d.country],
+          ['City / Region', [d.city, d.region].filter(Boolean).join(', ')],
+          ['Address', d.address],
+          ['Phone', d.phone],
+          ['Email', d.email],
+          ['Status', d.active ? 'Active' : 'Inactive'],
+        ]} />
+        {/* Quick counts */}
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4">
+          {[['Students', c.students], ['Teachers', c.teachers], ['Classes', c.classes],
+            ['Country staff', c.countryStaff], ['Missions', c.missions], ['Logs', c.logs]].map(([label, n]) => (
+            <div key={label} className="rounded-xl border p-3 text-center" style={{ borderColor: 'var(--line)', background: '#fffaf4' }}>
+              <span className="block font-black text-xl" style={{ color: 'var(--flame-deep)' }}>{n ?? '—'}</span>
+              <span className="block text-xs" style={{ color: 'var(--muted)' }}>{label}</span>
+            </div>
+          ))}
+        </div>
+      </div>
+
+      {/* Related sections */}
+      <RelatedList title="🎒 Students" items={d.students} to={(x) => `/student/${x.id}`}
+        addTo={d.canManage ? '/admin?tab=people' : null} addLabel="+ Add student" empty="No students yet." />
+      <RelatedList title="👩‍🏫 Teachers & staff" items={d.teachers} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+        addTo={d.canManage ? '/admin?tab=people' : null} addLabel="+ Add teacher" empty="No teachers yet." />
+      <RelatedList title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
+      <RelatedList title="🚩 Missions" items={d.missions} to={() => '/missions'} sub={(x) => x.status} empty="No missions touch this school." />
+
+      {/* Classes + timetable row */}
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+        <h3 className="font-serif text-ink text-lg mb-2">📚 Classes</h3>
+        <div className="flex flex-wrap gap-2">
+          {(d.classes || []).map((cl) => <span key={cl.id} className="badge badge-info text-xs">{cl.name}</span>)}
+          {!(d.classes || []).length && <span className="text-sm" style={{ color: 'var(--muted)' }}>No classes.</span>}
+        </div>
+        <div className="mt-3 text-sm">
+          <strong style={{ color: 'var(--ink)' }}>📅 Timetable:</strong>{' '}
+          {d.timetable
+            ? <EntityLink to="/admin?tab=timetables" label={`Active (v${d.timetable.version}) — open`} />
+            : <span style={{ color: 'var(--muted)' }}>none yet</span>}
+        </div>
+      </div>
     </div>
   );
+}
+
+// A drill-down list card with optional "+ Add related" button.
+function RelatedList({ title, items, to, sub, addTo, addLabel, empty }) {
+  return (
+    <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+      <div className="flex items-center justify-between gap-2 mb-2">
+        <h3 className="font-serif text-ink text-lg">{title} <span className="text-sm" style={{ color: 'var(--muted)' }}>({(items || []).length})</span></h3>
+        {addTo && <a href={addTo} className="pill-btn text-xs">{addLabel}</a>}
+      </div>
+      {(items || []).length ? (
+        <div className="flex flex-wrap gap-2">
+          {items.map((x) => (
+            <a key={x.id} href={to(x)} className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5"
+              style={{ borderColor: 'var(--line)', color: 'var(--ink)' }}>
+              {x.fullName || x.title || x.name}{sub && sub(x) ? <span style={{ color: 'var(--muted)' }}> · {sub(x)}</span> : null}
+            </a>
+          ))}
+        </div>
+      ) : <p className="text-sm" style={{ color: 'var(--muted)' }}>{empty}</p>}
+    </div>
+  );
+}
+
+function EntityLink({ to, label }) {
+  return <a href={to} style={{ color: 'var(--sky)', fontWeight: 600 }}>{label}</a>;
 }
 
 function NewsView({ d, onImg }) {

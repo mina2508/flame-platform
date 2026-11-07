@@ -6,31 +6,52 @@ import { can, hasRole } from '../lib/permissions.js';
 import GlobalSearch from './GlobalSearch.jsx';
 import { adminSectionsFor } from '../lib/adminSections.js';
 
-// Former public pages, now gated like everything else. Each carries an optional
-// capability key; links the current role can't use are hidden.
-const links = [
-  // "Home" is the dashboard (the landing page after login).
-  { to: '/', key: 'nav.home' },
-  { to: '/activities', key: 'nav.activities', cap: 'seeActivities' },
-  { to: '/news', key: 'nav.news', cap: 'seeNews' },
-  { to: '/curriculum', key: 'nav.curriculum', cap: 'seeCurriculum' },
-  { to: '/birthdays', key: 'nav.birthdays', cap: 'seeBirthdays' },
-  { to: '/missions', key: 'nav.missions', cap: 'seeMissions' },
-  { to: '/map', key: 'nav.map' },
+// Everyday browse destinations (former public pages). Capability-gated.
+const PUBLIC_LINKS = [
+  { to: '/', key: 'nav.home', label: 'Home' },
+  { to: '/activities', key: 'nav.activities', label: 'Activities', cap: 'seeActivities' },
+  { to: '/news', key: 'nav.news', label: 'News', cap: 'seeNews' },
+  { to: '/curriculum', key: 'nav.curriculum', label: 'Curriculum', cap: 'seeCurriculum' },
+  { to: '/birthdays', key: 'nav.birthdays', label: 'Birthdays', cap: 'seeBirthdays' },
+  { to: '/missions', key: 'nav.missions', label: 'Missions', cap: 'seeMissions' },
+  { to: '/map', key: 'nav.map', label: 'Map' },
 ];
+
+// How many items sit directly in the desktop bar before the rest fold into
+// "More ▾" (keeps the bar from overflowing on mid-width screens).
+const INLINE_MAX = 7;
 
 export default function Navbar() {
   const { user, logout } = useAuth();
   const { t, lang, setLang } = useI18n();
   const roles = user?.roles || [];
   const isAdmin = hasRole(roles, 'admin');
-  const visibleLinks = links.filter((l) => (!l.adminOnly || isAdmin) && (!l.cap || can(roles, l.cap)));
-  const adminSections = adminSectionsFor(roles);
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
-  const [open, setOpen] = useState(false);
-  const [adminOpen, setAdminOpen] = useState(false);
+  const [open, setOpen] = useState(false);      // mobile drawer
+  const [moreOpen, setMoreOpen] = useState(false); // desktop overflow
   const currentTab = new URLSearchParams(search).get('tab');
+
+  // One flat, equal list of destinations: browse links + admin sections.
+  const items = [
+    ...PUBLIC_LINKS
+      .filter((l) => !l.cap || can(roles, l.cap))
+      .map((l) => ({ id: l.to, label: t(l.key, l.label), to: l.to, kind: 'link' })),
+    ...adminSectionsFor(roles).map((s) => ({ id: s.id, label: s.label, to: `/admin?tab=${s.id}`, kind: 'tab' })),
+  ];
+
+  const isActive = (it) => it.kind === 'link'
+    ? pathname === it.to
+    : (pathname.startsWith('/admin') && currentTab === it.id);
+
+  const linkStyle = (active) => active
+    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff' }
+    : { color: 'var(--ink)' };
+
+  const inline = items.slice(0, INLINE_MAX);
+  const overflow = items.slice(INLINE_MAX);
+
+  function go(to) { setMoreOpen(false); setOpen(false); navigate(to); }
 
   const LangToggle = () => (
     <button onClick={() => setLang(lang === 'en' ? 'fr' : 'en')} className="px-2 py-1.5 rounded-full text-xs font-bold" style={{ color: 'var(--ink)', border: '1px solid var(--line)', background: 'transparent', cursor: 'pointer' }} title="Language">
@@ -38,19 +59,10 @@ export default function Navbar() {
     </button>
   );
 
-  const linkStyle = (active) => active
-    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff' }
-    : { color: 'var(--ink)' };
-
-  function goAdmin(id) {
-    setAdminOpen(false); setOpen(false);
-    navigate(id ? `/admin?tab=${id}` : '/admin');
-  }
-
   return (
     <header
       className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-3"
-      style={{ width: 'min(1180px, calc(100% - 20px))' }}
+      style={{ width: 'min(1320px, calc(100% - 20px))' }}
     >
       {/* Brand */}
       <Link to="/" className="glass-card flex items-center gap-2 px-3 py-2 shrink-0" style={{ borderRadius: 14 }}>
@@ -60,33 +72,30 @@ export default function Navbar() {
         <span className="font-serif font-bold hidden sm:inline" style={{ background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', letterSpacing: '0.02em' }}>FLAME</span>
       </Link>
 
-      {/* Desktop links */}
+      {/* Desktop: flat equal items + overflow */}
       <nav className="glass-card hidden lg:flex items-center gap-1 px-2 py-1.5" style={{ borderRadius: 999 }}>
-        {visibleLinks.map((l) => (
-          <Link key={l.to} to={l.to} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all" style={linkStyle(pathname === l.to)}>
-            {t(l.key)}
-          </Link>
+        {inline.map((it) => (
+          <button key={it.id} onClick={() => go(it.to)} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap"
+            style={{ border: 'none', cursor: 'pointer', ...linkStyle(isActive(it)) }}>
+            {it.label}
+          </button>
         ))}
 
-        {/* Unified admin/sections menu — the permission-filtered management tabs
-            now live here as peers of the former public pages. */}
-        {adminSections.length > 0 && (
+        {overflow.length > 0 && (
           <div className="relative">
-            <button
-              onClick={() => setAdminOpen((o) => !o)}
-              className="px-3 py-1.5 rounded-full text-sm font-bold transition-all"
-              style={linkStyle(pathname.startsWith('/admin'))}>
-              {t('nav.admin')} ▾
+            <button onClick={() => setMoreOpen((o) => !o)} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap"
+              style={{ border: 'none', cursor: 'pointer', ...linkStyle(overflow.some(isActive)) }}>
+              More ▾
             </button>
-            {adminOpen && (
+            {moreOpen && (
               <>
-                <div className="fixed inset-0 z-40" onClick={() => setAdminOpen(false)} />
-                <div className="glass-card absolute right-0 mt-2 p-2 w-60 z-50 flex flex-col gap-0.5" style={{ borderRadius: 16, maxHeight: '70vh', overflowY: 'auto' }}>
-                  {adminSections.map((s) => (
-                    <button key={s.id} onClick={() => goAdmin(s.id)}
+                <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
+                <div className="glass-card absolute right-0 mt-2 p-2 w-60 z-50 flex flex-col gap-0.5" style={{ borderRadius: 16, maxHeight: '72vh', overflowY: 'auto' }}>
+                  {overflow.map((it) => (
+                    <button key={it.id} onClick={() => go(it.to)}
                       className="px-3 py-2 rounded-xl text-sm font-bold text-left transition-all"
-                      style={currentTab === s.id && pathname.startsWith('/admin') ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent' }}>
-                      {s.label}
+                      style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                      {it.label}
                     </button>
                   ))}
                 </div>
@@ -101,36 +110,20 @@ export default function Navbar() {
       </nav>
 
       {/* Mobile hamburger */}
-      <button
-        onClick={() => setOpen(!open)}
-        className="glass-card lg:hidden grid place-items-center w-11 h-11 shrink-0"
-        style={{ borderRadius: 14, border: '1px solid var(--line)', cursor: 'pointer' }}
-        aria-label="Menu"
-      >
+      <button onClick={() => setOpen(!open)} className="glass-card lg:hidden grid place-items-center w-11 h-11 shrink-0"
+        style={{ borderRadius: 14, border: '1px solid var(--line)', cursor: 'pointer' }} aria-label="Menu">
         <span className="text-xl">{open ? '✕' : '☰'}</span>
       </button>
 
-      {/* Mobile menu */}
+      {/* Mobile drawer: the same flat list */}
       {open && (
         <nav className="glass-card lg:hidden absolute top-16 right-0 flex flex-col gap-1 p-3 w-64 z-50" style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
-          {visibleLinks.map((l) => (
-            <Link key={l.to} to={l.to} onClick={() => setOpen(false)} className="px-3 py-2 rounded-xl text-sm font-bold" style={linkStyle(pathname === l.to)}>
-              {t(l.key)}
-            </Link>
+          {items.map((it) => (
+            <button key={it.id} onClick={() => go(it.to)} className="px-3 py-2 rounded-xl text-sm font-bold text-left"
+              style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+              {it.label}
+            </button>
           ))}
-          {adminSections.length > 0 && (
-            <>
-              <div className="h-px my-1" style={{ background: 'var(--line)' }} />
-              <p className="px-3 text-xs font-bold" style={{ color: 'var(--muted)' }}>{t('nav.admin')}</p>
-              {adminSections.map((s) => (
-                <button key={s.id} onClick={() => goAdmin(s.id)}
-                  className="px-3 py-2 rounded-xl text-sm font-bold text-left"
-                  style={currentTab === s.id && pathname.startsWith('/admin') ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                  {s.label}
-                </button>
-              ))}
-            </>
-          )}
           <div className="h-px my-1" style={{ background: 'var(--line)' }} />
           <button onClick={() => { logout(); navigate('/login'); setOpen(false); }} className="px-3 py-2 rounded-xl text-sm font-bold text-left" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>{t('nav.logout')}</button>
           <button onClick={() => setLang(lang === 'en' ? 'fr' : 'en')} className="px-3 py-2 rounded-xl text-sm font-bold text-left" style={{ color: 'var(--ink)', border: 'none', background: 'none', cursor: 'pointer' }}>{lang === 'en' ? 'Français' : 'English'}</button>

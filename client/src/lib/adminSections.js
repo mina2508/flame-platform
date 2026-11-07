@@ -12,8 +12,11 @@ export function adminSectionsFor(roles) {
   const scopeIsManage = capScope(roles, 'uploadTimetable') !== 'view';
 
   return [
-    { id: 'database',     label: '🗄️ Database',              show: isAdmin,                          manage: true },
-    { id: 'users',        label: '👥 Users',                  show: can(roles, 'manageUsers'),        manage: true },
+    // "Database" is split into three real destinations.
+    { id: 'people',       label: '👥 People',                 show: isAdmin,                          manage: true },
+    { id: 'countries',    label: '🌍 Countries',              show: isAdmin,                          manage: true },
+    { id: 'schools',      label: '🏫 Schools',                show: isAdmin,                          manage: true },
+    { id: 'users',        label: '🔑 Users',                  show: can(roles, 'manageUsers'),        manage: true },
     // News & Activities are managed in-place on their own pages now (no separate tab).
     { id: 'form',         label: '📝 Application Form',       show: can(roles, 'manageForm'),         manage: true },
     { id: 'applications', label: '📨 Applications',           show: can(roles, 'manageApplications'), manage: true },
