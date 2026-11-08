@@ -11,10 +11,21 @@ import HolidaysPanel from './HolidaysPanel.jsx';
 // timetable. The active timetable powers Classroom Visitation pre-fill. Roles
 // with only 'view' scope (principal) see the grids but cannot upload.
 const DAY_NAMES = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
-const SAMPLE = `class,day,period,subject,teacher
-JHS 1,Monday,1,Mathematics,Ama Darko
+// The CSV header is FIXED and shown as a static, non-editable field. The user
+// only edits the data rows; we prepend this header before sending to the API.
+const CSV_HEADER = 'class,day,period,subject,teacher';
+// Sample = data rows only (no header — the header is the static field).
+const SAMPLE = `JHS 1,Monday,1,Mathematics,Ama Darko
 JHS 1,Monday,2,English,Ama Darko
 JHS 1,Tuesday,1,Science,Kofi Mensah`;
+
+// Drop a leading header line from pasted/uploaded CSV (so a user who includes
+// the header by habit doesn't get it duplicated — we always add our own).
+function stripHeader(text) {
+  const lines = String(text).replace(/\r\n/g, '\n').replace(/\r/g, '\n').split('\n');
+  if (lines.length && /^\s*class\s*,/i.test(lines[0])) lines.shift();
+  return lines.join('\n');
+}
 
 export default function Timetables() {
   const { user } = useAuth();
@@ -55,23 +66,26 @@ export default function Timetables() {
     const f = e.target.files?.[0];
     if (!f) return;
     const reader = new FileReader();
-    reader.onload = () => { setCsv(String(reader.result || '')); setPreview(null); };
+    reader.onload = () => { setCsv(stripHeader(String(reader.result || ''))); setPreview(null); };
     reader.readAsText(f);
   }
+
+  // Combine the fixed header with the user's data rows for the API.
+  const fullCsv = () => `${CSV_HEADER}\n${csv}`;
 
   async function doPreview() {
     setErr(''); setMsg(''); setBusy(true); setPreview(null);
     try {
-      const { data } = await api.post('/timetables/preview', { schoolId, csv });
+      const { data } = await api.post('/timetables/preview', { schoolId, csv: fullCsv() });
       setPreview(data);
     } catch (e) { setErr(e.response?.data?.error || 'Preview failed'); }
     finally { setBusy(false); }
   }
 
-  async function doSave(force = false) {
+  async function doSave() {
     setErr(''); setMsg(''); setBusy(true);
     try {
-      const { data } = await api.post(`/timetables${force ? '?force=1' : ''}`, { schoolId, csv });
+      const { data } = await api.post('/timetables', { schoolId, csv: fullCsv() });
       setMsg(`Saved: ${data.saved || 0} new, ${data.updated || 0} updated.${data.warnings?.length ? ` ${data.warnings.length} warning(s).` : ''}`);
       toast.success(`Timetable saved (${data.saved || 0} new, ${data.updated || 0} updated)`);
       setCsv(''); setPreview(null); if (fileRef.current) fileRef.current.value = '';
@@ -80,7 +94,7 @@ export default function Timetables() {
       const d = e.response?.data;
       if (d?.errors?.length || d?.parseErrors?.length) {
         setPreview({ rows: [], parseErrors: d.parseErrors || [], errors: d.errors || [], warnings: d.warnings || [], summary: {} });
-        setErr('Validation failed — fix errors or Save anyway.');
+        setErr('Validation failed — fix the errors below, then Save.');
       } else setErr(d?.error || 'Save failed');
     } finally { setBusy(false); }
   }
@@ -105,7 +119,7 @@ export default function Timetables() {
             Add rows with dropdowns for class and teacher — no CSV needed.
           </p>
         </div>
-        <TimetableBuilder />
+        <TimetableBuilder onSaved={() => loadList(schoolId)} />
       </div>
 
       {/* Holidays — per-country date ranges that block attendance. */}
@@ -135,30 +149,36 @@ export default function Timetables() {
         </div>
 
         {canUpload && (
-          <div className="space-y-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+          <div className="space-y-3 p-3 rounded-xl" style={{ background: '#fff6ef', border: '2px solid var(--flame)' }}>
             <div className="flex items-center gap-2 flex-wrap">
               <input ref={fileRef} type="file" accept=".csv,text/csv" onChange={onFile} className="text-sm" />
               <button className="text-xs underline" style={{ color: 'var(--muted)', cursor: 'pointer', background: 'none', border: 'none' }}
                 onClick={() => setCsv(SAMPLE)}>Insert sample</button>
             </div>
-            <textarea className={inp + ' w-full font-mono'} style={{ ...st, minHeight: 120 }} value={csv}
-              onChange={(e) => { setCsv(e.target.value); setPreview(null); }}
-              placeholder="class,day,period,subject,teacher" />
+            {/* Fixed, non-editable header. Users only edit the data rows below. */}
+            <div>
+              <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--flame-deep)' }}>Columns (fixed)</span>
+              <div className="w-full font-mono text-sm px-3 py-2 rounded-xl select-none"
+                style={{ background: 'rgba(240,74,24,0.10)', border: '1px solid var(--flame)', color: 'var(--flame-deep)', fontWeight: 700 }}
+                aria-readonly="true">
+                {CSV_HEADER}
+              </div>
+            </div>
+            <div>
+              <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Data rows</span>
+              <textarea className={inp + ' w-full font-mono'} style={{ ...st, minHeight: 120 }} value={csv}
+                onChange={(e) => { setCsv(e.target.value); setPreview(null); }}
+                placeholder={'JHS 1,Monday,1,Mathematics,Ama Darko'} />
+            </div>
             <div className="flex items-center gap-2 flex-wrap">
               <button disabled={!csv || !schoolId || busy} onClick={doPreview}
                 className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)', opacity: (!csv || busy) ? 0.5 : 1 }}>
                 Validate
               </button>
-              <button disabled={!csv || !schoolId || busy || hasErrors} onClick={() => doSave(false)}
+              <button disabled={!csv || !schoolId || busy || hasErrors} onClick={doSave}
                 className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: 'none', background: 'var(--flame)', color: '#fff', opacity: (!csv || busy || hasErrors) ? 0.5 : 1 }}>
                 Save timetable
               </button>
-              {hasErrors && (
-                <button disabled={busy} onClick={() => doSave(true)}
-                  className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: '1px solid var(--danger)', background: 'transparent', color: 'var(--danger)' }}>
-                  Save anyway
-                </button>
-              )}
             </div>
           </div>
         )}
@@ -204,7 +224,8 @@ export default function Timetables() {
             {list.map((t) => (
               <li key={t.id} className="flex items-center justify-between gap-2 p-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
                 <span style={{ color: 'var(--ink)' }}>
-                  v{t.version} · {t.rowCount} rows · {String(t.createdAt || '').slice(0, 10)}
+                  <strong>🏫 {t.schoolName || 'School'}</strong> · {t.className || 'Unassigned class'}
+                  <span className="ml-2" style={{ color: 'var(--muted)' }}>{t.rowCount} slots</span>
                   {t.active && <span className="ml-2 px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--flame)', color: '#fff' }}>Active</span>}
                 </span>
                 <span className="flex gap-2">

@@ -15,7 +15,7 @@ const DAYS = [
 
 const emptyRow = () => ({ classId: '', day: 1, period: 1, subject: '', teacherId: '' });
 
-export default function TimetableBuilder() {
+export default function TimetableBuilder({ onSaved } = {}) {
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
   const [classes, setClasses] = useState([]);
@@ -72,6 +72,7 @@ export default function TimetableBuilder() {
       const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows });
       toast.success(`Saved ${data?.saved || 0} new, ${data?.updated || 0} updated`);
       setRows([emptyRow()]);
+      onSaved?.(); // refresh the parent "Saved timetables" list immediately
     } catch (e) {
       const d = e.response?.data;
       const parse = Array.isArray(d?.parseErrors) ? d.parseErrors.join('; ') : '';
