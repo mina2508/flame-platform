@@ -146,11 +146,6 @@ export default function UsersAdmin() {
     setNotice({ name: user.name, tempPassword: data.tempPassword, emailed: false });
     toast.success('Password reset');
   }
-  async function setScope(user, kind, id) {
-    const key = kind === 'school' ? 'schoolIds' : 'countryIds';
-    const next = toggle(user[key] || [], id);
-    await api.patch(`/users/${user.id}`, { [key]: next }); load(); toast.success('Scope updated');
-  }
   async function remove(id) { if (await confirmDialog({ message: 'Delete this user? This can\u2019t be undone.' })) { await api.delete(`/users/${id}`); load(); toast.success('Deleted'); } }
 
   const inp = "border rounded-xl px-3 py-2 text-sm flex-1 min-w-[120px]";
@@ -335,22 +330,22 @@ export default function UsersAdmin() {
                   </button>
                 ))}
               </div>
-              {uScoped && (
-                <div className="mt-2 grid gap-1.5">
-                  <div className="flex flex-wrap gap-1 items-center">
-                    <span className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>Countries:</span>
-                    {countries.map(co => (
-                      <button key={co.id} onClick={() => setScope(u, 'country', co.id)} className="px-2 py-0.5 rounded-full text-xs"
-                        style={(u.countryIds || []).includes(co.id) ? { background: 'var(--sky)', color: '#fff', border: 'none', cursor: 'pointer' } : { background: '#eef3f6', color: 'var(--muted)', border: 'none', cursor: 'pointer' }}>{co.name}</button>
-                    ))}
-                  </div>
-                  <div className="flex flex-wrap gap-1 items-center">
-                    <span className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>Schools:</span>
-                    {schools.map(s => (
-                      <button key={s.id} onClick={() => setScope(u, 'school', s.id)} className="px-2 py-0.5 rounded-full text-xs"
-                        style={(u.schoolIds || []).includes(s.id) ? { background: 'var(--sky)', color: '#fff', border: 'none', cursor: 'pointer' } : { background: '#eef3f6', color: 'var(--muted)', border: 'none', cursor: 'pointer' }}>{s.name}</button>
-                    ))}
-                  </div>
+              {/* Scope is derived from the linked person — show only THIS user's
+                  own assigned country/school (read-only), and only if set. */}
+              {uScoped && ((u.countryIds || []).length > 0 || (u.schoolIds || []).length > 0) && (
+                <div className="mt-2 flex flex-wrap gap-1.5 items-center">
+                  {(u.countryIds || []).map(cid => {
+                    const co = countries.find(c => c.id === cid);
+                    return co ? (
+                      <span key={cid} className="px-2 py-0.5 rounded-full text-xs" style={{ background: '#eef3f6', color: 'var(--ink)' }}>🌍 {co.name}</span>
+                    ) : null;
+                  })}
+                  {(u.schoolIds || []).map(sid => {
+                    const s = schools.find(x => x.id === sid);
+                    return s ? (
+                      <span key={sid} className="px-2 py-0.5 rounded-full text-xs" style={{ background: '#eef3f6', color: 'var(--ink)' }}>🏫 {s.name}</span>
+                    ) : null;
+                  })}
                 </div>
               )}
             </div>
