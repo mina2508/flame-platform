@@ -16,6 +16,8 @@
 //   • Original English is cached on the node so toggling back is lossless.
 // ─────────────────────────────────────────────────────────────────────────
 
+import { FR_AUTO } from './frAuto.js';
+
 // EN → FR dictionary. Keys are matched against the *trimmed* text of a node.
 // Longer phrases first isn't required (we match whole trimmed strings), but we
 // also do a token pass for mixed-content lines (see translateText).
@@ -261,6 +263,8 @@ export const FR = {
     "Un prêtre est principalement affecté à un pays, peut aussi être directeur/enseignant/résident, et peut être lié à une école.",
   'Principal': 'Directeur', 'Resident': 'Résident', 'Servant': 'Serviteur',
   'Available': 'Disponible', 'Unavailable': 'Indisponible', 'Content': 'Contenu',
+  // Batch-2 auto-extracted strings (frAuto.js) merged in for full coverage.
+  ...FR_AUTO,
 };
 
 // Prefix patterns: for text nodes whose English part is a fixed label followed

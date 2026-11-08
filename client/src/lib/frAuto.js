@@ -1,0 +1,248 @@
+// ─────────────────────────────────────────────────────────────────────────
+// Auto-generated French dictionary (batch 2). Merged into the FR map in
+// autoTranslate.js. These were extracted from every client component so the
+// French UI has full coverage with ZERO runtime cost (static local lookup —
+// no network, no latency). Keep adding here if new English strings appear.
+// Code-fragment false-positives from the extractor were filtered out.
+// ─────────────────────────────────────────────────────────────────────────
+export const FR_AUTO = {
+  // common / entities
+  'Deleted': 'Supprimé', 'Birthdate': 'Date de naissance', 'All countries': 'Tous les pays',
+  'All schools': 'Toutes les écoles', 'All classes': 'Toutes les classes', 'All roles': 'Tous les rôles',
+  'Details →': 'Détails →', 'Subject': 'Matière', 'Could not delete.': 'Suppression impossible.',
+  'Changes saved': 'Modifications enregistrées', '🔍 Search by name…': '🔍 Rechercher par nom…',
+  'Day': 'Jour', 'Nationality': 'Nationalité', 'Visits': 'Visites', 'Select…': 'Sélectionner…',
+  'Saved offline — will sync when back online': 'Enregistré hors ligne — sera synchronisé une fois en ligne',
+  'Attended': 'Présents', 'Clear': 'Effacer', '(optional)': '(facultatif)',
+  'Phone * (e.g. +233…)': 'Téléphone * (ex. +233…)', 'Covered': 'Couvert', 'Done %': '% fait',
+  'Per school': 'Par école', 'Student name *': "Nom de l'élève *", 'Birthday': 'Anniversaire',
+  'Father name': 'Nom du père', 'Father contact': 'Contact du père',
+  'Mother name': 'Nom de la mère', 'Mother contact': 'Contact de la mère',
+  '✎ Edit': '✎ Modifier', 'Class Grade': 'Niveau de classe', 'Reason': 'Motif',
+  'Title is required': 'Le titre est obligatoire', 'Country...': 'Pays...',
+  'School * ...': 'École * ...', 'Country * ...': 'Pays * ...', 'Class * ...': 'Classe * ...',
+  'Select existing': 'Sélectionner existant', 'Of days': 'Jours', 'Item': 'Élément', 'Week': 'Semaine',
+  'Summary is required.': 'Le résumé est obligatoire.', 'Date is required.': 'La date est obligatoire.',
+  'Student added': 'Élève ajouté', 'School * (required)...': 'École * (obligatoire)...',
+  "No flags = list record only (can't fill forms).": "Sans indicateur = fiche seule (ne peut pas saisir de formulaires).",
+  'Teacher name *': "Nom de l'enseignant *", 'Teacher added': 'Enseignant ajouté',
+  'e.g. Mathematics': 'ex. Mathématiques',
+  'Form flags (which forms this teacher may fill)': 'Indicateurs de formulaires (que cet enseignant peut saisir)',
+  'FLAME Function': 'FLAME Function', '🗑 Delete': '🗑 Supprimer', 'Row updated': 'Ligne mise à jour',
+  'FLAME Function · St. Paul Coptic Service': 'FLAME Function · Service copte Saint-Paul',
+  '✅ Active account': '✅ Compte actif', '⏳ Pending activation': '⏳ Activation en attente',
+  '○ No account': '○ Aucun compte', 'Account activated': 'Compte activé',
+  'Temp password not yet changed': 'Mot de passe temporaire pas encore changé',
+  'No platform account': 'Aucun compte sur la plateforme',
+  'Submitted Applications': 'Candidatures soumises',
+  'No applications yet. Submissions from the public "Apply" form will appear here.':
+    'Aucune candidature pour le moment. Les soumissions du formulaire public « Postuler » apparaîtront ici.',
+  '✕ Delete': '✕ Supprimer',
+
+  // attendance
+  'Pick a school, date, class and period, then check each student off. Once submitted the roster locks.':
+    "Choisissez une école, une date, une classe et une période, puis pointez chaque élève. Une fois soumise, la liste est verrouillée.",
+  'Select period…': 'Sélectionner une période…', 'Loading timetable…': "Chargement de l'emploi du temps…",
+  'No timetable periods for this class grade on that weekday. Set up the school timetable first (Timetables tab).':
+    "Aucune période d'emploi du temps pour ce niveau ce jour-là. Configurez d'abord l'emploi du temps (onglet Emplois du temps).",
+  'Loading roster…': 'Chargement de la liste…', 'No students in this class grade.': 'Aucun élève dans ce niveau.',
+  'Reason details': 'Détails du motif', 'Attendance submitted': 'Présence soumise',
+  'Attendance reports': 'Rapports de présence',
+  'Drill down from all countries to a single student. Rate counts present and late as attended.':
+    "Explorez de tous les pays jusqu'à un seul élève. Le taux compte présents et en retard comme présents.",
+  'Attendance rate': 'Taux de présence', 'No attendance records for this range.': 'Aucun enregistrement de présence pour cette période.',
+  'Rate': 'Taux', 'Cancel edit': "Annuler la modification", 'Defaulted to your country.': 'Défini sur votre pays par défaut.',
+  'No school link': "Aucun lien d'école",
+
+  // content editor
+  'Publish to public': 'Publier au public',
+  '— Public: visible to every logged-in user (and highlighted for everyone).':
+    '— Public : visible par tous les utilisateurs connectés (et mis en avant pour tous).',
+  'Auto-generated from logged activities/values/formation. Review, edit, then publish.':
+    'Généré automatiquement à partir des activités/valeurs/formations saisies. Vérifiez, modifiez, puis publiez.',
+  'Browse all': 'Tout parcourir',
+  'Search above (or Browse all) to find an existing item. To keep things fast, nothing loads until you ask.':
+    "Recherchez ci-dessus (ou Tout parcourir) pour trouver un élément existant. Pour rester rapide, rien ne se charge avant votre demande.",
+  'Hidden from public': 'Masqué du public', 'Open →': 'Ouvrir →', 'Discard': 'Abandonner',
+  'This draft will be removed.': 'Ce brouillon sera supprimé.', 'Draft discarded': 'Brouillon abandonné',
+  'Could not discard draft.': "Impossible d'abandonner le brouillon.",
+  'At least one photo is required for an activity': "Au moins une photo est requise pour une activité",
+  '🔍 Search…': '🔍 Rechercher…',
+
+  // database / people admin
+  '🧑‍🔧 Workers': '🧑‍🔧 Ouvriers', '🏠 Residents': '🏠 Résidents', '📄 PDF': '📄 PDF',
+  'Assignments saved': 'Attributions enregistrées', 'Application Form Builder': 'Constructeur de formulaire de candidature',
+  'Add, remove, or edit the fields shown on the public "Apply to FLAME Function" form.':
+    'Ajoutez, supprimez ou modifiez les champs du formulaire public « Postuler à FLAME Function ».',
+  'Required': 'Obligatoire', 'Min': 'Min', 'Max': 'Max', '+ Add Field': '+ Ajouter un champ',
+  'required': 'obligatoire', 'Options, comma-separated (e.g. Teacher, Servant, Other)':
+    'Options, séparées par des virgules (ex. Enseignant, Serviteur, Autre)',
+  'Field added': 'Champ ajouté', 'End (optional)': 'Fin (facultatif)',
+  '+ Add holiday': '+ Ajouter un jour férié', 'e.g. Independence Day': "ex. Jour de l'indépendance",
+  'Delete holiday': 'Supprimer le jour férié', 'Pick a country and a start date.': 'Choisissez un pays et une date de début.',
+  'Holiday added': 'Jour férié ajouté', 'Holiday removed': 'Jour férié supprimé',
+  '📍 Location on map': '📍 Emplacement sur la carte',
+  'Click anywhere on the map or drag the pin to set the exact school location.':
+    "Cliquez n'importe où sur la carte ou faites glisser le repère pour définir l'emplacement exact de l'école.",
+  'Clear location': "Effacer l'emplacement", 'Search in any language — e.g.': 'Recherchez dans toute langue — ex.',
+
+  // log forms
+  'Your role doesn\u2019t fill any log forms. You can still view logs and reports.':
+    "Votre rôle ne saisit aucun formulaire. Vous pouvez toujours consulter les journaux et rapports.",
+  'No questions configured yet.': 'Aucune question configurée pour le moment.',
+  'Log saved': 'Journal enregistré', 'Could not save this form': "Impossible d'enregistrer ce formulaire",
+  'Could not save this form.': "Impossible d'enregistrer ce formulaire.",
+  'This log will be removed.': 'Ce journal sera supprimé.', 'Removed': 'Supprimé',
+  'Could not remove log.': 'Impossible de supprimer le journal.',
+  'All form types': 'Tous les types de formulaires', 'Apply filters': 'Appliquer les filtres',
+  'No logs match these filters.': 'Aucun journal ne correspond à ces filtres.',
+  '‹ Prev': '‹ Préc', 'Next ›': 'Suiv ›',
+
+  // medical team
+  'Medical team members. Toggle availability — shown when selecting for missions.':
+    "Membres de l'équipe médicale. Basculez la disponibilité — affichée lors de la sélection pour les missions.",
+  'No members found.': 'Aucun membre trouvé.', '🔍 Search by name or specialty…': '🔍 Rechercher par nom ou spécialité…',
+  'Member added': 'Membre ajouté',
+
+  // missions
+  'Countries (start / end per country)': 'Pays (début / fin par pays)', '+ Add country': '+ Ajouter un pays',
+  'Schools to visit': 'Écoles à visiter',
+  'Participants — priests / servants (🟢 available · 👤 has account)':
+    'Participants — prêtres / serviteurs (🟢 disponible · 👤 a un compte)',
+  'No priests/servants found.': 'Aucun prêtre/serviteur trouvé.',
+  'Medical team (🟢 available / 🔴 not)': 'Équipe médicale (🟢 disponible / 🔴 non)',
+  '+ Create Mission': '+ Créer une mission', 'Status (all schools)': 'Statut (toutes les écoles)',
+  'every school': 'chaque école', 'Save mission (applies to all schools)': 'Enregistrer la mission (s\u2019applique à toutes les écoles)',
+  'Loading schools…': 'Chargement des écoles…', 'No schools on this mission.': 'Aucune école sur cette mission.',
+  'Participant mission logs': 'Journaux de mission des participants',
+  'No priests/servants/residents on this mission.': 'Aucun prêtre/serviteur/résident sur cette mission.',
+  'Country start': 'Début pays', 'Country end': 'Fin pays', 'Mission title': 'Titre de la mission',
+  'Enter mission type': 'Saisir le type de mission', 'Summary': 'Résumé',
+  'Mission log — what happened at this school…': "Journal de mission — ce qui s'est passé dans cette école…",
+  'Select at least one school to visit.': 'Sélectionnez au moins une école à visiter.',
+  'End date must be on or after the start date.': 'La date de fin doit être égale ou postérieure à la date de début.',
+  'Mission created': 'Mission créée', 'My Missions': 'Mes missions', 'No missions to show.': 'Aucune mission à afficher.',
+  'Your mission log': 'Votre journal de mission', 'Attachments (PDF, Word, or image)': 'Pièces jointes (PDF, Word ou image)',
+  'What did you do on this mission?': "Qu'avez-vous fait durant cette mission ?",
+  'Your log was saved': 'Votre journal a été enregistré', 'Previous': 'Précédent', 'Next': 'Suivant',
+
+  // morning assembly / misc create
+  'Create new': 'Créer', '— none —': '— aucun —', '+ Create & Select': '+ Créer et sélectionner',
+  'Position': 'Poste', 'Person created': 'Personne créée', 'Egyptian': 'Égyptien', 'Local': 'Local',
+  'School (optional)...': 'École (facultatif)...', 'Role (optional)...': 'Rôle (facultatif)...',
+  'Also Principal': 'Aussi directeur', 'Also Teacher': 'Aussi enseignant', 'Also Resident': 'Aussi résident',
+  'No priests found.': 'Aucun prêtre trouvé.', 'Priest name *': 'Nom du prêtre *',
+  'Nationality *': 'Nationalité *', 'Priest added': 'Prêtre ajouté',
+  '+ Create Morning Assembly': "+ Créer l'assemblée du matin", 'Select a school': 'Sélectionnez une école',
+  'Morning assembly saved': "Assemblée du matin enregistrée",
+  'These missions are completed and still need your log:': 'Ces missions sont terminées et attendent encore votre journal :',
+
+  // reports
+  '🖨 Print': '🖨 Imprimer', 'Colour key:': 'Légende des couleurs :', 'green ≥90%': 'vert ≥90 %',
+  'FLAME Report': 'Rapport FLAME', 'Logged': 'Saisi', 'Days not logged': 'Jours non saisis',
+  'Awareness': 'Sensibilisation', 'Checkup days': 'Jours de visite', 'Children checked': 'Enfants examinés',
+  'Sessions': 'Séances', 'Teachers attended': 'Enseignants présents', 'Count': 'Nombre',
+  "Not included in the principal's version of this report.": 'Non inclus dans la version du directeur de ce rapport.',
+  'Question': 'Question', 'Yes %': '% Oui', 'Dates answered No': 'Dates répondues Non',
+  'All answers Yes %': '% toutes réponses Oui', 'Assembly %': '% Assemblée', 'Values %': '% Valeurs',
+  'Visitations %': '% Visites', 'Role / Class': 'Rôle / Classe', 'Month': 'Mois', 'Report': 'Rapport',
+  'Days logged per school': 'Jours saisis par école',
+  'Items done, % of logged assemblies': 'Items faits, % des assemblées saisies',
+  'Weekly coverage per school': 'Couverture hebdomadaire par école', 'Activity list': 'Liste des activités',
+  'Awareness sessions': 'Séances de sensibilisation', 'Session list': 'Liste des séances',
+  'Latest follow-up per school': 'Dernier suivi par école', 'Class-weeks covered per school': 'Semaines-classe couvertes par école',
+  'Values sessions': 'Séances de valeurs', 'Formation and medical': 'Formation et médical',
+  'Classroom visitations (by the principal)': 'Visites de classe (par le directeur)',
+  'Answers per question': 'Réponses par question', 'Per class': 'Par classe', 'Trend by week': 'Tendance par semaine',
+  'Per school summary': 'Résumé par école', 'Pick a date range': 'Choisissez une plage de dates',
+  'Pick a school': 'Choisissez une école', 'Pick a teacher': 'Choisissez un enseignant',
+
+  // residences / residents / servants
+  'No residences found.': 'Aucune résidence trouvée.', 'Residence name *': 'Nom de la résidence *',
+  'Address': 'Adresse', '🔍 Search by name or city…': '🔍 Rechercher par nom ou ville…',
+  'Country is required for a residence': 'Un pays est obligatoire pour une résidence',
+  'Residence added': 'Résidence ajoutée',
+  'Residents belong to a country, optionally to a residence. Open any resident for full details, edit and delete.':
+    "Les résidents appartiennent à un pays, éventuellement à une résidence. Ouvrez un résident pour les détails, modifier et supprimer.",
+  'No residence (optional)': 'Aucune résidence (facultatif)', 'No residents found.': 'Aucun résident trouvé.',
+  'Resident name *': 'Nom du résident *',
+  'Pick a country (or a residence, which sets the country).': 'Choisissez un pays (ou une résidence, qui définit le pays).',
+  'Resident added': 'Résident ajouté', 'Country (optional)...': 'Pays (facultatif)...',
+  'No servants found.': 'Aucun serviteur trouvé.', 'Servant name *': 'Nom du serviteur *', 'Servant added': 'Serviteur ajouté',
+
+  // schools / classes
+  'No schools found.': 'Aucune école trouvée.', 'Show on dashboard': 'Afficher sur le tableau de bord',
+  'No logs or tasks yet.': 'Aucun journal ou tâche pour le moment.',
+  'Select a person (this country only)...': 'Sélectionnez une personne (ce pays uniquement)...',
+  'Assign to school': "Attribuer à l'école", 'Class Grades': 'Niveaux de classe',
+  'Teachers are assigned per period in the Timetable, not to the class grade.':
+    "Les enseignants sont affectés par période dans l'emploi du temps, pas au niveau de classe.",
+  '+ Add Class Grade': '+ Ajouter un niveau', '+ Student': '+ Élève', '+ Add Student': '+ Ajouter un élève',
+  'School name *': "Nom de l'école *", 'Exact address': 'Adresse exacte',
+  '🔍 Search by name, city, region…': '🔍 Rechercher par nom, ville, région…', 'Summary *': 'Résumé *',
+  'Hidden from dashboard': 'Masqué du tableau de bord',
+  'Class grade name (e.g. KG1, Grade 12) *': 'Nom du niveau (ex. KG1, Grade 12) *', 'Stage': 'Cycle',
+  'School created': 'École créée', 'Select a person.': 'Sélectionnez une personne.', 'Person assigned': 'Personne affectée',
+  'This person will be unassigned from the school.': "Cette personne sera retirée de l'école.",
+  'Removed from school': "Retirée de l'école", 'Select a values class.': 'Sélectionnez un cours de valeurs.',
+  'Log added': 'Journal ajouté', 'Class grade created': 'Niveau créé',
+
+  // subscriptions
+  'Add an email to your profile to subscribe to weekly updates.':
+    'Ajoutez un e-mail à votre profil pour vous abonner aux mises à jour hebdomadaires.',
+  "The week's published news.": 'Les actualités publiées de la semaine.', 'Upcoming birthdays.': 'Anniversaires à venir.',
+  'Every email includes an unsubscribe link.': 'Chaque e-mail inclut un lien de désabonnement.',
+
+  // teachers / timetable
+  'Teachers are assigned to a school. Open any teacher for full details, edit and delete.':
+    "Les enseignants sont affectés à une école. Ouvrez un enseignant pour les détails, modifier et supprimer.",
+  'Form flags — which forms this teacher may fill (and log in to use)':
+    'Indicateurs — quels formulaires cet enseignant peut saisir (et se connecter pour utiliser)',
+  'No teachers found.': 'Aucun enseignant trouvé.', 'A school is required for teachers.': 'Une école est obligatoire pour les enseignants.',
+  '+ Add row': '+ Ajouter une ligne', 'Remove row': 'Supprimer la ligne', 'Pick a school first.': "Choisissez d'abord une école.",
+  'Add at least one complete row (class, subject and teacher).': 'Ajoutez au moins une ligne complète (classe, matière et enseignant).',
+  'Build timetable (UI)': "Construire l'emploi du temps (interface)",
+  'Add rows with dropdowns for class and teacher — no CSV needed.':
+    'Ajoutez des lignes avec des menus pour la classe et l\u2019enseignant — sans CSV.',
+  'Holidays': 'Jours fériés',
+  "Mark country holidays. Attendance can't be submitted on these dates.":
+    "Marquez les jours fériés du pays. La présence ne peut pas être soumise ces jours-là.",
+  'Upload CSV': 'Téléverser un CSV', 'Columns:': 'Colonnes :', 'Columns (fixed)': 'Colonnes (fixes)', 'Data rows': 'Lignes de données',
+  'You can view timetables for your school but not upload them.':
+    "Vous pouvez consulter les emplois du temps de votre école mais pas les téléverser.",
+  'Parse errors:': "Erreurs d'analyse :", 'Ministry rule errors:': 'Erreurs de règle ministérielle :',
+  'This timetable version will be removed.': "Cette version de l'emploi du temps sera supprimée.",
+
+  // users admin
+  'Users & Roles': 'Utilisateurs et rôles', 'with their temporary password.': 'avec leur mot de passe temporaire.',
+  '(share it securely — shown once):': '(partagez-le en sécurité — affiché une seule fois) :', 'dismiss': 'ignorer',
+  'Create new…': 'Créer…', 'Edit details': 'Modifier les détails',
+  'Assigned countries (= all their schools)': 'Pays attribués (= toutes leurs écoles)', 'Assigned schools': 'Écoles attribuées',
+  'Send welcome email with credentials': "Envoyer un e-mail de bienvenue avec les identifiants",
+  'An email with the username and temporary password will be sent. The user sets a new password on first login.':
+    "Un e-mail avec le nom d'utilisateur et le mot de passe temporaire sera envoyé. L'utilisateur définit un nouveau mot de passe à la première connexion.",
+  'Pending first login': 'Première connexion en attente', 'Reset password': 'Réinitialiser le mot de passe',
+  'Birthdate (optional)': 'Date de naissance (facultatif)', 'Use this person': 'Utiliser cette personne',
+  'Username (optional if email)': "Nom d'utilisateur (facultatif si e-mail)", 'Email (optional if username)': "E-mail (facultatif si nom d'utilisateur)",
+  'Password (leave blank = auto temp password)': 'Mot de passe (vide = mot de passe temporaire auto)',
+  '🔍 Search by name, username or email…': "🔍 Rechercher par nom, nom d'utilisateur ou e-mail…",
+  'Email (optional)': 'E-mail (facultatif)', 'Contact / phone (optional)': 'Contact / téléphone (facultatif)',
+  'Nationality (optional)': 'Nationalité (facultatif)', 'Select at least one role': 'Sélectionnez au moins un rôle',
+  'Provide an email or a username': "Fournissez un e-mail ou un nom d'utilisateur",
+  'Email is required to send a welcome email': 'Un e-mail est requis pour envoyer un e-mail de bienvenue',
+  'Fill in the new person details first': "Renseignez d'abord les détails de la nouvelle personne",
+  'User must have at least one role': 'Un utilisateur doit avoir au moins un rôle', 'Roles updated': 'Rôles mis à jour',
+  'Password reset': 'Mot de passe réinitialisé', 'Full name is required': 'Le nom complet est obligatoire',
+  'A school is required for this role': 'Une école est obligatoire pour ce rôle',
+  'A country is required for this role': 'Un pays est obligatoire pour ce rôle', 'No workers found.': 'Aucun ouvrier trouvé.',
+
+  // misc labels seen in screenshots
+  'Your role:': 'Votre rôle :', 'Hide': 'Masquer', 'Search...': 'Rechercher...', 'Search…': 'Rechercher…',
+  'Day-to-day activities across the service.': 'Les activités quotidiennes du service.',
+  'Browse activities and open any for its photo gallery and details.':
+    'Parcourez les activités et ouvrez-en une pour sa galerie photo et ses détails.',
+  'Log a new activity (title, school, photos), and edit or delete existing ones.':
+    'Enregistrez une nouvelle activité (titre, école, photos), et modifiez ou supprimez les existantes.',
+  'View details →': 'Voir les détails →',
+  'Workers': 'Ouvriers', 'Residents': 'Résidents',
+};
