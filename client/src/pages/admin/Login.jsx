@@ -41,6 +41,7 @@ export default function Login() {
         idph: "Nom d'utilisateur ou e-mail", pwph: 'Mot de passe', show: 'Afficher', hide: 'Masquer',
         remember: 'Se souvenir de moi', login: 'Se connecter', loggingIn: 'Connexion…',
         forgot: 'Mot de passe oublié ?', bad: 'Identifiants invalides. Vérifiez et réessayez.',
+        busy: 'Le serveur est occupé. Veuillez réessayer dans un instant.',
         apply: 'Postuler à FLAME', applyHint: 'Pas encore membre ?',
         setTitle: 'Définir votre mot de passe', setSub: 'Pour votre sécurité, choisissez un nouveau mot de passe.',
         np: 'Nouveau mot de passe', np2: 'Confirmer le mot de passe', saveCont: 'Enregistrer et continuer', saving: 'Enregistrement…',
@@ -52,6 +53,7 @@ export default function Login() {
         idph: 'Username or email', pwph: 'Password', show: 'Show', hide: 'Hide',
         remember: 'Remember me', login: 'Login', loggingIn: 'Signing in…',
         forgot: 'Forgot password?', bad: 'Invalid credentials. Please check and try again.',
+        busy: 'The server is busy right now. Please try again in a moment.',
         apply: 'Apply to FLAME', applyHint: 'Not a member yet?',
         setTitle: 'Set your password', setSub: 'For security, choose a new password before continuing.',
         np: 'New password', np2: 'Confirm new password', saveCont: 'Save & continue', saving: 'Saving…',
@@ -68,7 +70,15 @@ export default function Login() {
       else localStorage.removeItem('flame_remember_id');
       if (user.mustChangePassword) setMustChange(true);
       else navigate(from, { replace: true });
-    } catch { setError(T.bad); }
+    } catch (err) {
+      // Distinguish a real auth failure (401) from a transient server/network
+      // problem (5xx or no response). Only a 401 means bad credentials; a 5xx
+      // or network error means the server is busy — tell the user to retry.
+      const status = err?.response?.status;
+      if (status === 401) setError(T.bad);
+      else if (!err?.response || status >= 500) setError(T.busy);
+      else setError(T.bad);
+    }
     finally { setBusy(false); }
   }
 
