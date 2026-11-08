@@ -41,7 +41,7 @@ export default function Navbar() {
     ...PUBLIC_LINKS
       .filter((l) => !l.cap || can(roles, l.cap))
       .map((l) => ({ id: l.to, label: t(l.key, l.label), to: l.to, kind: 'link' })),
-    ...(showMyTimetable ? [{ id: '/my-timetable', label: 'My Timetable', to: '/my-timetable', kind: 'link' }] : []),
+    ...(showMyTimetable ? [{ id: '/my-timetable', label: t('My Timetable'), to: '/my-timetable', kind: 'link' }] : []),
     ...adminSectionsFor(roles).map((s) => ({ id: s.id, label: s.label, to: `/admin?tab=${s.id}`, kind: 'tab' })),
   ];
 
@@ -90,7 +90,7 @@ export default function Navbar() {
           <div className="relative">
             <button onClick={() => setMoreOpen((o) => !o)} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap"
               style={{ border: 'none', cursor: 'pointer', ...linkStyle(overflow.some(isActive)) }}>
-              More ▾
+              {t('More ▾')}
             </button>
             {moreOpen && (
               <>
