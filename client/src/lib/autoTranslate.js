@@ -93,7 +93,7 @@ export const FR = {
   'Print Story': "Imprimer l'histoire", 'Simple View': 'Vue simple',
   'Focus the public story': "Cibler l'histoire publique", 'Period': 'Période',
   'Log Type': 'Type de journal', 'All Time': 'Toute la période', 'Today': "Aujourd'hui",
-  'Last 7 Days': '7 derniers jours', 'Last 30 Days': '30 derniers jours',
+  'Last 7 Days': '7 derniers jours', 'Last 30 Days': '30 derniers jours', 'Custom Range': 'Plage personnalisée',
   'Expected (not started)': 'Prévu (non commencé)',
   'Pending (started, not completed)': 'En attente (commencé, non terminé)',
   'Total Missions': 'Missions totales', 'Active Schools': 'Écoles actives',
@@ -172,6 +172,46 @@ export const FR = {
   'Growing': 'En progression', 'Strong': 'Solide', 'Entry': 'Entrée',
   'activities': 'activités', 'types': 'types', 'signal': 'signal',
   'N/A': 'N/D', 'latest': 'dernier',
+
+  // ── Dashboard: KPIs, Areas table, status labels (were showing in English) ──
+  'Tracked Areas': 'Domaines suivis', 'School × activity areas in the period': "Domaines d'activité × école sur la période",
+  'Active Schools': 'Écoles actives', 'Schools with at least one logged form': 'Écoles avec au moins un formulaire saisi',
+  'Complete': 'Terminé', 'All expected sessions logged': 'Toutes les séances prévues saisies',
+  'Not started': 'Non commencé', 'Nothing logged yet': 'Rien de saisi pour le moment',
+  'In progress': 'En cours', 'Some but not all sessions logged': 'Certaines séances saisies, pas toutes',
+  '✅ Complete': '✅ Terminé', '🔄 In progress': '🔄 En cours', '🕓 Not started': '🕓 Non commencé',
+  'Schools × Areas summary': 'Résumé Écoles × Domaines', 'Areas': 'Domaines', 'Progress': 'Progression',
+  "Each school is tracked on 8 activity areas. An area's status compares logged sessions to the expected number for the period: Complete = all expected logged · In progress = some logged · Not started = none yet.":
+    "Chaque école est suivie sur 8 domaines d'activité. Le statut d'un domaine compare les séances saisies au nombre attendu sur la période : Terminé = tout saisi · En cours = partiellement saisi · Non commencé = rien encore.",
+  'Grouped by school. Open any school to see each activity area: how many sessions were logged versus expected.':
+    "Regroupé par école. Ouvrez une école pour voir chaque domaine d'activité : séances saisies versus attendues.",
+  'No activity areas tracked.': "Aucun domaine d'activité suivi.",
+  'Activity Areas': "Domaines d'activité", 'Missions': 'Missions',
+  'complete': 'terminé', 'in progress': 'en cours', 'not started': 'non commencé',
+
+  // ── Content pages: Activities / News list controls ──
+  '+ New': '+ Nouveau', 'Latest Activities': 'Dernières activités',
+  'Day-to-day activities across the service.': 'Les activités quotidiennes du service.',
+  'View details →': 'Voir les détails →', 'No activities found.': 'Aucune activité trouvée.',
+  'No news found.': 'Aucune actualité trouvée.',
+  'Browse activities and open any for its photo gallery and details.':
+    'Parcourez les activités et ouvrez-en une pour sa galerie photo et ses détails.',
+  'Log a new activity (title, school, photos), and edit or delete existing ones.':
+    'Enregistrez une nouvelle activité (titre, école, photos), et modifiez ou supprimez les existantes.',
+
+  // ── Library / Curriculum page ──
+  'Library': 'Bibliothèque', 'FLAME Public Library': 'Bibliothèque publique FLAME',
+  'Browse curriculum, values classes, and formation materials.':
+    'Parcourez le programme, les cours de valeurs et les supports de formation.',
+  '+ New document': '+ Nouveau document', 'Values Classes': 'Cours de valeurs', 'Formation': 'Formation',
+  'Search by title or description…': 'Rechercher par titre ou description…',
+  'files': 'fichiers', 'file': 'fichier',
+
+  // ── Attendance Reports page ──
+  'Attendance Reports': 'Rapports de présence', 'Attendance': 'Présence',
+  'Mark attendance': 'Faire l’appel', 'Submit attendance': 'Soumettre la présence',
+  'Present': 'Présent', 'Absent': 'Absent', 'Late': 'En retard', 'Excused': 'Excusé',
+  'Period': 'Période', 'Roster': 'Liste', 'Locked': 'Verrouillé',
 
   // ── Public page subtitles ──
   'Service updates for our function family.': 'Nouvelles du service pour notre famille.',
