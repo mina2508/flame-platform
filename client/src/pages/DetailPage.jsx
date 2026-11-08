@@ -131,6 +131,9 @@ function StudentView({ d }) {
 
 function SchoolView({ d }) {
   const c = d.counts || {};
+  const [addKind, setAddKind] = useState(null); // 'student' | 'teacher' | null
+  // Refresh the detail page after a successful add so the new person appears.
+  const refresh = () => window.location.reload();
   return (
     <div className="space-y-4">
       {/* Summary card */}
@@ -159,9 +162,9 @@ function SchoolView({ d }) {
 
       {/* Related sections */}
       <RelatedList title="🎒 Students" items={d.students} to={(x) => `/student/${x.id}`}
-        addTo={d.canManage ? '/admin?tab=people' : null} addLabel="+ Add student" empty="No students yet." />
+        onAdd={d.canManage ? () => setAddKind('student') : null} addLabel="+ Add student" empty="No students yet." />
       <RelatedList title="👩‍🏫 Teachers & staff" items={d.teachers} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
-        addTo={d.canManage ? '/admin?tab=people' : null} addLabel="+ Add teacher" empty="No teachers yet." />
+        onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
       <RelatedList title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
       <RelatedList title="🚩 Missions" items={d.missions} to={() => '/missions'} sub={(x) => x.status} empty="No missions touch this school." />
 
@@ -181,17 +184,164 @@ function SchoolView({ d }) {
             : <span style={{ color: 'var(--muted)' }}>none yet</span>}
         </div>
       </div>
+
+      {addKind === 'student' && (
+        <AddStudentModal school={d} classes={d.classes || []} onClose={() => setAddKind(null)} onSaved={refresh} />
+      )}
+      {addKind === 'teacher' && (
+        <AddTeacherModal school={d} onClose={() => setAddKind(null)} onSaved={refresh} />
+      )}
     </div>
   );
 }
 
-// A drill-down list card with optional "+ Add related" button.
-function RelatedList({ title, items, to, sub, addTo, addLabel, empty }) {
+// ── Inline "add to this school" modals (school is pre-filled from context) ──
+function ModalShell({ title, children }) {
+  return (
+    <div className="fixed inset-0 z-[60] grid place-items-center p-4" style={{ background: 'rgba(0,0,0,0.35)' }}>
+      <div className="glass-card p-6 w-full max-w-md space-y-3" style={{ borderRadius: 20, maxHeight: '90vh', overflowY: 'auto' }}>
+        <h3 className="font-serif text-ink text-lg">{title}</h3>
+        {children}
+      </div>
+    </div>
+  );
+}
+
+function AddStudentModal({ school, classes, onClose, onSaved }) {
+  const [f, setF] = useState({ fullName: '', classId: classes[0]?.id || '', birthday: '', phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+  const [busy, setBusy] = useState(false);
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  async function submit(e) {
+    e.preventDefault();
+    if (!f.fullName.trim()) return toast.error('Student name is required');
+    if (!f.classId) return toast.error('Pick a class (this school has none — add one first)');
+    setBusy(true);
+    try {
+      await api.post('/students', { ...f, birthday: f.birthday || null });
+      toast.success('Student added'); onSaved?.();
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add student.'); setBusy(false); }
+  }
+  return (
+    <ModalShell title={`Add student · ${school.name}`}>
+      <form onSubmit={submit} className="space-y-3">
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>School</label>
+          <input className={inp} style={{ ...st, background: '#f7efe5' }} value={school.name} disabled />
+        </div>
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Class *</label>
+          <select className={inp} style={st} value={f.classId} onChange={(e) => setF({ ...f, classId: e.target.value })}>
+            <option value="">Select a class…</option>
+            {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
+          </select>
+          {!classes.length && <p className="text-xs mt-1" style={{ color: 'var(--danger)' }}>This school has no classes yet — add one in Database → Schools first.</p>}
+        </div>
+        <input className={inp} style={st} placeholder="Student name *" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthday</label>
+            <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={f.birthday} onChange={(e) => setF({ ...f, birthday: e.target.value })} />
+          </div>
+          <div className="flex-1">
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Phone</label>
+            <input className={inp} style={st} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          </div>
+        </div>
+        <div className="flex gap-2">
+          <input className={inp} style={st} placeholder="Father name" value={f.fatherName} onChange={(e) => setF({ ...f, fatherName: e.target.value })} />
+          <input className={inp} style={st} placeholder="Father contact" value={f.fatherContact} onChange={(e) => setF({ ...f, fatherContact: e.target.value })} />
+        </div>
+        <div className="flex gap-2">
+          <input className={inp} style={st} placeholder="Mother name" value={f.motherName} onChange={(e) => setF({ ...f, motherName: e.target.value })} />
+          <input className={inp} style={st} placeholder="Mother contact" value={f.motherContact} onChange={(e) => setF({ ...f, motherContact: e.target.value })} />
+        </div>
+        <div className="flex gap-2 justify-end pt-2">
+          <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
+          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Add student'}</button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+function AddTeacherModal({ school, onClose, onSaved }) {
+  const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', teacherFlags: [] });
+  const [busy, setBusy] = useState(false);
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  const TFLAGS = [
+    { id: 'morning_assembly', label: 'Morning Assembly' },
+    { id: 'values', label: 'Values' },
+    { id: 'activities', label: 'Activities' },
+  ];
+  const tChip = (on) => on
+    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+    : { background: '#fff', color: 'var(--muted)', border: '1px solid var(--line)', cursor: 'pointer' };
+  async function submit(e) {
+    e.preventDefault();
+    if (!f.fullName.trim()) return toast.error('Teacher name is required');
+    setBusy(true);
+    try {
+      await api.post('/people', {
+        fullName: f.fullName.trim(), position: 'Teacher', schoolId: school.id,
+        birthdate: f.birthdate || null, nationality: f.nationality || null,
+        contact: f.contact || null, email: f.email || null, teacherFlags: f.teacherFlags,
+      });
+      toast.success('Teacher added'); onSaved?.();
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add teacher.'); setBusy(false); }
+  }
+  return (
+    <ModalShell title={`Add teacher · ${school.name}`}>
+      <form onSubmit={submit} className="space-y-3">
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>School</label>
+          <input className={inp} style={{ ...st, background: '#f7efe5' }} value={school.name} disabled />
+        </div>
+        <input className={inp} style={st} placeholder="Teacher name *" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthdate</label>
+            <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={f.birthdate} onChange={(e) => setF({ ...f, birthdate: e.target.value })} />
+          </div>
+          <input className={`${inp} flex-1 self-end`} style={st} placeholder="Nationality" value={f.nationality} onChange={(e) => setF({ ...f, nationality: e.target.value })} />
+        </div>
+        <div className="flex gap-2">
+          <input className={inp} style={st} placeholder="Contact" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
+          <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </div>
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Form flags (which forms this teacher may fill)</label>
+          <div className="flex gap-2 flex-wrap">
+            {TFLAGS.map((fl) => {
+              const on = f.teacherFlags.includes(fl.id);
+              return (
+                <button key={fl.id} type="button"
+                  onClick={() => setF({ ...f, teacherFlags: on ? f.teacherFlags.filter((x) => x !== fl.id) : [...f.teacherFlags, fl.id] })}
+                  className="px-2.5 py-1 rounded-full text-xs font-bold" style={tChip(on)}>{on ? '✓ ' : ''}{fl.label}</button>
+              );
+            })}
+          </div>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>No flags = list record only (can't fill forms).</p>
+        </div>
+        <div className="flex gap-2 justify-end pt-2">
+          <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
+          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Add teacher'}</button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+// A drill-down list card with optional "+ Add related" action. Prefer `onAdd`
+// (opens an inline modal) over `addTo` (a link) when provided.
+function RelatedList({ title, items, to, sub, addTo, addLabel, onAdd, empty }) {
   return (
     <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
       <div className="flex items-center justify-between gap-2 mb-2">
         <h3 className="font-serif text-ink text-lg">{title} <span className="text-sm" style={{ color: 'var(--muted)' }}>({(items || []).length})</span></h3>
-        {addTo && <a href={addTo} className="pill-btn text-xs">{addLabel}</a>}
+        {onAdd ? <button onClick={onAdd} className="pill-btn text-xs">{addLabel}</button>
+          : addTo && <a href={addTo} className="pill-btn text-xs">{addLabel}</a>}
       </div>
       {(items || []).length ? (
         <div className="flex flex-wrap gap-2">
