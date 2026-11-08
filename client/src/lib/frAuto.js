@@ -245,4 +245,8 @@ export const FR_AUTO = {
     'Enregistrez une nouvelle activité (titre, école, photos), et modifiez ou supprimez les existantes.',
   'View details →': 'Voir les détails →',
   'Workers': 'Ouvriers', 'Residents': 'Résidents',
+  // role labels (for the guide badge + role chips)
+  'Viewer': 'Observateur', 'Team Member': "Membre d'équipe", 'Admin': 'Admin',
+  'LATEST UPDATES': 'DERNIÈRES MISES À JOUR', 'Latest Updates': 'Dernières mises à jour',
+  'Service news and announcements.': 'Actualités et annonces du service.',
 };

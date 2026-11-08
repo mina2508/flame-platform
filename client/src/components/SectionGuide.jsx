@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { roleLabel } from '../lib/permissions.js';
 import { guideFor } from '../lib/guides.js';
 import { useAuth } from '../lib/auth.jsx';
+import { useI18n } from '../lib/i18n.jsx';
 
 // Role-aware "What you can do here" manual, shown at the top of each tab/page.
 // Content comes from lib/guides.js and is filtered by the SAME capability map
@@ -10,8 +11,12 @@ import { useAuth } from '../lib/auth.jsx';
 // toggle), matching the Database setup-guide pattern.
 export default function SectionGuide({ section }) {
   const { user } = useAuth();
+  const { lang } = useI18n();
   const roles = user?.roles || [];
-  const guide = guideFor(section, roles);
+  const guide = guideFor(section, roles, lang);
+  const L = lang === 'fr'
+    ? { role: 'Votre rôle :', hide: 'Masquer', show: '❔ Afficher ce que vous pouvez faire ici' }
+    : { role: 'Your role:', hide: 'Hide', show: '❔ Show what you can do here' };
   const storeKey = `flame_guide_hidden_${section}`;
   const [hidden, setHidden] = useState(() => localStorage.getItem(storeKey) === '1');
 
@@ -23,7 +28,7 @@ export default function SectionGuide({ section }) {
   if (hidden) {
     return (
       <button onClick={show} className="text-xs font-bold fade-up" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>
-        ❔ Show what you can do here
+        {L.show}
       </button>
     );
   }
@@ -34,7 +39,7 @@ export default function SectionGuide({ section }) {
         <div className="flex-1">
           <div className="flex items-center gap-2 flex-wrap">
             <h3 className="font-serif text-ink" style={{ fontSize: '1.05rem' }}>{guide.icon} {guide.title}</h3>
-            <span className="badge text-xs" style={{ background: 'rgba(52,169,214,0.12)', color: 'var(--sky)' }}>Your role: {roleLabel(roles)}</span>
+            <span className="badge text-xs" style={{ background: 'rgba(52,169,214,0.12)', color: 'var(--sky)' }}>{L.role} {roleLabel(roles)}</span>
           </div>
           {guide.intro && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{guide.intro}</p>}
           <ul className="mt-2 text-sm space-y-1" style={{ color: 'var(--ink)', paddingLeft: '1.1rem', listStyle: 'disc' }}>
@@ -46,7 +51,7 @@ export default function SectionGuide({ section }) {
             </ul>
           )}
         </div>
-        <button onClick={hide} className="text-xs font-bold shrink-0" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>Hide</button>
+        <button onClick={hide} className="text-xs font-bold shrink-0" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>{L.hide}</button>
       </div>
     </div>
   );
