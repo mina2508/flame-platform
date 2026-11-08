@@ -79,7 +79,12 @@ export default function AttendanceAdmin() {
     (async () => {
       try {
         const list = await api.get(`/timetables?schoolId=${schoolId}`).then((r) => r.data || []);
-        const active = list.find((t) => t.active) || list[0];
+        // Timetables are per (school, class). Pick the active timetable for THIS
+        // class; fall back to a legacy school-wide one (classId null/absent).
+        const active = list.find((t) => t.active && String(t.classId) === String(classId))
+          || list.find((t) => t.active && !t.classId)
+          || list.find((t) => t.active)
+          || list[0];
         if (!active) { setTtRows([]); return; }
         const full = await api.get(`/timetables/${active.id}`).then((r) => r.data);
         const rows = (full?.rows || [])
