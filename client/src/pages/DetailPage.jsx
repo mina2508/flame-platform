@@ -448,6 +448,7 @@ function TimetableView({ d }) {
   const [draft, setDraft] = useState({ day: 1, period: '', subject: '', teacherId: '' });
   const [editId, setEditId] = useState(null);
   const [editF, setEditF] = useState({});
+  const [history, setHistory] = useState(null); // null=not loaded, []=loaded empty
 
   // Eligible teachers for this school (teacher/worker here, or priest/resident of its country).
   useEffect(() => {
@@ -460,27 +461,57 @@ function TimetableView({ d }) {
   async function reload() {
     try { const { data } = await api.get(`/timetables/${d.id}`); setRows(data.rows || []); }
     catch { /* keep current */ }
+    if (history != null) loadHistory();
+  }
+  async function loadHistory() {
+    try { const { data } = await api.get(`/timetables/${d.id}/history`); setHistory(Array.isArray(data) ? data : []); }
+    catch { setHistory([]); }
   }
   const flash = (id) => { setRecent((s) => new Set([...s, id])); setTimeout(() => setRecent((s) => { const n = new Set(s); n.delete(id); return n; }), 4000); };
 
+  // Post a row; on a 409 conflict, alert the user and (if they confirm) retry
+  // with confirm:true. Replaced rows are archived to history server-side.
+  async function postRow(payload, confirm = false) {
+    return api.post(`/timetables/${d.id}/rows`, { ...payload, confirm });
+  }
   async function addRow(e) {
     e?.preventDefault?.();
     if (!draft.subject || !draft.teacherId) { toast.error('Subject and teacher are required.'); return; }
+    const payload = { ...draft, period: draft.period === '' ? null : Number(draft.period) };
     try {
-      const { data } = await api.post(`/timetables/${d.id}/rows`, { ...draft, period: draft.period === '' ? null : Number(draft.period) });
+      const { data } = await postRow(payload, false);
       toast.success(data.updated ? 'Slot updated' : 'Row added');
       setDraft({ day: draft.day, period: '', subject: '', teacherId: '' });
-      await reload();
-      if (data.id) flash(data.id);
-      setAdding(false);
-    } catch (err) { toast.error(err.response?.data?.error || 'Could not add row.'); }
+      await reload(); if (data.id) flash(data.id); setAdding(false);
+    } catch (err) {
+      if (err.response?.status === 409 && err.response.data?.conflict) {
+        const msg = err.response.data.message || 'This teacher or class is already booked at that day and period.';
+        if (await confirmDialog({ title: 'Scheduling conflict', message: `${msg}\n\nDo you want to proceed anyway? The previous entry is kept as history.`, confirmLabel: 'Proceed', danger: true })) {
+          try {
+            const { data } = await postRow(payload, true);
+            toast.success(data.updated ? 'Slot updated' : 'Row added');
+            setDraft({ day: draft.day, period: '', subject: '', teacherId: '' });
+            await reload(); if (data.id) flash(data.id); setAdding(false);
+          } catch (e2) { toast.error(e2.response?.data?.error || 'Could not add row.'); }
+        }
+      } else { toast.error(err.response?.data?.error || 'Could not add row.'); }
+    }
   }
   function startEdit(r) { setEditId(r.id); setEditF({ day: r.day, period: r.period ?? '', subject: r.subject || '', teacherId: r.teacherId || '' }); }
   async function saveEdit(id) {
+    const payload = { ...editF, period: editF.period === '' ? '' : Number(editF.period) };
     try {
-      await api.patch(`/timetables/rows/${id}`, { ...editF, period: editF.period === '' ? '' : Number(editF.period) });
+      await api.patch(`/timetables/rows/${id}`, payload);
       toast.success('Row updated'); setEditId(null); await reload(); flash(id);
-    } catch (err) { toast.error(err.response?.data?.error || 'Could not update row.'); }
+    } catch (err) {
+      if (err.response?.status === 409 && err.response.data?.conflict) {
+        const msg = err.response.data.message || 'This teacher or class is already booked at that day and period.';
+        if (await confirmDialog({ title: 'Scheduling conflict', message: `${msg}\n\nProceed anyway? The previous entry is kept as history.`, confirmLabel: 'Proceed', danger: true })) {
+          try { await api.patch(`/timetables/rows/${id}`, { ...payload, confirm: true }); toast.success('Row updated'); setEditId(null); await reload(); flash(id); }
+          catch (e2) { toast.error(e2.response?.data?.error || 'Could not update row.'); }
+        }
+      } else { toast.error(err.response?.data?.error || 'Could not update row.'); }
+    }
   }
   async function removeRow(id) {
     if (!(await confirmDialog({ title: 'Delete row?', message: 'Remove this timetable row?', confirmLabel: 'Delete', danger: true }))) return;
@@ -614,6 +645,42 @@ function TimetableView({ d }) {
             </table>
           </div>
         ) : <p className="text-sm" style={{ color: 'var(--muted)' }}>No periods yet. {canManage ? 'Use "+ Add row" above.' : ''}</p>}
+      </div>
+
+      {/* History — previous slot values kept when overwritten/replaced/deleted. */}
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+        <div className="flex items-center justify-between gap-2">
+          <h3 className="font-serif text-ink text-lg">🕓 Change history</h3>
+          <button onClick={() => (history == null ? loadHistory() : setHistory(null))} className="pill-btn text-xs">
+            {history == null ? 'Show history' : 'Hide'}
+          </button>
+        </div>
+        {history != null && (
+          history.length ? (
+            <div className="overflow-x-auto mt-3">
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead>
+                  <tr>
+                    <th style={th}>Day</th><th style={th}>Period</th><th style={th}>Subject</th>
+                    <th style={th}>Teacher</th><th style={th}>Reason</th><th style={th}>Archived</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {history.map((h) => (
+                    <tr key={h.id}>
+                      <td style={td}>{h.dayName || h.day}</td>
+                      <td style={td}>{h.period}</td>
+                      <td style={td}>{h.subject}</td>
+                      <td style={td}>{h.teacherName || '—'}</td>
+                      <td style={td}><span className="badge text-xs" style={{ background: 'rgba(31,45,61,0.06)', color: 'var(--muted)' }}>{h.reason || 'overwrite'}</span></td>
+                      <td style={td}>{fmtAdded(h.archivedAt)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : <p className="text-sm mt-3" style={{ color: 'var(--muted)' }}>No history yet.</p>
+        )}
       </div>
     </div>
   );

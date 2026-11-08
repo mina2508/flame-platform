@@ -32,11 +32,16 @@ export default function Navbar() {
   const [moreOpen, setMoreOpen] = useState(false); // desktop overflow
   const currentTab = new URLSearchParams(search).get('tab');
 
+  // "My Timetable" — a teacher's own calendar. Shown to teachers/principals
+  // (who teach) but not admins (they use the Timetables admin tab).
+  const showMyTimetable = !isAdmin && (hasRole(roles, 'teacher') || hasRole(roles, 'principal'));
+
   // One flat, equal list of destinations: browse links + admin sections.
   const items = [
     ...PUBLIC_LINKS
       .filter((l) => !l.cap || can(roles, l.cap))
       .map((l) => ({ id: l.to, label: t(l.key, l.label), to: l.to, kind: 'link' })),
+    ...(showMyTimetable ? [{ id: '/my-timetable', label: 'My Timetable', to: '/my-timetable', kind: 'link' }] : []),
     ...adminSectionsFor(roles).map((s) => ({ id: s.id, label: s.label, to: `/admin?tab=${s.id}`, kind: 'tab' })),
   ];
 
