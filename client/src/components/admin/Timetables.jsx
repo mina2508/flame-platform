@@ -11,10 +11,10 @@ import HolidaysPanel from './HolidaysPanel.jsx';
 // timetable. The active timetable powers Classroom Visitation pre-fill. Roles
 // with only 'view' scope (principal) see the grids but cannot upload.
 const DAY_NAMES = { 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat', 7: 'Sun' };
-const SAMPLE = `class,day,period,start,end,subject,teacher
-JHS 1,Monday,1,08:00,08:45,Mathematics,Ama Darko
-JHS 1,Monday,2,08:45,09:30,English,Ama Darko
-JHS 1,Tuesday,1,08:00,08:45,Science,Kofi Mensah`;
+const SAMPLE = `class,day,period,subject,teacher
+JHS 1,Monday,1,Mathematics,Ama Darko
+JHS 1,Monday,2,English,Ama Darko
+JHS 1,Tuesday,1,Science,Kofi Mensah`;
 
 export default function Timetables() {
   const { user } = useAuth();
@@ -72,8 +72,8 @@ export default function Timetables() {
     setErr(''); setMsg(''); setBusy(true);
     try {
       const { data } = await api.post(`/timetables${force ? '?force=1' : ''}`, { schoolId, csv });
-      setMsg(`Saved timetable v${data.version} (${data.saved} rows).${data.warnings?.length ? ` ${data.warnings.length} warning(s).` : ''}`);
-      toast.success(`Timetable v${data.version} saved`);
+      setMsg(`Saved: ${data.saved || 0} new, ${data.updated || 0} updated.${data.warnings?.length ? ` ${data.warnings.length} warning(s).` : ''}`);
+      toast.success(`Timetable saved (${data.saved || 0} new, ${data.updated || 0} updated)`);
       setCsv(''); setPreview(null); if (fileRef.current) fileRef.current.value = '';
       loadList(schoolId);
     } catch (e) {
@@ -123,7 +123,7 @@ export default function Timetables() {
         <div>
           <h3 className="font-serif text-ink text-lg">Upload CSV</h3>
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            Upload a CSV per school year. Validated against Ministry rules; the active version pre-fills Classroom Visitation.
+            Columns: <code>class, day, period, subject, teacher</code>. Rows are merged into each class's timetable — a row with the same class + day + period updates the existing slot.
           </p>
         </div>
 
@@ -143,7 +143,7 @@ export default function Timetables() {
             </div>
             <textarea className={inp + ' w-full font-mono'} style={{ ...st, minHeight: 120 }} value={csv}
               onChange={(e) => { setCsv(e.target.value); setPreview(null); }}
-              placeholder="class,day,period,start,end,subject,teacher" />
+              placeholder="class,day,period,subject,teacher" />
             <div className="flex items-center gap-2 flex-wrap">
               <button disabled={!csv || !schoolId || busy} onClick={doPreview}
                 className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)', opacity: (!csv || busy) ? 0.5 : 1 }}>
@@ -240,7 +240,7 @@ function GridTable({ rows, title }) {
         <table className="text-xs w-full" style={{ borderCollapse: 'collapse' }}>
           <thead>
             <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
-              <th className="p-1">Day</th><th className="p-1">Period</th><th className="p-1">Time</th>
+              <th className="p-1">Day</th><th className="p-1">Period</th>
               <th className="p-1">Class</th><th className="p-1">Subject</th><th className="p-1">Teacher</th>
             </tr>
           </thead>
@@ -249,7 +249,6 @@ function GridTable({ rows, title }) {
               <tr key={`${d}-${i}`} style={{ borderTop: '1px solid var(--line)' }}>
                 <td className="p-1">{i === 0 ? (r.dayName || DAY_NAMES[d] || d) : ''}</td>
                 <td className="p-1">{r.period ?? ''}</td>
-                <td className="p-1">{[r.startTime, r.endTime].filter(Boolean).join('–')}</td>
                 <td className="p-1">{r.className}</td>
                 <td className="p-1">{r.subject}</td>
                 <td className="p-1">{r.teacherName || ''}</td>
