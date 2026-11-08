@@ -1,5 +1,5 @@
 import { useEffect, useState, lazy, Suspense } from 'react';
-import { api } from '../../api/client.js';
+import { api, fileUrl } from '../../api/client.js';
 import { SkeletonGrid } from '../../components/Loader.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { can, hasRole } from '../../lib/permissions.js';
@@ -140,7 +140,7 @@ export default function Curriculum() {
                   </p>
                 )}
                 {c.fileUrl && (
-                  <a href={c.fileUrl} target="_blank" rel="noopener noreferrer" className="inline-block mt-3 pill-btn text-sm">Open PDF →</a>
+                  <a href={fileUrl(c.fileUrl)} target="_blank" rel="noopener noreferrer" className="inline-block mt-3 pill-btn text-sm">Open PDF →</a>
                 )}
                 {canManage && (
                   <div className="flex gap-2 mt-3">

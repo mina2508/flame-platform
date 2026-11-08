@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, cachedGet } from '../../api/client.js';
+import { api, cachedGet, fileUrl } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 
 function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly = false, onUploaded }) {
@@ -121,7 +121,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
                 {it.language && <span className="badge badge-info text-xs ml-2">{it.language}</span>}
                 <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
                   {it.schools?.length || 0} schools · {it.classes?.length || 0} classes
-                  {it.fileUrl && <> · <a href={it.fileUrl} target="_blank" rel="noreferrer" style={{ color: 'var(--sky)' }}>📄 PDF</a></>}
+                  {it.fileUrl && <> · <a href={fileUrl(it.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--sky)' }}>📄 PDF</a></>}
                 </div>
                 {it.schools?.length > 0 && (
                   <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
