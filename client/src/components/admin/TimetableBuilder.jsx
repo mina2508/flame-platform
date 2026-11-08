@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
-import { toast } from '../Notify.jsx';
+import { toast, confirmDialog } from '../Notify.jsx';
 
 // Timetable UI builder (spec: student-attendance). A dropdown-driven
 // alternative to the CSV uploader. Class and teacher dropdowns are populated
@@ -69,16 +69,29 @@ export default function TimetableBuilder({ onSaved } = {}) {
 
     setBusy(true);
     try {
-      const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows });
+      await doPost(payloadRows, false);
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  // POST the rows; on a 409 conflict, show the message and (if confirmed) retry
+  // with confirm:true. Replaced rows are archived to history server-side.
+  async function doPost(payloadRows, confirm) {
+    try {
+      const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows, confirm });
       toast.success(`Saved ${data?.saved || 0} new, ${data?.updated || 0} updated`);
       setRows([emptyRow()]);
       onSaved?.(); // refresh the parent "Saved timetables" list immediately
     } catch (e) {
       const d = e.response?.data;
+      if (e.response?.status === 409 && d?.conflict) {
+        const ok = await confirmDialog({ title: 'Scheduling conflict', message: `${d.message || 'A teacher or class is double-booked at the same day & period.'}\n\nProceed anyway? Previous entries are kept as history.`, confirmLabel: 'Proceed', danger: true });
+        if (ok) await doPost(payloadRows, true);
+        return;
+      }
       const parse = Array.isArray(d?.parseErrors) ? d.parseErrors.join('; ') : '';
       toast.error(parse || d?.error || 'Could not save the timetable.');
-    } finally {
-      setBusy(false);
     }
   }
 

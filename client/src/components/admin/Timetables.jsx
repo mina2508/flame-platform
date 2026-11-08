@@ -82,16 +82,22 @@ export default function Timetables() {
     finally { setBusy(false); }
   }
 
-  async function doSave() {
+  async function doSave(confirm = false) {
     setErr(''); setMsg(''); setBusy(true);
     try {
-      const { data } = await api.post('/timetables', { schoolId, csv: fullCsv() });
+      const { data } = await api.post('/timetables', { schoolId, csv: fullCsv(), confirm });
       setMsg(`Saved: ${data.saved || 0} new, ${data.updated || 0} updated.${data.warnings?.length ? ` ${data.warnings.length} warning(s).` : ''}`);
       toast.success(`Timetable saved (${data.saved || 0} new, ${data.updated || 0} updated)`);
       setCsv(''); setPreview(null); if (fileRef.current) fileRef.current.value = '';
       loadList(schoolId);
     } catch (e) {
       const d = e.response?.data;
+      if (e.response?.status === 409 && d?.conflict) {
+        const ok = await confirmDialog({ title: 'Scheduling conflict', message: `${d.message || 'A teacher or class is double-booked at the same day & period.'}\n\nProceed anyway? Previous entries are kept as history.`, confirmLabel: 'Proceed', danger: true });
+        setBusy(false);
+        if (ok) return doSave(true);
+        return;
+      }
       if (d?.errors?.length || d?.parseErrors?.length) {
         setPreview({ rows: [], parseErrors: d.parseErrors || [], errors: d.errors || [], warnings: d.warnings || [], summary: {} });
         setErr('Validation failed — fix the errors below, then Save.');
@@ -175,7 +181,7 @@ export default function Timetables() {
                 className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)', opacity: (!csv || busy) ? 0.5 : 1 }}>
                 Validate
               </button>
-              <button disabled={!csv || !schoolId || busy || hasErrors} onClick={doSave}
+              <button disabled={!csv || !schoolId || busy || hasErrors} onClick={() => doSave(false)}
                 className="px-4 py-2 rounded-xl text-sm font-bold" style={{ cursor: 'pointer', border: 'none', background: 'var(--flame)', color: '#fff', opacity: (!csv || busy || hasErrors) ? 0.5 : 1 }}>
                 Save timetable
               </button>
