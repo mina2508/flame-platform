@@ -630,7 +630,11 @@ function TimetableView({ d }) {
                       <td style={td}>{r.dayName || r.day}{hot && <span className="badge badge-good text-xs ml-2">new</span>}</td>
                       <td style={td}>{r.period}</td>
                       <td style={td}>{r.subject}</td>
-                      <td style={td}>{r.teacherId ? <EntityLink to={`/person/${r.teacherId}`} label={r.teacherName} /> : (r.teacherName || '—')}</td>
+                      <td style={td}>
+                        {r.teacherMissing
+                          ? <span style={{ color: 'var(--danger)' }}>{r.teacherName || '—'} <span className="badge text-xs" style={{ background: 'rgba(199,53,53,0.12)', color: 'var(--danger)' }}>deleted</span></span>
+                          : (r.teacherId ? <EntityLink to={`/person/${r.teacherId}`} label={r.teacherName} /> : (r.teacherName || '—'))}
+                      </td>
                       <td style={td}>{fmtAdded(r.addedAt)}</td>
                       {canManage && (
                         <td style={td}>
