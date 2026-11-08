@@ -1,5 +1,5 @@
 import { useState, useEffect, lazy, Suspense } from 'react';
-import { useLocation } from 'react-router-dom';
+import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/auth.jsx';
 import { can, hasRole, roleLabel } from '../../lib/permissions.js';
 import { adminSectionsFor } from '../../lib/adminSections.js';
@@ -29,6 +29,7 @@ const Fallback = () => (
 export default function AdminHome() {
   const { user } = useAuth();
   const location = useLocation();
+  const navigate = useNavigate();
   const roles = user?.roles || [];
   const isAdmin = hasRole(roles, 'admin');
 
@@ -45,6 +46,15 @@ export default function AdminHome() {
   // keep the active tab in sync with the URL.
   useEffect(() => { const q = tabFromUrl(); if (q) setTab(q); /* eslint-disable-next-line */ }, [location.search]);
   const active = TABS.find((t) => t.id === tab) || TABS[0];
+
+  // Switching a tab updates the URL (?tab=<id>) so the address bar reflects the
+  // current section, the page is shareable/bookmarkable, and back/forward work.
+  const selectTab = (id) => {
+    setTab(id);
+    const params = new URLSearchParams(location.search);
+    params.set('tab', id);
+    navigate({ pathname: '/admin', search: `?${params.toString()}` }, { replace: false });
+  };
 
   // No tab at all would mean the account has no permissions — shouldn't happen
   // for the seven roles, but guard so we never render a blank screen.
@@ -69,7 +79,7 @@ export default function AdminHome() {
         {TABS.map((t) => (
           <button
             key={t.id}
-            onClick={() => setTab(t.id)}
+            onClick={() => selectTab(t.id)}
             className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
             style={active.id === t.id
               ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }

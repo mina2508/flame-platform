@@ -178,10 +178,20 @@ function SchoolView({ d }) {
           {!(d.classes || []).length && <span className="text-sm" style={{ color: 'var(--muted)' }}>No classes.</span>}
         </div>
         <div className="mt-3 text-sm">
-          <strong style={{ color: 'var(--ink)' }}>📅 Timetable:</strong>{' '}
-          {d.timetable
-            ? <EntityLink to={`/timetable/${d.timetable.id}`} label={`Active (v${d.timetable.version}) — open`} />
-            : <span style={{ color: 'var(--muted)' }}>none yet</span>}
+          <strong style={{ color: 'var(--ink)' }}>📅 Timetables (per class):</strong>{' '}
+          {(d.timetables && d.timetables.length)
+            ? (
+              <span className="inline-flex flex-wrap gap-2 align-middle">
+                {d.timetables.map((t) => (
+                  <a key={t.id} href={`/timetable/${t.id}`} className="rounded-full border px-3 py-1 text-xs transition-colors hover:bg-black/5" style={{ borderColor: 'var(--line)', color: 'var(--sky)', fontWeight: 600 }}>
+                    {t.className} · {t.rowCount} slots
+                  </a>
+                ))}
+              </span>
+            )
+            : d.timetable
+              ? <EntityLink to={`/timetable/${d.timetable.id}`} label={`Open timetable`} />
+              : <span style={{ color: 'var(--muted)' }}>none yet</span>}
         </div>
       </div>
 
@@ -410,51 +420,136 @@ function ClassView({ d }) {
   );
 }
 
+const TT_DAYS = [
+  { v: 1, label: 'Monday' }, { v: 2, label: 'Tuesday' }, { v: 3, label: 'Wednesday' },
+  { v: 4, label: 'Thursday' }, { v: 5, label: 'Friday' }, { v: 6, label: 'Saturday' }, { v: 7, label: 'Sunday' },
+];
+const DAY_OF = { 0: 'Sun', 1: 'Mon', 2: 'Tue', 3: 'Wed', 4: 'Thu', 5: 'Fri', 6: 'Sat' };
+// Format an "added" timestamp as "2026-11-08 (Sun)".
+function fmtAdded(iso) {
+  if (!iso) return '—';
+  const dt = new Date(iso);
+  if (isNaN(dt)) return String(iso).slice(0, 10);
+  return `${String(iso).slice(0, 10)} (${DAY_OF[dt.getUTCDay()]})`;
+}
+
 function TimetableView({ d }) {
   const { user } = useAuth();
   const navigate = useNavigate();
   const roles = user?.roles || [];
-  // Same capability used by the Timetables tab: who may add/adjust/delete rows.
-  const scope = capScope(roles, 'uploadTimetable'); // 'own' | 'all' | true | 'view' | false
+  const scope = capScope(roles, 'uploadTimetable');
   const canManage = scope === true || scope === 'own' || scope === 'all';
   const schoolId = d.school?.id || d.schoolId;
-  const rows = d.rows || [];
-  const th = { padding: '8px 12px', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted)', fontWeight: 800, textAlign: 'left' };
-  const td = { padding: '8px 12px', fontSize: '0.88rem', color: 'var(--ink)', borderTop: '1px solid var(--line)' };
 
-  async function remove() {
-    if (!(await confirmDialog({ title: 'Delete timetable?', message: `Delete ${d.school?.name || 'this'} timetable v${d.version}? This can\u2019t be undone.`, confirmLabel: 'Delete', danger: true }))) return;
+  const [rows, setRows] = useState(d.rows || []);
+  const [teachers, setTeachers] = useState([]);
+  const [recent, setRecent] = useState(new Set()); // row ids just added/updated (highlight)
+  const [adding, setAdding] = useState(false);
+  const [draft, setDraft] = useState({ day: 1, period: '', subject: '', teacherId: '' });
+  const [editId, setEditId] = useState(null);
+  const [editF, setEditF] = useState({});
+
+  // Eligible teachers for this school (teacher/worker here, or priest/resident of its country).
+  useEffect(() => {
+    if (!schoolId) return;
+    api.get(`/schools/${schoolId}/eligible-teachers`)
+      .then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+      .catch(() => setTeachers([]));
+  }, [schoolId]);
+
+  async function reload() {
+    try { const { data } = await api.get(`/timetables/${d.id}`); setRows(data.rows || []); }
+    catch { /* keep current */ }
+  }
+  const flash = (id) => { setRecent((s) => new Set([...s, id])); setTimeout(() => setRecent((s) => { const n = new Set(s); n.delete(id); return n; }), 4000); };
+
+  async function addRow(e) {
+    e?.preventDefault?.();
+    if (!draft.subject || !draft.teacherId) { toast.error('Subject and teacher are required.'); return; }
+    try {
+      const { data } = await api.post(`/timetables/${d.id}/rows`, { ...draft, period: draft.period === '' ? null : Number(draft.period) });
+      toast.success(data.updated ? 'Slot updated' : 'Row added');
+      setDraft({ day: draft.day, period: '', subject: '', teacherId: '' });
+      await reload();
+      if (data.id) flash(data.id);
+      setAdding(false);
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add row.'); }
+  }
+  function startEdit(r) { setEditId(r.id); setEditF({ day: r.day, period: r.period ?? '', subject: r.subject || '', teacherId: r.teacherId || '' }); }
+  async function saveEdit(id) {
+    try {
+      await api.patch(`/timetables/rows/${id}`, { ...editF, period: editF.period === '' ? '' : Number(editF.period) });
+      toast.success('Row updated'); setEditId(null); await reload(); flash(id);
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not update row.'); }
+  }
+  async function removeRow(id) {
+    if (!(await confirmDialog({ title: 'Delete row?', message: 'Remove this timetable row?', confirmLabel: 'Delete', danger: true }))) return;
+    try { await api.delete(`/timetables/rows/${id}`); setRows((rs) => rs.filter((r) => r.id !== id)); toast.success('Row deleted'); }
+    catch (err) { toast.error(err.response?.data?.error || 'Could not delete row.'); }
+  }
+  async function removeTimetable() {
+    if (!(await confirmDialog({ title: 'Delete timetable?', message: `Delete this timetable (${d.class?.name || d.school?.name})? This can\u2019t be undone.`, confirmLabel: 'Delete', danger: true }))) return;
     try { await api.delete(`/timetables/${d.id}`); toast.success('Timetable deleted'); navigate(-1); }
     catch (e) { toast.error(e.response?.data?.error || 'Could not delete timetable.'); }
   }
+
+  const th = { padding: '8px 10px', fontSize: '0.72rem', textTransform: 'uppercase', letterSpacing: '0.04em', color: 'var(--muted)', fontWeight: 800, textAlign: 'left' };
+  const td = { padding: '8px 10px', fontSize: '0.88rem', color: 'var(--ink)', borderTop: '1px solid var(--line)', verticalAlign: 'middle' };
+  const cell = 'px-2 py-1 rounded-lg border text-sm outline-none';
+  const cst = { borderColor: 'var(--line)' };
+  const teacherName = (t) => `${t.fullName || t.name}${t.position ? ` (${t.position})` : ''}`;
 
   return (
     <div className="space-y-4">
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
         <p className="eyebrow">Timetable</p>
         <h1 className="font-serif text-ink text-2xl mb-3">
-          {d.school?.name || 'School'} — v{d.version}
+          {d.school?.name || 'School'}{d.class?.name ? ` · ${d.class.name}` : ''}
           {d.active ? <span className="badge badge-good text-xs ml-2">Active</span> : <span className="badge text-xs ml-2">Inactive</span>}
         </h1>
         <Rows rows={[
           ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
-          ['Version', `v${d.version}`],
+          ['Class', d.class ? <EntityLink to={`/class/${d.class.id}`} label={d.class.name} /> : 'Unassigned'],
           ['Status', d.active ? 'Active' : 'Inactive'],
           ['Periods', rows.length],
-          ['Uploaded', d.createdAt ? String(d.createdAt).slice(0, 10) : null],
+          ['Created', d.createdAt ? String(d.createdAt).slice(0, 10) : null],
         ]} />
         {canManage && (
           <div className="flex gap-2 mt-4 flex-wrap">
-            <a href={`/admin?tab=timetables&school=${schoolId}`} className="pill-btn pill-btn-primary text-sm">✏️ Edit rows (add / adjust / delete)</a>
-            <button onClick={remove} className="pill-btn text-sm" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}>🗑 Delete timetable</button>
+            <button onClick={() => setAdding((v) => !v)} className="pill-btn pill-btn-primary text-sm">{adding ? 'Close' : '+ Add row'}</button>
+            <button onClick={removeTimetable} className="pill-btn text-sm" style={{ color: 'var(--danger)', borderColor: 'var(--danger)' }}>🗑 Delete timetable</button>
           </div>
         )}
-        {canManage && (
-          <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
-            Editing opens the timetable builder for this school, where you can add, remove or adjust rows and save a new validated version.
-          </p>
-        )}
       </div>
+
+      {/* Inline add-row form */}
+      {canManage && adding && (
+        <form onSubmit={addRow} className="glass-card p-4 fade-up flex items-end gap-2 flex-wrap" style={{ borderRadius: 18, background: '#fffaf4' }}>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Day</span>
+            <select className={cell} style={cst} value={draft.day} onChange={(e) => setDraft({ ...draft, day: Number(e.target.value) })}>
+              {TT_DAYS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
+            </select>
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Period</span>
+            <input type="number" min={1} className={cell} style={{ ...cst, width: 80 }} value={draft.period} onChange={(e) => setDraft({ ...draft, period: e.target.value })} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Subject</span>
+            <input className={cell} style={{ ...cst, minWidth: 140 }} placeholder="e.g. Mathematics" value={draft.subject} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Teacher</span>
+            <select className={cell} style={cst} value={draft.teacherId} onChange={(e) => setDraft({ ...draft, teacherId: e.target.value })}>
+              <option value="">Select…</option>
+              {teachers.map((t) => <option key={t.id} value={t.id}>{teacherName(t)}</option>)}
+            </select>
+          </label>
+          <button type="submit" className="pill-btn pill-btn-primary text-sm">Save row</button>
+          <p className="text-xs w-full" style={{ color: 'var(--muted)' }}>Same day + period updates the existing slot instead of duplicating it.</p>
+        </form>
+      )}
 
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
         <h3 className="font-serif text-ink text-lg mb-3">🗓️ Schedule</h3>
@@ -465,27 +560,60 @@ function TimetableView({ d }) {
                 <tr>
                   <th style={th}>Day</th>
                   <th style={th}>Period</th>
-                  <th style={th}>Time</th>
-                  <th style={th}>Class</th>
                   <th style={th}>Subject</th>
                   <th style={th}>Teacher</th>
+                  <th style={th}>Added</th>
+                  {canManage && <th style={th}></th>}
                 </tr>
               </thead>
               <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td style={td}>{r.dayName || r.day}</td>
-                    <td style={td}>{r.period}</td>
-                    <td style={td}>{r.startTime}{r.endTime ? `–${r.endTime}` : ''}</td>
-                    <td style={td}>{r.classId ? <EntityLink to={`/class/${r.classId}`} label={r.className} /> : r.className}</td>
-                    <td style={td}>{r.subject}</td>
-                    <td style={td}>{r.teacherId ? <EntityLink to={`/person/${r.teacherId}`} label={r.teacherName} /> : (r.teacherName || '—')}</td>
-                  </tr>
-                ))}
+                {rows.map((r) => {
+                  const hot = recent.has(r.id);
+                  const rowStyle = hot ? { background: 'rgba(240,74,24,0.10)', transition: 'background 0.6s' } : undefined;
+                  if (editId === r.id) {
+                    return (
+                      <tr key={r.id} style={rowStyle}>
+                        <td style={td}>
+                          <select className={cell} style={cst} value={editF.day} onChange={(e) => setEditF({ ...editF, day: Number(e.target.value) })}>
+                            {TT_DAYS.map((x) => <option key={x.v} value={x.v}>{x.label}</option>)}
+                          </select>
+                        </td>
+                        <td style={td}><input type="number" min={1} className={cell} style={{ ...cst, width: 64 }} value={editF.period} onChange={(e) => setEditF({ ...editF, period: e.target.value })} /></td>
+                        <td style={td}><input className={cell} style={cst} value={editF.subject} onChange={(e) => setEditF({ ...editF, subject: e.target.value })} /></td>
+                        <td style={td}>
+                          <select className={cell} style={cst} value={editF.teacherId} onChange={(e) => setEditF({ ...editF, teacherId: e.target.value })}>
+                            <option value="">Select…</option>
+                            {teachers.map((t) => <option key={t.id} value={t.id}>{teacherName(t)}</option>)}
+                          </select>
+                        </td>
+                        <td style={td}>{fmtAdded(r.addedAt)}</td>
+                        <td style={td}>
+                          <button onClick={() => saveEdit(r.id)} className="text-xs font-bold mr-2" style={{ color: 'var(--good)', border: 'none', background: 'none', cursor: 'pointer' }}>Save</button>
+                          <button onClick={() => setEditId(null)} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>Cancel</button>
+                        </td>
+                      </tr>
+                    );
+                  }
+                  return (
+                    <tr key={r.id} style={rowStyle}>
+                      <td style={td}>{r.dayName || r.day}{hot && <span className="badge badge-good text-xs ml-2">new</span>}</td>
+                      <td style={td}>{r.period}</td>
+                      <td style={td}>{r.subject}</td>
+                      <td style={td}>{r.teacherId ? <EntityLink to={`/person/${r.teacherId}`} label={r.teacherName} /> : (r.teacherName || '—')}</td>
+                      <td style={td}>{fmtAdded(r.addedAt)}</td>
+                      {canManage && (
+                        <td style={td}>
+                          <button onClick={() => startEdit(r)} className="text-xs font-bold mr-2" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
+                          <button onClick={() => removeRow(r.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                        </td>
+                      )}
+                    </tr>
+                  );
+                })}
               </tbody>
             </table>
           </div>
-        ) : <p className="text-sm" style={{ color: 'var(--muted)' }}>No periods in this timetable.</p>}
+        ) : <p className="text-sm" style={{ color: 'var(--muted)' }}>No periods yet. {canManage ? 'Use "+ Add row" above.' : ''}</p>}
       </div>
     </div>
   );

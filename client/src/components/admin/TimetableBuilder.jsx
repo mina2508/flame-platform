@@ -13,7 +13,7 @@ const DAYS = [
   { v: 4, label: 'Thu' }, { v: 5, label: 'Fri' }, { v: 6, label: 'Sat' }, { v: 7, label: 'Sun' },
 ];
 
-const emptyRow = () => ({ classId: '', day: 1, period: 1, startTime: '', endTime: '', subject: '', teacherId: '' });
+const emptyRow = () => ({ classId: '', day: 1, period: 1, subject: '', teacherId: '' });
 
 export default function TimetableBuilder() {
   const [schools, setSchools] = useState([]);
@@ -62,8 +62,6 @@ export default function TimetableBuilder() {
         classId: r.classId,
         day: Number(r.day),
         period: Number(r.period),
-        startTime: r.startTime || null,
-        endTime: r.endTime || null,
         subject: r.subject,
         teacherId: r.teacherId,
       }));
@@ -72,7 +70,7 @@ export default function TimetableBuilder() {
     setBusy(true);
     try {
       const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows });
-      toast.success(`Timetable saved${data?.version ? ` (v${data.version})` : ''}`);
+      toast.success(`Saved ${data?.saved || 0} new, ${data?.updated || 0} updated`);
       setRows([emptyRow()]);
     } catch (e) {
       const d = e.response?.data;
@@ -122,14 +120,6 @@ export default function TimetableBuilder() {
                 onChange={(e) => setRow(i, { period: e.target.value })} />
             </label>
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-ink">Start</span>
-              <input type="time" className={inp} style={st} value={r.startTime} onChange={(e) => setRow(i, { startTime: e.target.value })} />
-            </label>
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-ink">End</span>
-              <input type="time" className={inp} style={st} value={r.endTime} onChange={(e) => setRow(i, { endTime: e.target.value })} />
-            </label>
-            <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">Subject</span>
               <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="e.g. Mathematics"
                 value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })} />
@@ -153,6 +143,9 @@ export default function TimetableBuilder() {
           {busy ? 'Saving…' : 'Save timetable'}
         </button>
       </div>
+      <p className="text-xs" style={{ color: 'var(--muted)' }}>
+        Rows are saved into each class's timetable. Adding a row for a class with the same <strong>day + period</strong> updates that existing slot instead of duplicating it.
+      </p>
     </div>
   );
 }
