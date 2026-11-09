@@ -66,8 +66,9 @@ export default function CenterGrades() {
   const passMark = roster?.passMark ?? 10;
 
   const liveAvg = useMemo(() => {
-    const vals = Object.values(scores).map((v) => Number(v)).filter((n) => !Number.isNaN(n) && v !== '');
-    const nums = Object.entries(scores).filter(([, v]) => v !== '' && !Number.isNaN(Number(v))).map(([, v]) => Number(v));
+    const nums = Object.values(scores)
+      .filter((v) => v !== '' && !Number.isNaN(Number(v)))
+      .map((v) => Number(v));
     if (!nums.length) return null;
     return Math.round((nums.reduce((s, n) => s + n, 0) / nums.length) * 100) / 100;
   }, [scores]);
