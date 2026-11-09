@@ -1,0 +1,326 @@
+import { useEffect, useState } from 'react';
+import { api } from '../../api/client.js';
+import { toast, confirmDialog } from '../Notify.jsx';
+
+// School Academics admin (SCHOOLS ONLY). Three sections:
+//   1. Subjects catalog (scale + pass + weight + promotion-stopper)
+//   2. School Year + Semesters
+//   3. Attach subjects to a class grade (with per-class overrides)
+// Education centers are excluded — the school picker only lists real schools.
+
+const SCALES = [
+  { v: 'percent', label: 'Percent (/100)' },
+  { v: 'points', label: 'Points (custom max)' },
+  { v: 'letter', label: 'Letter (A–F bands)' },
+];
+const DEFAULT_BANDS = [
+  { label: 'A', min: 90 }, { label: 'B', min: 75 }, { label: 'C', min: 60 }, { label: 'D', min: 40 }, { label: 'F', min: 0 },
+];
+
+export default function AcademicsAdmin() {
+  const [schools, setSchools] = useState([]);
+  const [schoolId, setSchoolId] = useState('');
+  const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  useEffect(() => {
+    // kind defaults to school-only, so centers never appear here.
+    api.get('/schools', { params: { perPage: 200 } }).then((r) => {
+      const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
+      setSchools(items);
+      if (items[0] && !schoolId) setSchoolId(items[0].id);
+    }).catch(() => {});
+  }, []);
+
+  return (
+    <div className="space-y-5">
+      <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="text-sm font-bold text-ink">School</label>
+          <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+            {schools.length === 0 && <option value="">No schools</option>}
+            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+          <span className="text-xs" style={{ color: 'var(--muted)' }}>Subjects, years &amp; semesters, and per-class subject setup. Education centers use monthly grades instead.</span>
+        </div>
+      </div>
+
+      {schoolId && <SubjectsSection schoolId={schoolId} />}
+      {schoolId && <YearsSection schoolId={schoolId} />}
+      {schoolId && <ClassSubjectsSection schoolId={schoolId} />}
+    </div>
+  );
+}
+
+// ───────────── Subjects catalog ─────────────
+function SubjectsSection({ schoolId }) {
+  const [subjects, setSubjects] = useState([]);
+  const [f, setF] = useState(newSubject());
+  const [busy, setBusy] = useState(false);
+  const [editing, setEditing] = useState(null);
+  const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  function newSubject() {
+    return { name: '', scaleType: 'percent', maxScore: 100, passThreshold: 50, affectsPromotion: true, weight: 1, letterBands: DEFAULT_BANDS };
+  }
+  function load() {
+    api.get('/subjects', { params: { schoolId } }).then((r) => setSubjects(r.data || [])).catch(() => setSubjects([]));
+  }
+  useEffect(() => { load(); setF(newSubject()); setEditing(null); }, [schoolId]);
+
+  function defaultsFor(scaleType) {
+    if (scaleType === 'percent') return { maxScore: 100, passThreshold: 50 };
+    if (scaleType === 'points') return { maxScore: 20, passThreshold: 10 };
+    return { maxScore: 100, passThreshold: 60 }; // letter: threshold is a %
+  }
+
+  async function save(e) {
+    e.preventDefault();
+    if (!f.name.trim()) { toast.error('Subject name is required.'); return; }
+    setBusy(true);
+    try {
+      const body = {
+        schoolId, name: f.name.trim(), scaleType: f.scaleType,
+        maxScore: Number(f.maxScore), passThreshold: Number(f.passThreshold),
+        affectsPromotion: !!f.affectsPromotion, weight: Number(f.weight),
+        letterBands: f.scaleType === 'letter' ? f.letterBands : null,
+      };
+      if (editing) await api.patch(`/subjects/${editing}`, body);
+      else await api.post('/subjects', body);
+      setF(newSubject()); setEditing(null); load();
+      toast.success(editing ? 'Subject updated' : 'Subject created');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not save subject.');
+    } finally { setBusy(false); }
+  }
+  async function remove(id) {
+    if (await confirmDialog({ message: 'Remove this subject? Existing marks are kept.' })) { await api.delete(`/subjects/${id}`); load(); toast.success('Removed'); }
+  }
+  function editSubject(s) {
+    setEditing(s.id);
+    setF({ name: s.name, scaleType: s.scaleType, maxScore: s.maxScore ?? 100, passThreshold: s.passThreshold ?? 50, affectsPromotion: !!s.affectsPromotion, weight: s.weight ?? 1, letterBands: s.letterBands ? safeParse(s.letterBands) : DEFAULT_BANDS });
+  }
+
+  return (
+    <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
+      <h3 className="font-serif text-ink text-lg mb-3">📚 Subjects ({subjects.length})</h3>
+      <form onSubmit={save} className="grid gap-2 p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+        <div className="flex gap-2 flex-wrap items-end">
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Name *</span>
+            <input className={`${inp} flex-1`} style={{ ...st, minWidth: 150 }} placeholder="e.g. Mathematics" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Scale</span>
+            <select className={inp} style={st} value={f.scaleType} onChange={(e) => setF({ ...f, scaleType: e.target.value, ...defaultsFor(e.target.value) })}>
+              {SCALES.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
+            </select>
+          </label>
+          {f.scaleType === 'points' && (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Max</span>
+              <input type="number" min="1" className={inp} style={{ ...st, width: 80 }} value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} />
+            </label>
+          )}
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">{f.scaleType === 'letter' ? 'Pass %' : 'Pass mark'}</span>
+            <input type="number" min="0" className={inp} style={{ ...st, width: 90 }} value={f.passThreshold} onChange={(e) => setF({ ...f, passThreshold: e.target.value })} />
+          </label>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Weight</span>
+            <input type="number" min="0" step="0.5" className={inp} style={{ ...st, width: 80 }} value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} />
+          </label>
+          <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--ink)', paddingBottom: 6 }}>
+            <input type="checkbox" checked={f.affectsPromotion} onChange={(e) => setF({ ...f, affectsPromotion: e.target.checked })} />
+            Promotion stopper
+          </label>
+        </div>
+        {f.scaleType === 'letter' && (
+          <div className="flex gap-2 flex-wrap items-center">
+            <span className="text-xs font-bold text-ink">Letter bands (min %):</span>
+            {f.letterBands.map((b, i) => (
+              <span key={i} className="flex items-center gap-1">
+                <input className={inp} style={{ ...st, width: 44 }} value={b.label} onChange={(e) => { const nb = [...f.letterBands]; nb[i] = { ...nb[i], label: e.target.value }; setF({ ...f, letterBands: nb }); }} />
+                <input type="number" className={inp} style={{ ...st, width: 56 }} value={b.min} onChange={(e) => { const nb = [...f.letterBands]; nb[i] = { ...nb[i], min: Number(e.target.value) }; setF({ ...f, letterBands: nb }); }} />
+              </span>
+            ))}
+          </div>
+        )}
+        <div className="flex gap-2">
+          <button disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (editing ? 'Update subject' : '+ Add subject')}</button>
+          {editing && <button type="button" onClick={() => { setEditing(null); setF(newSubject()); }} className="pill-btn text-sm">Cancel</button>}
+        </div>
+      </form>
+
+      {subjects.length === 0 ? (
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects yet.</p>
+      ) : (
+        <div className="grid gap-1.5">
+          {subjects.map((s) => (
+            <div key={s.id} className="flex items-center justify-between gap-2 rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
+              <span className="flex-1">
+                <strong>{s.name}</strong>
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
+                  {scaleLabel(s)} · pass {s.passThreshold}{s.scaleType === 'letter' ? '%' : ''} · weight {s.weight}
+                </span>
+                {s.affectsPromotion
+                  ? <span className="badge ml-2" style={{ background: 'var(--flame)', color: '#fff' }}>stopper</span>
+                  : <span className="badge ml-2" style={{ background: '#eee', color: 'var(--muted)' }}>non-stopper</span>}
+              </span>
+              <button onClick={() => editSubject(s)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
+              <button onClick={() => remove(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ───────────── School Year + Semesters ─────────────
+function YearsSection({ schoolId }) {
+  const [years, setYears] = useState([]);
+  const [f, setF] = useState({ name: '', startDate: '', endDate: '', count: 2 });
+  const [busy, setBusy] = useState(false);
+  const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  function load() { api.get('/school-years', { params: { schoolId } }).then((r) => setYears(r.data || [])).catch(() => setYears([])); }
+  useEffect(() => { load(); }, [schoolId]);
+
+  async function save(e) {
+    e.preventDefault();
+    if (!f.name.trim()) { toast.error('Year name is required.'); return; }
+    setBusy(true);
+    try {
+      const semesters = Array.from({ length: Math.max(1, Number(f.count) || 1) }, (_, i) => ({ name: `Semester ${i + 1}`, order: i + 1 }));
+      await api.post('/school-years', { schoolId, name: f.name.trim(), startDate: f.startDate || null, endDate: f.endDate || null, semesters });
+      setF({ name: '', startDate: '', endDate: '', count: 2 }); load();
+      toast.success('School year created');
+    } catch (err) { toast.error(err?.response?.data?.error || 'Could not create year.'); } finally { setBusy(false); }
+  }
+  async function removeYear(id) { if (await confirmDialog({ message: 'Delete this school year and its semesters?' })) { await api.delete(`/school-years/${id}`); load(); toast.success('Deleted'); } }
+
+  return (
+    <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
+      <h3 className="font-serif text-ink text-lg mb-3">🗓️ School Years &amp; Semesters ({years.length})</h3>
+      <form onSubmit={save} className="flex gap-2 flex-wrap items-end p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Year name *</span>
+          <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="2026/2027" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Start</span>
+          <input type="date" className={inp} style={st} value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></label>
+        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">End</span>
+          <input type="date" className={inp} style={st} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></label>
+        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink"># Semesters</span>
+          <input type="number" min="1" max="6" className={inp} style={{ ...st, width: 70 }} value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /></label>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : '+ Add year'}</button>
+      </form>
+      {years.length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No school years yet.</p> : (
+        <div className="grid gap-1.5">
+          {years.map((y) => (
+            <div key={y.id} className="flex items-center justify-between gap-2 rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
+              <span className="flex-1"><strong>{y.name}</strong>
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
+                  {(y.semesters || []).map((s) => s.name).join(', ') || 'no semesters'}
+                  {y.startDate ? ` · ${String(y.startDate).slice(0, 10)}→${String(y.endDate || '').slice(0, 10)}` : ''}
+                </span>
+              </span>
+              <button onClick={() => removeYear(y.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
+
+// ───────────── Attach subjects to a class (per-class overrides) ─────────────
+function ClassSubjectsSection({ schoolId }) {
+  const [classes, setClasses] = useState([]);
+  const [classId, setClassId] = useState('');
+  const [subjects, setSubjects] = useState([]);
+  const [attached, setAttached] = useState([]);
+  const [pick, setPick] = useState('');
+  const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  useEffect(() => {
+    setClassId(''); setAttached([]);
+    api.get(`/classes?schoolId=${schoolId}`).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
+    api.get('/subjects', { params: { schoolId } }).then((r) => setSubjects(r.data || [])).catch(() => setSubjects([]));
+  }, [schoolId]);
+
+  function loadAttached() { if (classId) api.get('/class-subjects', { params: { classId } }).then((r) => setAttached(r.data || [])).catch(() => setAttached([])); }
+  useEffect(() => { loadAttached(); }, [classId]);
+
+  async function attach() {
+    if (!pick) return;
+    try { await api.post('/class-subjects', { classId, subjectId: pick }); setPick(''); loadAttached(); toast.success('Subject attached'); }
+    catch (err) { toast.error(err?.response?.data?.error || 'Could not attach.'); }
+  }
+  async function detach(id) { if (await confirmDialog({ message: 'Remove this subject from the class?' })) { await api.delete(`/class-subjects/${id}`); loadAttached(); } }
+  async function override(cs, patch) {
+    try { await api.patch(`/class-subjects/${cs.id}`, patch); loadAttached(); }
+    catch { toast.error('Could not update override.'); }
+  }
+
+  const available = subjects.filter((s) => !attached.some((a) => a.subjectId === s.id));
+
+  return (
+    <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
+      <h3 className="font-serif text-ink text-lg mb-3">🔗 Subjects per Class Grade</h3>
+      <div className="flex gap-2 flex-wrap items-center mb-3">
+        <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)}>
+          <option value="">Select class grade…</option>
+          {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+        {classId && (
+          <>
+            <select className={inp} style={st} value={pick} onChange={(e) => setPick(e.target.value)}>
+              <option value="">Add subject…</option>
+              {available.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <button onClick={attach} disabled={!pick} className="pill-btn pill-btn-primary text-sm" style={{ opacity: pick ? 1 : 0.5 }}>+ Attach</button>
+          </>
+        )}
+      </div>
+
+      {classId && (attached.length === 0 ? (
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects attached to this class grade yet.</p>
+      ) : (
+        <div className="grid gap-1.5">
+          <div className="flex gap-2 text-xs font-bold px-2" style={{ color: 'var(--muted)' }}>
+            <span className="flex-1">Subject</span><span style={{ width: 90 }}>Pass</span><span style={{ width: 80 }}>Weight</span><span style={{ width: 110 }}>Stopper</span><span style={{ width: 24 }}></span>
+          </div>
+          {attached.map((cs) => (
+            <div key={cs.id} className="flex items-center gap-2 rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
+              <span className="flex-1"><strong>{cs.subjectName}</strong>
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{scaleLabel(cs.subject)}</span></span>
+              <input type="number" className={inp} style={{ ...st, width: 90 }} defaultValue={cs.effective.passThreshold}
+                title="Per-class pass (blank override = subject default)"
+                onBlur={(e) => override(cs, { passThreshold: e.target.value === '' ? null : Number(e.target.value) })} />
+              <input type="number" step="0.5" className={inp} style={{ ...st, width: 80 }} defaultValue={cs.effective.weight}
+                title="Per-class weight"
+                onBlur={(e) => override(cs, { weight: e.target.value === '' ? null : Number(e.target.value) })} />
+              <label className="flex items-center gap-1 text-xs" style={{ width: 110 }}>
+                <input type="checkbox" checked={cs.effective.affectsPromotion} onChange={(e) => override(cs, { affectsPromotion: e.target.checked })} />
+                stopper
+              </label>
+              <button onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
+            </div>
+          ))}
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Values shown are the effective per-class settings (inherited from the subject unless overridden here).</p>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+function scaleLabel(s) {
+  if (!s) return '';
+  if (s.scaleType === 'points') return `/${s.maxScore}`;
+  if (s.scaleType === 'letter') return 'letter';
+  return 'percent';
+}
+function safeParse(s) { try { return JSON.parse(s); } catch { return DEFAULT_BANDS; } }

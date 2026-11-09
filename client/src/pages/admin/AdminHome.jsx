@@ -15,6 +15,7 @@ import Timetables from '../../components/admin/Timetables.jsx';
 import AttendanceAdmin from '../../components/admin/AttendanceAdmin.jsx';
 import AttendanceReport from '../../components/admin/AttendanceReport.jsx';
 import CenterGrades from '../../components/admin/CenterGrades.jsx';
+import AcademicsAdmin from '../../components/admin/AcademicsAdmin.jsx';
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
@@ -109,6 +110,7 @@ export default function AdminHome() {
         {active.id === 'schools' && <DatabaseAdmin section="schools" />}
         {active.id === 'centers' && <DatabaseAdmin section="centers" />}
         {active.id === 'grades' && <CenterGrades />}
+        {active.id === 'academics' && <AcademicsAdmin />}
         {/* Legacy: old ?tab=database still lands on People. */}
         {active.id === 'database' && <DatabaseAdmin section="people" />}
         {active.id === 'users' && <UsersAdmin />}
