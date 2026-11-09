@@ -12,12 +12,16 @@ shared machinery (country scope, people/roles, students, missions, map,
 detail page, reports).
 
 An Education Center = a School with these differences:
-- ⬜ NO morning assembly (hidden from log forms, dashboard areas, attention)
-- ⬜ NO timetable per class/level (timetable builder/CSV hidden)
-- ⬜ NO values / activity classes (those log forms hidden)
-- ⬜ Sub-units called **Courses / Levels** (reuse ClassLevel, relabel in UI)
-- ⬜ Students (Learners) do NOT auto-promote by year (promotion engine skips kind=center)
-- ⬜ Learners may have phones (phone field surfaced)
+- ✅ NO morning assembly (excluded from dashboard metrics + needs-attention; centers excluded from all school pickers that drive log forms since `/schools` defaults to school-only)
+- ✅ NO timetable per class/level (timetable builder school picker calls `/schools` → centers excluded server-side; timetable hint hidden in center detail)
+- ✅ NO values / activity classes (Assigned Content + "Log a Form" hint hidden in center detail; centers excluded from forms pickers)
+- ✅ Sub-units called **Courses / Levels** (reuse ClassLevel, relabel in UI)
+- ⬜ Students (Learners) do NOT auto-promote by year (promotion engine skips kind=center) — N/A until Stage B promotion engine exists
+- ✅ Learners may have phones (phone field surfaced; required-styled in center learner form)
+
+**Stage 0 status: ✅ DONE** — `kind` column migrated to D1; `/api/schools`
+kind filter; `centers` tab + SchoolManager kind prop + relabels; dashboard +
+attention exclude centers; learner phone surfaced; FR strings added.
 
 Data: `ALTER TABLE School ADD COLUMN kind TEXT DEFAULT 'school';`
 (all existing rows become 'school' — backward compatible)

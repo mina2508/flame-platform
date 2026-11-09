@@ -289,6 +289,11 @@ export const FR_AUTO = {
   'Courses / Levels': 'Cours / Niveaux', 'Course / Level': 'Cours / Niveau',
   '+ Add Course / Level': '+ Ajouter un cours / niveau', 'Course / level name *': 'Nom du cours / niveau *',
   'courses': 'cours', 'Learners': 'Apprenants', 'Learner': 'Apprenant',
+  'learners': 'apprenants', 'students': '\u00e9l\u00e8ves',
+  '+ Learner': '+ Apprenant', '+ Student': '+ \u00c9l\u00e8ve',
+  '+ Add Learner': '+ Ajouter un apprenant', '+ Add Student': '+ Ajouter un \u00e9l\u00e8ve',
+  'Learner name *': 'Nom de l\u2019apprenant *', 'Student name *': 'Nom de l\u2019\u00e9l\u00e8ve *',
+  'Course / level created': 'Cours / niveau cr\u00e9\u00e9', 'Class grade created': 'Niveau de classe cr\u00e9\u00e9',
 
   // ── Countries table headers (CrudSection field labels) ──
   'Code (GH/BI/GA)': 'Code (GH/BI/GA)', 'Default language': 'Langue par défaut',
