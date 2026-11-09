@@ -80,11 +80,16 @@ Tab id: `centers`. Detail labels: "Courses/Levels", "Learners".
 ## Build order (each stage shippable + verifiable)
 - ✅ Stage 0 — Education Center (tab, create, conditional feature hiding, labels, i18n)
 - ✅ Stage C — Education Center academics (ACTUAL client model — see below)
-- ⬜ Stage 1 — (SCHOOLS ONLY) Subjects catalog + class `level` + ClassSubject(+affectsPromotion) + ClassSubjectTeacher
-- ⬜ Stage 2 — (SCHOOLS ONLY) SchoolYear + Semesters + active-semester indicator
-- ⬜ Stage 3 — (SCHOOLS ONLY) Mark entry (teacher, per subject/semester) + pass computation
-- ⬜ Stage 4 — (SCHOOLS ONLY) Year-end promotion engine + manual decision tab + history
-- ⬜ Stage 5 — Reports + full EN/FR i18n of all new strings
+- ✅ Stage 1 — (SCHOOLS) Subjects catalog (percent/points/letter, pass, weight, stopper) + class `level` + ClassSubject (per-class overrides) + ClassSubjectTeacher
+- ✅ Stage 2 — (SCHOOLS) SchoolYear + Semesters
+- ✅ Stage 3 — (SCHOOLS) Mark entry (teacher gated to own subjects, per subject/semester) + normalization + pass + weighted accumulative %
+- ✅ Stage 4 — (SCHOOLS) Year-end promotion engine (stopper logic) + manual decision tab + Enrollment history (highlighted on student detail)
+- ✅ Stage 5 — Grades report + analysis + PDF; timetable subject = dropdown of class subjects + server validation
+  (EN/FR i18n of the new strings still relies on the DOM auto-translator net; dedicated t() keys TBD)
+
+ALL CORE STAGES DONE & browser-validated. Backend API-tested 22/22 + 7/7;
+UI render-checked (subjects/years, mark entry, promotion, grades report,
+student history) with RESULT=OK. Centers excluded from all school academics.
 
 ---
 ## C. Education Center academics — ACTUAL model (from client spreadsheets)
