@@ -242,6 +242,7 @@ function ClassSubjectsSection({ schoolId }) {
   const [subjects, setSubjects] = useState([]);
   const [attached, setAttached] = useState([]);
   const [pick, setPick] = useState('');
+  const [teachers, setTeachers] = useState([]);
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
@@ -249,6 +250,7 @@ function ClassSubjectsSection({ schoolId }) {
     setClassId(''); setAttached([]);
     api.get(`/classes?schoolId=${schoolId}`).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
     api.get('/subjects', { params: { schoolId } }).then((r) => setSubjects(r.data || [])).catch(() => setSubjects([]));
+    api.get(`/schools/${schoolId}/eligible-teachers`).then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setTeachers([]));
   }, [schoolId]);
 
   function loadAttached() { if (classId) api.get('/class-subjects', { params: { classId } }).then((r) => setAttached(r.data || [])).catch(() => setAttached([])); }
@@ -294,25 +296,57 @@ function ClassSubjectsSection({ schoolId }) {
             <span className="flex-1">Subject</span><span style={{ width: 90 }}>Pass</span><span style={{ width: 80 }}>Weight</span><span style={{ width: 110 }}>Stopper</span><span style={{ width: 24 }}></span>
           </div>
           {attached.map((cs) => (
-            <div key={cs.id} className="flex items-center gap-2 rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
-              <span className="flex-1"><strong>{cs.subjectName}</strong>
-                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{scaleLabel(cs.subject)}</span></span>
-              <input type="number" className={inp} style={{ ...st, width: 90 }} defaultValue={cs.effective.passThreshold}
-                title="Per-class pass (blank override = subject default)"
-                onBlur={(e) => override(cs, { passThreshold: e.target.value === '' ? null : Number(e.target.value) })} />
-              <input type="number" step="0.5" className={inp} style={{ ...st, width: 80 }} defaultValue={cs.effective.weight}
-                title="Per-class weight"
-                onBlur={(e) => override(cs, { weight: e.target.value === '' ? null : Number(e.target.value) })} />
-              <label className="flex items-center gap-1 text-xs" style={{ width: 110 }}>
-                <input type="checkbox" checked={cs.effective.affectsPromotion} onChange={(e) => override(cs, { affectsPromotion: e.target.checked })} />
-                stopper
-              </label>
-              <button onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
+            <div key={cs.id} className="rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
+              <div className="flex items-center gap-2">
+                <span className="flex-1"><strong>{cs.subjectName}</strong>
+                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{scaleLabel(cs.subject)}</span></span>
+                <input type="number" className={inp} style={{ ...st, width: 90 }} defaultValue={cs.effective.passThreshold}
+                  title="Per-class pass (blank override = subject default)"
+                  onBlur={(e) => override(cs, { passThreshold: e.target.value === '' ? null : Number(e.target.value) })} />
+                <input type="number" step="0.5" className={inp} style={{ ...st, width: 80 }} defaultValue={cs.effective.weight}
+                  title="Per-class weight"
+                  onBlur={(e) => override(cs, { weight: e.target.value === '' ? null : Number(e.target.value) })} />
+                <label className="flex items-center gap-1 text-xs" style={{ width: 110 }}>
+                  <input type="checkbox" checked={cs.effective.affectsPromotion} onChange={(e) => override(cs, { affectsPromotion: e.target.checked })} />
+                  stopper
+                </label>
+                <button onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
+              </div>
+              <TeacherAssign classSubjectId={cs.id} teachers={teachers} inp={inp} st={st} />
             </div>
           ))}
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Values shown are the effective per-class settings (inherited from the subject unless overridden here).</p>
         </div>
       ))}
+    </div>
+  );
+}
+
+// Teachers assigned to teach a class-subject. These are the only non-staff
+// users who may enter marks for that subject (server-enforced).
+function TeacherAssign({ classSubjectId, teachers, inp, st }) {
+  const [list, setList] = useState([]);
+  const [pick, setPick] = useState('');
+  function load() { api.get('/class-subject-teachers', { params: { classSubjectId } }).then((r) => setList(r.data || [])).catch(() => setList([])); }
+  useEffect(() => { load(); }, [classSubjectId]);
+  async function add() { if (!pick) return; try { await api.post('/class-subject-teachers', { classSubjectId, teacherId: pick }); setPick(''); load(); } catch (e) { toast.error(e?.response?.data?.error || 'Could not assign.'); } }
+  async function remove(id) { await api.delete(`/class-subject-teachers/${id}`); load(); }
+  const available = teachers.filter((t) => !list.some((x) => x.teacherId === t.id));
+  const tName = (t) => t.fullName || t.name;
+  return (
+    <div className="flex items-center gap-2 flex-wrap mt-1.5 pl-1">
+      <span className="text-xs" style={{ color: 'var(--muted)' }}>Teachers:</span>
+      {list.length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>none</span>}
+      {list.map((x) => (
+        <span key={x.id} className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>
+          {x.teacherName || 'teacher'} <button onClick={() => remove(x.id)} style={{ border: 'none', background: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 900 }}>×</button>
+        </span>
+      ))}
+      <select className={inp} style={{ ...st, maxWidth: 170 }} value={pick} onChange={(e) => setPick(e.target.value)}>
+        <option value="">+ Assign teacher…</option>
+        {available.map((t) => <option key={t.id} value={t.id}>{tName(t)}</option>)}
+      </select>
+      <button onClick={add} disabled={!pick} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Add</button>
     </div>
   );
 }

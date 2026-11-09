@@ -22,9 +22,23 @@ export default function TimetableBuilder({ onSaved } = {}) {
   const [teachers, setTeachers] = useState([]);
   const [rows, setRows] = useState([emptyRow()]);
   const [busy, setBusy] = useState(false);
+  // Subjects attached to each class grade (classId -> [{id,name}]), loaded on
+  // demand. If a class has subjects, the Subject field becomes a dropdown and
+  // the server enforces the choice; otherwise it stays free-text.
+  const [subjectsByClass, setSubjectsByClass] = useState({});
 
   const inp = 'px-2 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
+
+  async function ensureSubjects(classId) {
+    if (!classId || subjectsByClass[classId] !== undefined) return;
+    try {
+      const { data } = await api.get('/class-subjects', { params: { classId } });
+      setSubjectsByClass((m) => ({ ...m, [classId]: (data || []).map((cs) => ({ id: cs.subjectId, name: cs.subjectName })) }));
+    } catch {
+      setSubjectsByClass((m) => ({ ...m, [classId]: [] }));
+    }
+  }
 
   useEffect(() => {
     api.get('/schools').then((r) => {
@@ -117,7 +131,7 @@ export default function TimetableBuilder({ onSaved } = {}) {
           <div key={i} className="flex items-end gap-2 flex-wrap p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">Class Grade</span>
-              <select className={inp} style={st} value={r.classId} onChange={(e) => setRow(i, { classId: e.target.value })}>
+              <select className={inp} style={st} value={r.classId} onChange={(e) => { setRow(i, { classId: e.target.value, subject: '' }); ensureSubjects(e.target.value); }}>
                 <option value="">Select…</option>
                 {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
               </select>
@@ -135,8 +149,19 @@ export default function TimetableBuilder({ onSaved } = {}) {
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">Subject</span>
-              <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="e.g. Mathematics"
-                value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })} />
+              {(() => {
+                const subs = r.classId ? subjectsByClass[r.classId] : undefined;
+                if (subs && subs.length) {
+                  return (
+                    <select className={inp} style={{ ...st, minWidth: 130 }} value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })}>
+                      <option value="">Select subject…</option>
+                      {subs.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+                    </select>
+                  );
+                }
+                return <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="e.g. Mathematics"
+                  value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })} />;
+              })()}
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">Teacher</span>
