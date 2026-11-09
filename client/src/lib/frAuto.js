@@ -280,4 +280,37 @@ export const FR_AUTO = {
 
   // ── Needs attention panel ──
   'Needs attention': 'À traiter',
+
+  // ── Countries table headers (CrudSection field labels) ──
+  'Code (GH/BI/GA)': 'Code (GH/BI/GA)', 'Default language': 'Langue par défaut',
+  'Phone code (+233)': 'Indicatif (+233)', 'Phone code': 'Indicatif',
+
+  // ── Detail-page related sections + add buttons ──
+  '🎒 Students': '🎒 Élèves', '👩‍🏫 Teachers & staff': '👩‍🏫 Enseignants et personnel',
+  '⛪ Priests & residents (country)': '⛪ Prêtres et résidents (pays)', '⛪ Priests & residents': '⛪ Prêtres et résidents',
+  '🚩 Missions': '🚩 Missions', '🏫 Schools': '🏫 Écoles',
+  '+ Add student': '+ Ajouter un élève', '+ Add teacher': '+ Ajouter un enseignant',
+  '+ Add school': '+ Ajouter une école', '+ Add person': '+ Ajouter une personne',
+  'No students yet.': 'Aucun élève pour le moment.', 'No teachers yet.': 'Aucun enseignant pour le moment.',
+  'None for this country.': 'Aucun pour ce pays.', 'No missions touch this school.': 'Aucune mission ne concerne cette école.',
+  'No schools yet.': 'Aucune école pour le moment.', 'None yet.': 'Aucun pour le moment.',
+  'No students in this class.': 'Aucun élève dans cette classe.',
+
+  // ── Role labels / status suffixes seen in chips ──
+  'Worker': 'Ouvrier', 'expected': 'prévu', 'pending': 'en attente', 'completed': 'terminé',
+
+  // ── School detail: people & roles ──
+  'PEOPLE & ROLES': 'PERSONNES ET RÔLES', 'People & roles': 'Personnes et rôles',
+  'Attribuer à l\u2019école': 'Attribuer à l\u2019école',
+  "Only people in this school's country are listed. ● marks people who already hold a role (shown next to their name).":
+    "Seules les personnes du pays de cette école sont listées. ● indique celles qui ont déjà un rôle (affiché à côté de leur nom).",
+
+  // ── Users admin intro + add ──
+  'Users & Roles': 'Utilisateurs et rôles',
+  'Create accounts with a role and scope. Scoped roles (resident, priest, principal, teacher, team member) are limited to their assigned schools/countries. A country assignment covers every school in that country.':
+    "Créez des comptes avec un rôle et un périmètre. Les rôles à périmètre (résident, prêtre, directeur, enseignant, membre d'équipe) sont limités à leurs écoles/pays attribués. Une attribution de pays couvre toutes les écoles de ce pays.",
+  '+ Add User': '+ Ajouter un utilisateur',
+
+  // count suffixes (whole-node matches)
+  'residents': 'résidents', 'resident': 'résident', 'users': 'utilisateurs', 'user': 'utilisateur',
 };

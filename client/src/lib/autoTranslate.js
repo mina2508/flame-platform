@@ -289,6 +289,9 @@ export const FR_TOKEN = {
   'missions': 'missions', 'completed': 'terminées', 'pending': 'en attente',
   'done': 'faites', 'school': 'école', 'schools': 'écoles',
   'task records': 'enregistrements', 'activities ·': 'activités ·',
+  'residents': 'résidents', 'resident': 'résident', 'users': 'utilisateurs',
+  'user': 'utilisateur', 'birthdays': 'anniversaires', 'files': 'fichiers',
+  'students': 'élèves', 'teachers': 'enseignants', 'classes': 'classes',
 };
 
 // Attributes we also translate (placeholders, tooltips, button values).
