@@ -103,7 +103,7 @@ export default function GradesReport() {
       {loading && <div className="glass-card p-5" style={{ borderRadius: 20, color: 'var(--muted)' }}>Loading…</div>}
 
       {data && !loading && (
-        <div ref={reportRef} className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20, overflowX: 'auto', background: '#fff' }}>
+        <div ref={reportRef} className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20, maxWidth: '100%', minWidth: 0, background: '#fff' }}>
           <div className="flex items-center justify-between flex-wrap gap-2">
             <h3 className="font-serif text-ink text-lg">{data.class} — grades {data.semesterId ? '(semester)' : '(year)'}</h3>
             <div className="text-sm" style={{ color: 'var(--muted)' }}>
@@ -115,6 +115,7 @@ export default function GradesReport() {
           {/* Per-subject summary */}
           <div>
             <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Subjects</h4>
+            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%' }}>
             <table className="text-sm" style={{ borderCollapse: 'collapse', minWidth: 480 }}>
               <thead><tr>
                 <th className="text-left p-2" style={{ color: 'var(--muted)' }}>Subject</th>
@@ -135,11 +136,13 @@ export default function GradesReport() {
                 ))}
               </tbody>
             </table>
+            </div>
           </div>
 
           {/* Per-student grid */}
           <div>
             <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Students</h4>
+            <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%' }}>
             <table className="text-sm" style={{ borderCollapse: 'collapse', minWidth: 560 }}>
               <thead><tr>
                 <th className="text-left p-2" style={{ color: 'var(--muted)' }}>Student</th>
@@ -166,6 +169,7 @@ export default function GradesReport() {
                 ))}
               </tbody>
             </table>
+            </div>
             <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>* = promotion-stopper subject. Numbers are normalized %, letters shown for letter-scale subjects. "At risk" = failing a stopper subject.</p>
           </div>
         </div>

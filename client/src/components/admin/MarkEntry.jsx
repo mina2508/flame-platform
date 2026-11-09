@@ -119,13 +119,14 @@ export default function MarkEntry() {
       {loading && <div className="glass-card p-5" style={{ borderRadius: 20, color: 'var(--muted)' }}>Loading…</div>}
 
       {roster && !loading && (
-        <div className="glass-card p-4 fade-up" style={{ borderRadius: 20, overflowX: 'auto' }}>
+        <div className="glass-card p-4 fade-up" style={{ borderRadius: 20, maxWidth: '100%', minWidth: 0 }}>
           {subjects.length === 0 ? (
             <p className="text-sm" style={{ color: '#9a6a00' }}>This class has no subjects attached. Add them in School Academics → Subjects per Class Grade.</p>
           ) : roster.students.length === 0 ? (
             <p className="text-sm" style={{ color: 'var(--muted)' }}>No students in this class grade.</p>
           ) : (
             <>
+              <div style={{ overflowX: 'auto', WebkitOverflowScrolling: 'touch', maxWidth: '100%' }}>
               <table className="text-sm" style={{ borderCollapse: 'collapse', minWidth: 500 }}>
                 <thead>
                   <tr>
@@ -180,6 +181,7 @@ export default function MarkEntry() {
                   ))}
                 </tbody>
               </table>
+              </div>
               <div className="pt-3">
                 <button disabled={saving} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving ? 0.6 : 1 }}>
                   {saving ? 'Saving…' : 'Save single-score marks'}
