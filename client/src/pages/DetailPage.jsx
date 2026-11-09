@@ -278,6 +278,9 @@ function AddStudentModal({ school, classes, onClose, onSaved }) {
 function AddTeacherModal({ school, onClose, onSaved }) {
   const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', teacherFlags: [] });
   const [busy, setBusy] = useState(false);
+  // Education centers have no morning assembly / values / activities, so the
+  // form-flags that gate those FLAME log forms don't apply to center teachers.
+  const isCenter = school?.kind === 'education_center';
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
   const TFLAGS = [
@@ -320,20 +323,22 @@ function AddTeacherModal({ school, onClose, onSaved }) {
           <input className={inp} style={st} placeholder="Contact" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
           <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </div>
-        <div>
-          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Form flags (which forms this teacher may fill)</label>
-          <div className="flex gap-2 flex-wrap">
-            {TFLAGS.map((fl) => {
-              const on = f.teacherFlags.includes(fl.id);
-              return (
-                <button key={fl.id} type="button"
-                  onClick={() => setF({ ...f, teacherFlags: on ? f.teacherFlags.filter((x) => x !== fl.id) : [...f.teacherFlags, fl.id] })}
-                  className="px-2.5 py-1 rounded-full text-xs font-bold" style={tChip(on)}>{on ? '✓ ' : ''}{fl.label}</button>
-              );
-            })}
+        {!isCenter && (
+          <div>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Form flags (which forms this teacher may fill)</label>
+            <div className="flex gap-2 flex-wrap">
+              {TFLAGS.map((fl) => {
+                const on = f.teacherFlags.includes(fl.id);
+                return (
+                  <button key={fl.id} type="button"
+                    onClick={() => setF({ ...f, teacherFlags: on ? f.teacherFlags.filter((x) => x !== fl.id) : [...f.teacherFlags, fl.id] })}
+                    className="px-2.5 py-1 rounded-full text-xs font-bold" style={tChip(on)}>{on ? '✓ ' : ''}{fl.label}</button>
+                );
+              })}
+            </div>
+            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>No flags = list record only (can't fill forms).</p>
           </div>
-          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>No flags = list record only (can't fill forms).</p>
-        </div>
+        )}
         <div className="flex gap-2 justify-end pt-2">
           <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
           <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Add teacher'}</button>
