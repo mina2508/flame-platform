@@ -313,6 +313,7 @@ function ClassSubjectsSection({ schoolId }) {
                 <button onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
               </div>
               <TeacherAssign classSubjectId={cs.id} teachers={teachers} inp={inp} st={st} />
+              <GradeComponents classSubjectId={cs.id} inp={inp} st={st} />
             </div>
           ))}
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Values shown are the effective per-class settings (inherited from the subject unless overridden here).</p>
@@ -347,6 +348,82 @@ function TeacherAssign({ classSubjectId, teachers, inp, st }) {
         {available.map((t) => <option key={t.id} value={t.id}>{tName(t)}</option>)}
       </select>
       <button onClick={add} disabled={!pick} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Add</button>
+    </div>
+  );
+}
+
+// Grade components for a class-subject (exam / quizzes / homework ...). The
+// subject's semester score becomes the weighted roll-up of these.
+function GradeComponents({ classSubjectId, inp, st }) {
+  const [open, setOpen] = useState(false);
+  const [mode, setMode] = useState('percent');
+  const [comps, setComps] = useState([]);
+  const [f, setF] = useState({ name: '', weight: '', maxScore: 100, entryMode: 'average', bestN: 3 });
+  function load() {
+    api.get('/grade-components', { params: { classSubjectId } })
+      .then((r) => { setMode(r.data?.weightMode || 'percent'); setComps(r.data?.components || []); })
+      .catch(() => { setComps([]); });
+  }
+  useEffect(() => { if (open) load(); }, [open, classSubjectId]);
+
+  const totalWeight = comps.reduce((a, c) => a + Number(c.weight || 0), 0);
+  const weightOk = mode === 'points' ? true : Math.round(totalWeight) === 100;
+
+  async function setWeightMode(m) {
+    setMode(m);
+    try { await api.patch(`/class-subjects/${classSubjectId}/weight-mode`, { weightMode: m }); } catch { toast.error('Could not change mode.'); }
+  }
+  async function add(e) {
+    e.preventDefault();
+    if (!f.name.trim()) { toast.error('Component name required.'); return; }
+    try {
+      await api.post('/grade-components', { classSubjectId, name: f.name.trim(), weight: Number(f.weight) || 0, maxScore: Number(f.maxScore) || 100, entryMode: f.entryMode, bestN: f.entryMode === 'best' ? Number(f.bestN) || 1 : null, order: comps.length + 1 });
+      setF({ name: '', weight: '', maxScore: 100, entryMode: 'average', bestN: 3 }); load();
+    } catch (err) { toast.error(err?.response?.data?.error || 'Could not add component.'); }
+  }
+  async function remove(id) { await api.delete(`/grade-components/${id}`); load(); }
+
+  return (
+    <div className="mt-1.5 pl-1">
+      <button onClick={() => setOpen((o) => !o)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>
+        {open ? '▾' : '▸'} Grade components ({comps.length || 'single score'})
+      </button>
+      {open && (
+        <div className="mt-1.5 p-2 rounded-lg" style={{ background: '#fbfdff', border: '1px solid var(--line)' }}>
+          <div className="flex items-center gap-2 flex-wrap mb-2">
+            <span className="text-xs font-bold text-ink">Weighting</span>
+            <select className={inp} style={{ ...st, maxWidth: 170 }} value={mode} onChange={(e) => setWeightMode(e.target.value)}>
+              <option value="percent">Percent (weights total 100)</option>
+              <option value="points">Points (weights = max points)</option>
+            </select>
+            {mode === 'percent' && (
+              <span className="text-xs" style={{ color: weightOk ? 'var(--good,#1a7f4b)' : 'var(--danger)' }}>
+                total {Math.round(totalWeight)}%{weightOk ? ' ✓' : ' (must be 100)'}
+              </span>
+            )}
+            {mode === 'points' && <span className="text-xs" style={{ color: 'var(--muted)' }}>subject total = {Math.round(totalWeight)} pts</span>}
+          </div>
+          {comps.map((c) => (
+            <div key={c.id} className="flex items-center gap-2 text-xs py-0.5">
+              <span className="flex-1"><strong>{c.name}</strong> · {mode === 'points' ? `${c.weight} pts` : `${c.weight}%`} · /{c.maxScore} · {c.entryMode}{c.entryMode === 'best' ? ` ${c.bestN}` : ''}</span>
+              <button onClick={() => remove(c.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
+            </div>
+          ))}
+          <form onSubmit={add} className="flex items-end gap-2 flex-wrap mt-1.5">
+            <input className={inp} style={{ ...st, width: 120 }} placeholder="e.g. Final Exam" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+            <input type="number" className={inp} style={{ ...st, width: 70 }} placeholder={mode === 'points' ? 'pts' : '%'} value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} />
+            <input type="number" className={inp} style={{ ...st, width: 70 }} placeholder="max" value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} title="Scale each entry is marked on" />
+            <select className={inp} style={st} value={f.entryMode} onChange={(e) => setF({ ...f, entryMode: e.target.value })}>
+              <option value="average">Average all</option>
+              <option value="best">Best N</option>
+              <option value="latest">Latest</option>
+            </select>
+            {f.entryMode === 'best' && <input type="number" min="1" className={inp} style={{ ...st, width: 56 }} value={f.bestN} onChange={(e) => setF({ ...f, bestN: e.target.value })} title="How many best entries to average" />}
+            <button className="pill-btn pill-btn-primary text-xs">+ Add</button>
+          </form>
+          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>With components, the subject score = weighted roll-up; enter the actual marks in Mark Entry.</p>
+        </div>
+      )}
     </div>
   );
 }

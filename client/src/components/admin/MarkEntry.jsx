@@ -60,13 +60,15 @@ export default function MarkEntry() {
   }
 
   async function save() {
+    const compCsIds = new Set(subjects.filter((s) => (s.components || []).length).map((s) => s.classSubjectId));
     const marks = [];
     for (const [k, v] of Object.entries(vals)) {
       if (v === '') continue;
       const [studentId, classSubjectId] = k.split(':');
+      if (compCsIds.has(classSubjectId)) continue; // component subjects saved via breakdown
       marks.push({ studentId, classSubjectId, score: v });
     }
-    if (!marks.length) { toast.error('Enter at least one mark.'); return; }
+    if (!marks.length) { toast.error('Enter at least one single-score mark (component subjects save in their breakdown).'); return; }
     setSaving(true);
     try {
       const { data } = await api.post('/marks', { classId, semesterId, marks });
@@ -78,6 +80,7 @@ export default function MarkEntry() {
   }
 
   const subjects = roster?.subjects || [];
+  const [breakdown, setBreakdown] = useState(null); // { student, subject }
   function passFor(eff, v) {
     if (v === '' || v == null) return null;
     if (eff.scaleType === 'letter') return null; // pass for letters resolved server-side
@@ -147,6 +150,19 @@ export default function MarkEntry() {
                         const v = vals[key] ?? '';
                         const pass = passFor(su.effective, v);
                         const isLetter = su.effective.scaleType === 'letter';
+                        const hasComps = (su.components || []).length > 0;
+                        if (hasComps) {
+                          // component subject: show computed pct (from cached Mark) + open breakdown
+                          const mk = (s.marks || []).find((x) => x.classSubjectId === su.classSubjectId);
+                          const pct = mk?.pct;
+                          return (
+                            <td key={su.classSubjectId} className="p-1 text-center">
+                              <button onClick={() => setBreakdown({ student: s, subject: su })} className="pill-btn text-xs" style={{ padding: '4px 8px' }}>
+                                {pct != null ? `${pct}%` : 'enter'} ▸
+                              </button>
+                            </td>
+                          );
+                        }
                         return (
                           <td key={su.classSubjectId} className="p-1 text-center">
                             {isLetter ? (
@@ -166,13 +182,94 @@ export default function MarkEntry() {
               </table>
               <div className="pt-3">
                 <button disabled={saving} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving ? 0.6 : 1 }}>
-                  {saving ? 'Saving…' : 'Save marks'}
+                  {saving ? 'Saving…' : 'Save single-score marks'}
                 </button>
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>Subjects with components (the ▸ cells) save inside their breakdown.</span>
               </div>
             </>
           )}
         </div>
       )}
+
+      {breakdown && (
+        <BreakdownModal
+          student={breakdown.student}
+          subject={breakdown.subject}
+          semesterId={semesterId}
+          onClose={() => { setBreakdown(null); loadRoster(); }}
+        />
+      )}
+    </div>
+  );
+}
+
+// Per-student per-subject component breakdown: list each component, its entries,
+// and add/edit entries. The subject % is recomputed server-side on each change.
+function BreakdownModal({ student, subject, semesterId, onClose }) {
+  const [data, setData] = useState({}); // componentId -> { students:[...] } roster for THIS student
+  const [adding, setAdding] = useState({}); // componentId -> { label, score }
+  const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  const comps = subject.components || [];
+
+  async function loadComp(componentId) {
+    try {
+      const { data } = await api.get('/component-marks/roster', { params: { componentId, semesterId } });
+      const row = (data.students || []).find((x) => x.studentId === student.studentId);
+      setData((m) => ({ ...m, [componentId]: { component: data.component, items: row?.items || [], computedPct: row?.computedPct } }));
+    } catch { /* ignore */ }
+  }
+  useEffect(() => { comps.forEach((c) => loadComp(c.id)); /* eslint-disable-next-line */ }, []);
+
+  async function addEntry(componentId) {
+    const a = adding[componentId] || {};
+    if (a.score === '' || a.score == null) { toast.error('Enter a score.'); return; }
+    try {
+      await api.post('/component-marks', { componentId, studentId: student.studentId, semesterId, label: a.label || null, score: a.score });
+      setAdding((m) => ({ ...m, [componentId]: { label: '', score: '' } }));
+      loadComp(componentId);
+    } catch (e) { toast.error(e?.response?.data?.error || 'Could not add.'); }
+  }
+  async function removeEntry(componentId, id) { await api.delete(`/component-marks/${id}`); loadComp(componentId); }
+
+  return (
+    <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+      <div onClick={(e) => e.stopPropagation()} className="glass-card p-5" style={{ borderRadius: 20, background: '#fff', maxWidth: 640, width: '100%', maxHeight: '88vh', overflowY: 'auto' }}>
+        <div className="flex items-center justify-between mb-3">
+          <h3 className="font-serif text-ink text-lg">{student.fullName} · {subject.name}</h3>
+          <button onClick={onClose} className="pill-btn text-sm">Done</button>
+        </div>
+        {comps.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>No components defined for this subject.</p>}
+        {comps.map((c) => {
+          const d = data[c.id];
+          const a = adding[c.id] || { label: '', score: '' };
+          return (
+            <div key={c.id} className="rounded-xl border p-3 mb-2" style={{ borderColor: 'var(--line)' }}>
+              <div className="flex items-center justify-between">
+                <strong className="text-sm text-ink">{c.name}</strong>
+                <span className="text-xs" style={{ color: 'var(--muted)' }}>
+                  /{c.maxScore} · {c.entryMode}{c.entryMode === 'best' ? ` ${c.bestN}` : ''}{d?.computedPct != null ? ` · ${Math.round(d.computedPct)}%` : ''}
+                </span>
+              </div>
+              <div className="grid gap-1 mt-2">
+                {(d?.items || []).map((it) => (
+                  <div key={it.id} className="flex items-center gap-2 text-xs">
+                    <span className="flex-1">{it.label || 'entry'}</span>
+                    <span className="font-bold">{it.score}/{c.maxScore}</span>
+                    <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
+                  </div>
+                ))}
+                {(d?.items || []).length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>No entries yet.</span>}
+              </div>
+              <div className="flex items-end gap-2 mt-2">
+                <input className={inp} style={{ ...st, width: 120 }} placeholder="Label (e.g. Quiz 1)" value={a.label} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, label: e.target.value } }))} />
+                <input type="number" min="0" className={inp} style={{ ...st, width: 90 }} placeholder={`/${c.maxScore}`} value={a.score} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, score: e.target.value } }))} />
+                <button onClick={() => addEntry(c.id)} className="pill-btn pill-btn-primary text-xs">+ Add entry</button>
+              </div>
+            </div>
+          );
+        })}
+      </div>
     </div>
   );
 }
