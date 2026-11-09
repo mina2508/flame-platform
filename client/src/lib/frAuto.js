@@ -281,6 +281,15 @@ export const FR_AUTO = {
   // ── Needs attention panel ──
   'Needs attention': 'À traiter',
 
+  // ── Education Centers (Stage 0) ──
+  '🎓 Education Centers': '🎓 Centres d\u2019éducation', 'Education Centers': "Centres d'éducation",
+  'Education Center': "Centre d'éducation", '+ Add Education Center': "+ Ajouter un centre d'éducation",
+  'Education center name *': "Nom du centre d'éducation *", 'Save education center': "Enregistrer le centre d'éducation",
+  'No education centers found.': "Aucun centre d'éducation trouvé.", 'centers': 'centres',
+  'Courses / Levels': 'Cours / Niveaux', 'Course / Level': 'Cours / Niveau',
+  '+ Add Course / Level': '+ Ajouter un cours / niveau', 'Course / level name *': 'Nom du cours / niveau *',
+  'courses': 'cours', 'Learners': 'Apprenants', 'Learner': 'Apprenant',
+
   // ── Countries table headers (CrudSection field labels) ──
   'Code (GH/BI/GA)': 'Code (GH/BI/GA)', 'Default language': 'Langue par défaut',
   'Phone code (+233)': 'Indicatif (+233)', 'Phone code': 'Indicatif',

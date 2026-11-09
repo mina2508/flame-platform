@@ -37,7 +37,15 @@ export default function DatabaseAdmin({ section = 'people' }) {
   if (section === 'schools') {
     return (
       <div className="space-y-5">
-        <SchoolManager {...sec('schools')} />
+        <SchoolManager {...sec('schools')} kind="school" />
+      </div>
+    );
+  }
+
+  if (section === 'centers') {
+    return (
+      <div className="space-y-5">
+        <SchoolManager {...sec('centers')} kind="education_center" />
       </div>
     );
   }

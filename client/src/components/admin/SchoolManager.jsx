@@ -19,7 +19,18 @@ const FALLBACK_LOG_TYPES = [
   { id: 'task', label: 'Task', icon: '📋' },
 ];
 
-export default function SchoolManager({ open: openProp, onToggle }) {
+// `kind` = 'school' (default) | 'education_center'. The Education Center tab
+// renders this same manager with kind='education_center': it filters the list,
+// stamps new records with that kind, and relabels the UI (Education Center,
+// Courses/Levels, Learners) — centers reuse all the shared school machinery.
+const KIND_LABELS = {
+  school: { one: 'School', add: '+ Add School', nameph: 'School name *', save: 'Save school', empty: 'No schools found.', count: 'schools', sub: 'classes' },
+  education_center: { one: 'Education Center', add: '+ Add Education Center', nameph: 'Education center name *', save: 'Save education center', empty: 'No education centers found.', count: 'centers', sub: 'courses' },
+};
+
+export default function SchoolManager({ open: openProp, onToggle, kind = 'school' }) {
+  const LBL = KIND_LABELS[kind] || KIND_LABELS.school;
+  const isCenter = kind === 'education_center';
   const [schools, setSchools] = useState([]);
   const [countries, setCountries] = useState([]);
   const [openState, setOpenState] = useState(false);
@@ -38,7 +49,7 @@ export default function SchoolManager({ open: openProp, onToggle }) {
   const [total, setTotal] = useState(null);
 
   async function loadSchools(country = fCountry, pg = page, pp = perPage, term = q) {
-    const params = new URLSearchParams({ page: pg, perPage: pp });
+    const params = new URLSearchParams({ page: pg, perPage: pp, kind });
     if (country) params.append('countryId', country);
     if (term) params.append('q', term);
     const { data } = await api.get('/schools?' + params.toString());
@@ -63,13 +74,13 @@ export default function SchoolManager({ open: openProp, onToggle }) {
     if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
-      const { data } = await api.post('/schools', form);
+      const { data } = await api.post('/schools', { ...form, kind });
       setSchools(prev => [data, ...prev.filter(s => s.id !== data.id)]);
       setForm({ name: '', city: '', address: '', phone: '', email: '', countryId: '', latitude: null, longitude: null });
       loadSchools(fCountry, 1, perPage, q); // background reconcile (brings nested relations / classes)
-      toast.success('School created');
+      toast.success(isCenter ? 'Education center created' : 'School created');
     } catch (err) {
-      toast.error(err?.response?.data?.error || 'Could not create school.');
+      toast.error(err?.response?.data?.error || (isCenter ? 'Could not create education center.' : 'Could not create school.'));
     } finally {
       setBusy(false);
     }
@@ -80,20 +91,20 @@ export default function SchoolManager({ open: openProp, onToggle }) {
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
       <button onClick={toggleOpen} className="w-full text-left font-serif text-lg text-ink flex justify-between items-center" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-        <span>Schools</span>
+        <span>{isCenter ? 'Education Centers' : 'Schools'}</span>
         <span className="text-sm" style={{ color: 'var(--muted)' }}>{total ?? schools.length} items {open ? '▲' : '▼'}</span>
       </button>
 
       {open && (
         <div className="mt-4 space-y-4">
           <div className="flex items-center justify-end">
-            <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add School'}</button>
+            <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : LBL.add}</button>
           </div>
           {/* Add school (toggled) */}
           {showAdd && (
           <form onSubmit={addSchool} className="grid gap-2 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
             <div className="flex gap-2 flex-wrap">
-              <input placeholder="School name *" value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={`${inp} flex-1 min-w-[140px]`} style={{ borderColor: 'var(--line)' }} required />
+              <input placeholder={LBL.nameph} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={`${inp} flex-1 min-w-[140px]`} style={{ borderColor: 'var(--line)' }} required />
               <select value={form.countryId} onChange={e => setForm({ ...form, countryId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
                 <option value="">Country...</option>
                 {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
@@ -114,7 +125,7 @@ export default function SchoolManager({ open: openProp, onToggle }) {
               cityHint={form.city}
               countryHint={countries.find(c => c.id === form.countryId)?.name || ''}
             />
-            <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save school'}</button>
+            <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : LBL.save}</button>
           </form>
           )}
 
@@ -125,7 +136,7 @@ export default function SchoolManager({ open: openProp, onToggle }) {
               <option value="">All countries</option>
               {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
             </select>
-            <span className="badge badge-info text-xs">{total != null ? total : filteredSchools.length} schools</span>
+            <span className="badge badge-info text-xs">{total != null ? total : filteredSchools.length} {LBL.count}</span>
           </div>
 
           {/* School list */}
@@ -135,7 +146,7 @@ export default function SchoolManager({ open: openProp, onToggle }) {
                 <button onClick={() => setExpanded(expanded === s.id ? null : s.id)} className="text-left flex-1" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
                   <strong className="text-ink">{s.name}</strong>
                   <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                    {s.city} · {s.classes?.length || 0} classes
+                    {s.city} · {s.classes?.length || 0} {LBL.sub}
                     {s.latitude != null && s.longitude != null ? ' · 📍 located' : ' · 📍 no location'}
                     {' '}{expanded === s.id ? '▲' : '▼'}
                   </span>
@@ -144,10 +155,10 @@ export default function SchoolManager({ open: openProp, onToggle }) {
                   <a href={`/school/${s.id}`} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>Details →</a>
                 </div>
               </div>
-              {expanded === s.id && <SchoolDetail school={s} onChange={load} />}
+              {expanded === s.id && <SchoolDetail school={s} onChange={load} isCenter={isCenter} />}
             </div>
           ))}
-          {filteredSchools.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No schools found.</p>}
+          {filteredSchools.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>{LBL.empty}</p>}
 
           <Pagination page={page} perPage={perPage} total={total}
             onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
@@ -157,7 +168,11 @@ export default function SchoolManager({ open: openProp, onToggle }) {
   );
 }
 
-function SchoolDetail({ school }) {
+function SchoolDetail({ school, isCenter = false }) {
+  // For education centers, class-grades are "Courses / Levels" and learners
+  // don't have a per-class timetable, so we relabel and drop the timetable hint.
+  const UNIT = isCenter ? 'Course / Level' : 'Class Grade';
+  const UNITS = isCenter ? 'Courses / Levels' : 'Class Grades';
   const [classes, setClasses] = useState([]);
   const [newClass, setNewClass] = useState({ name: '', stage: '' });
   const [studentFor, setStudentFor] = useState(null);
@@ -442,14 +457,14 @@ function SchoolDetail({ school }) {
         )}
       </div>
 
-      <h4 className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>Class Grades</h4>
+      <h4 className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>{UNITS}</h4>
       <form onSubmit={addClass} className="grid gap-2 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
-          <input placeholder="Class grade name (e.g. KG1, Grade 12) *" value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
+          <input placeholder={isCenter ? 'Course / level name *' : 'Class grade name (e.g. KG1, Grade 12) *'} value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <input placeholder="Stage" value={newClass.stage} onChange={e => setNewClass({ ...newClass, stage: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
-        <p className="text-xs" style={{ color: 'var(--muted)' }}>Teachers are assigned per period in the Timetable, not to the class grade.</p>
-        <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Add Class Grade</button>
+        {!isCenter && <p className="text-xs" style={{ color: 'var(--muted)' }}>Teachers are assigned per period in the Timetable, not to the class grade.</p>}
+        <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Add {UNIT}</button>
       </form>
 
       {classes.map(c => (

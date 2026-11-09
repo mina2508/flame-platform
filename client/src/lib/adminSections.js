@@ -16,6 +16,7 @@ export function adminSectionsFor(roles) {
     { id: 'people',       label: '👥 People',                 show: isAdmin,                          manage: true },
     { id: 'countries',    label: '🌍 Countries',              show: isAdmin,                          manage: true },
     { id: 'schools',      label: '🏫 Schools',                show: isAdmin,                          manage: true },
+    { id: 'centers',      label: '🎓 Education Centers',       show: isAdmin,                          manage: true },
     { id: 'users',        label: '🔑 Users',                  show: can(roles, 'manageUsers'),        manage: true },
     // News & Activities are managed in-place on their own pages now (no separate tab).
     { id: 'form',         label: '📝 Application Form',       show: can(roles, 'manageForm'),         manage: true },

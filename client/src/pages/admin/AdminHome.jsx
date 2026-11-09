@@ -106,6 +106,7 @@ export default function AdminHome() {
         {active.id === 'people' && <DatabaseAdmin section="people" />}
         {active.id === 'countries' && <DatabaseAdmin section="countries" />}
         {active.id === 'schools' && <DatabaseAdmin section="schools" />}
+        {active.id === 'centers' && <DatabaseAdmin section="centers" />}
         {/* Legacy: old ?tab=database still lands on People. */}
         {active.id === 'database' && <DatabaseAdmin section="people" />}
         {active.id === 'users' && <UsersAdmin />}
