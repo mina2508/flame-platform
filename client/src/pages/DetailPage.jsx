@@ -131,6 +131,7 @@ function StudentView({ d }) {
 
 function SchoolView({ d }) {
   const c = d.counts || {};
+  const isCenter = d.kind === 'education_center';
   const [addKind, setAddKind] = useState(null); // 'student' | 'teacher' | null
   // Refresh the detail page after a successful add so the new person appears.
   const refresh = () => window.location.reload();
@@ -138,7 +139,7 @@ function SchoolView({ d }) {
     <div className="space-y-4">
       {/* Summary card */}
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
-        <p className="eyebrow">School</p>
+        <p className="eyebrow">{isCenter ? 'Education Center' : 'School'}</p>
         <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
         <Rows rows={[
           ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country} /> : d.country],
@@ -150,7 +151,7 @@ function SchoolView({ d }) {
         ]} />
         {/* Quick counts */}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4">
-          {[['Students', c.students], ['Teachers', c.teachers], ['Classes', c.classes],
+          {[[isCenter ? 'Learners' : 'Students', c.students], ['Teachers', c.teachers], [isCenter ? 'Courses' : 'Classes', c.classes],
             ['Country staff', c.countryStaff], ['Missions', c.missions], ['Logs', c.logs]].map(([label, n]) => (
             <div key={label} className="rounded-xl border p-3 text-center" style={{ borderColor: 'var(--line)', background: '#fffaf4' }}>
               <span className="block font-black text-xl" style={{ color: 'var(--flame-deep)' }}>{n ?? '—'}</span>
@@ -161,38 +162,40 @@ function SchoolView({ d }) {
       </div>
 
       {/* Related sections */}
-      <RelatedList title="🎒 Students" items={d.students} to={(x) => `/student/${x.id}`}
-        onAdd={d.canManage ? () => setAddKind('student') : null} addLabel="+ Add student" empty="No students yet." />
+      <RelatedList title={isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
+        onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
       <RelatedList title="👩‍🏫 Teachers & staff" items={d.teachers} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
         onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
       <RelatedList title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
       <RelatedList title="🚩 Missions" items={d.missions} to={() => '/missions'} sub={(x) => x.status} empty="No missions touch this school." />
 
-      {/* Classes + timetable row */}
+      {/* Classes + timetable row. Centers have Courses/Levels and NO timetable. */}
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
-        <h3 className="font-serif text-ink text-lg mb-2">📚 Classes</h3>
+        <h3 className="font-serif text-ink text-lg mb-2">📚 {isCenter ? 'Courses / Levels' : 'Classes'}</h3>
         <div className="flex flex-wrap gap-2">
           {(d.classes || []).map((cl) => (
             <a key={cl.id} href={`/class/${cl.id}`} className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5" style={{ borderColor: 'var(--line)', color: 'var(--ink)' }}>{cl.name}</a>
           ))}
-          {!(d.classes || []).length && <span className="text-sm" style={{ color: 'var(--muted)' }}>No classes.</span>}
+          {!(d.classes || []).length && <span className="text-sm" style={{ color: 'var(--muted)' }}>{isCenter ? 'No courses.' : 'No classes.'}</span>}
         </div>
-        <div className="mt-3 text-sm">
-          <strong style={{ color: 'var(--ink)' }}>📅 Timetables (per class):</strong>{' '}
-          {(d.timetables && d.timetables.length)
-            ? (
-              <span className="inline-flex flex-wrap gap-2 align-middle">
-                {d.timetables.map((t) => (
-                  <a key={t.id} href={`/timetable/${t.id}`} className="rounded-full border px-3 py-1 text-xs transition-colors hover:bg-black/5" style={{ borderColor: 'var(--line)', color: 'var(--sky)', fontWeight: 600 }}>
-                    {t.className} · {t.rowCount} slots
-                  </a>
-                ))}
-              </span>
-            )
-            : d.timetable
-              ? <EntityLink to={`/timetable/${d.timetable.id}`} label={`Open timetable`} />
-              : <span style={{ color: 'var(--muted)' }}>none yet</span>}
-        </div>
+        {!isCenter && (
+          <div className="mt-3 text-sm">
+            <strong style={{ color: 'var(--ink)' }}>📅 Timetables (per class):</strong>{' '}
+            {(d.timetables && d.timetables.length)
+              ? (
+                <span className="inline-flex flex-wrap gap-2 align-middle">
+                  {d.timetables.map((t) => (
+                    <a key={t.id} href={`/timetable/${t.id}`} className="rounded-full border px-3 py-1 text-xs transition-colors hover:bg-black/5" style={{ borderColor: 'var(--line)', color: 'var(--sky)', fontWeight: 600 }}>
+                      {t.className} · {t.rowCount} slots
+                    </a>
+                  ))}
+                </span>
+              )
+              : d.timetable
+                ? <EntityLink to={`/timetable/${d.timetable.id}`} label={`Open timetable`} />
+                : <span style={{ color: 'var(--muted)' }}>none yet</span>}
+          </div>
+        )}
       </div>
 
       {addKind === 'student' && (
