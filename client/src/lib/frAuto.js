@@ -249,4 +249,35 @@ export const FR_AUTO = {
   'Viewer': 'Observateur', 'Team Member': "Membre d'équipe", 'Admin': 'Admin',
   'LATEST UPDATES': 'DERNIÈRES MISES À JOUR', 'Latest Updates': 'Dernières mises à jour',
   'Service news and announcements.': 'Actualités et annonces du service.',
+
+  // ── AdminHome / Dashboard welcome ──
+  'Welcome back': 'Bon retour', 'WELCOME BACK': 'BON RETOUR',
+  'Hello': 'Bonjour',
+  'Jump straight to what you need.': 'Accédez directement à ce dont vous avez besoin.',
+  '. Jump straight to what you need.': '. Accédez directement à ce dont vous avez besoin.',
+  'A simple visual window into actual school life: prayer, values, medical care, formation, and pastoral follow-up moving together across the service.':
+    'Une fenêtre visuelle simple sur la vie scolaire réelle : prière, valeurs, soins médicaux, formation et suivi pastoral avançant ensemble dans le service.',
+  'Live from logged forms': 'En direct des formulaires saisis',
+  'Refresh Live Data': 'Actualiser les données', 'Refreshing…': 'Actualisation…',
+  'Print Story': "Imprimer l'histoire", 'FROM': 'DE', 'TO': 'À',
+  'Public Service Progress': 'Progression du service public',
+  'FLAME Missions Story': 'Histoire des missions FLAME',
+
+  // ── Birthdays ──
+  '← Prev': '← Préc', 'Current': 'Actuel', 'Next →': 'Suivant →',
+  'Search name / position': 'Rechercher nom / poste',
+  'Sun': 'Dim', 'Mon': 'Lun', 'Tue': 'Mar', 'Wed': 'Mer', 'Thu': 'Jeu', 'Fri': 'Ven', 'Sat': 'Sam',
+
+  // ── Missions tabs / fields ──
+  'Follow-ups': 'Suivis', 'Activities': 'Activités', 'Values': 'Valeurs', 'Formation': 'Formation',
+  'Mission summary': 'Résumé de la mission', 'Anonymous count': 'Nombre anonyme',
+  'Number of people': 'Nombre de personnes', 'Duration (days)': 'Durée (jours)',
+
+  // ── Curriculum tabs ──
+  'Curriculum': 'Programme', 'Values Classes': 'Cours de valeurs',
+  'Search by title or description...': 'Rechercher par titre ou description...',
+  'View details ▼': 'Voir les détails ▼', 'Hide details ▲': 'Masquer les détails ▲',
+
+  // ── Needs attention panel ──
+  'Needs attention': 'À traiter',
 };

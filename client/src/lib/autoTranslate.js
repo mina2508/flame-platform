@@ -275,6 +275,8 @@ export const FR_PREFIX = {
   'Latest movement: ': 'Dernier mouvement : ',
   'Last updated ': 'Dernière mise à jour ',
   'Logged in as ': 'Connecté en tant que ',
+  'Signed in as ': 'Connecté en tant que ',
+  'Hello, ': 'Bonjour, ',
   'Showing ': 'Affichage de ',
   'across ': 'dans ',
   'by ': 'par ',
