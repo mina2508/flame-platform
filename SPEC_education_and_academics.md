@@ -78,11 +78,49 @@ Tab id: `centers`. Detail labels: "Courses/Levels", "Learners".
 
 ---
 ## Build order (each stage shippable + verifiable)
-- 🟦 Stage 0 — Education Center (tab, create, conditional feature hiding, labels, i18n)
-- ⬜ Stage 1 — Subjects catalog + class `level` + ClassSubject(+affectsPromotion) + ClassSubjectTeacher; timetable subject becomes dropdown
-- ⬜ Stage 2 — SchoolYear + Semesters (per school, dates) + active-semester indicator
-- ⬜ Stage 3 — Mark entry (teacher, per subject/semester) + pass computation
-- ⬜ Stage 4 — Year-end promotion engine + manual decision tab + history + report card
+- ✅ Stage 0 — Education Center (tab, create, conditional feature hiding, labels, i18n)
+- ✅ Stage C — Education Center academics (ACTUAL client model — see below)
+- ⬜ Stage 1 — (SCHOOLS ONLY) Subjects catalog + class `level` + ClassSubject(+affectsPromotion) + ClassSubjectTeacher
+- ⬜ Stage 2 — (SCHOOLS ONLY) SchoolYear + Semesters + active-semester indicator
+- ⬜ Stage 3 — (SCHOOLS ONLY) Mark entry (teacher, per subject/semester) + pass computation
+- ⬜ Stage 4 — (SCHOOLS ONLY) Year-end promotion engine + manual decision tab + history
 - ⬜ Stage 5 — Reports + full EN/FR i18n of all new strings
 
-Centers are excluded from Stages 1–5 (no subjects-gated promotion).
+---
+## C. Education Center academics — ACTUAL model (from client spreadsheets)
+
+The real center data (Cambodia "Beacon of Light" sheets) is SIMPLER than the
+school academic plan. A center has NO subjects, NO semesters, NO promotion.
+
+### Class (= "Course / Level", reuses ClassLevel)
+A center class is a standing recurring session, not a timetable grid:
+- `teacherId` — one teacher runs the class (= the "specialty")
+- `timeSlot` — free text, e.g. "9:00-10:00am"
+- `schedule` — 'weekday' (Mon–Fri) | 'weekend' (Sat–Sun) | comma day-list
+A learner belongs to exactly one class. NO timetable builder.
+
+### Attendance — DAILY, per class (NOT per period)
+- One `AttendanceSession` per (class, date) with `period = NULL`.
+- Expected days come from the class `schedule` minus country Holidays
+  (`H` in the sheet). Present/absent per learner, once per day.
+- Reuses AttendanceSession/AttendanceRecord. Report drills
+  learner → class → teacher → month → center %.
+
+### Grades — ONE monthly score per learner (NO subjects)
+- `MonthlyGrade { id, schoolId, classId, studentId, period 'YYYY-MM', score, passed, enteredBy, enteredAt }`
+- Scale configurable per school/center: `School.gradeScaleMax` (default 20),
+  `School.gradePassMark` (default 10). score ≥ passMark = "gold" (pass), below = "red".
+- Grouped by class with class/teacher/center averages (mirrors the sheet).
+
+### Learner fields (added to Student)
+- `gender`, `active`, `enrolledDate`, `withdrawnDate`, `withdrawnReason`.
+
+### NOT for centers
+- No subjects, no semesters, no promotion, no morning assembly / values /
+  activities, no timetable. Centers ARE excluded from FLAME dashboard
+  assembly/activity metrics + needs-attention (Stage 0).
+
+**Stage C status: ✅ DONE** — migration applied; grades.js module; attendance
+schedule-based working days; client: class schedule fields, learner
+gender/enrolled, Attendance tab center-aware (daily, no period), Center Grades
+tab, configurable scale on center create, FR strings.
