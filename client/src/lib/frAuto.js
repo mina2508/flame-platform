@@ -313,4 +313,16 @@ export const FR_AUTO = {
 
   // count suffixes (whole-node matches)
   'residents': 'résidents', 'resident': 'résident', 'users': 'utilisateurs', 'user': 'utilisateur',
+
+  // ── Dashboard "Schools × Areas summary" split sentence fragments ──
+  // (the sentence is broken by <strong> tags, so each text fragment is keyed)
+  "Each school is tracked on 8 activity areas. An area's status compares logged sessions to the expected number for the period:":
+    "Chaque école est suivie sur 8 domaines d'activité. Le statut d'un domaine compare les séances saisies au nombre attendu sur la période :",
+  '= all expected logged ·': '= tout attendu saisi ·',
+  '= some logged ·': '= partiellement saisi ·',
+  '= none yet.': '= rien encore.',
+  'Public Summary': 'Résumé public',
+  'Schools × Areas summary': 'Résumé Écoles × Domaines',
+  'ÉCOLE': 'ÉCOLE', 'DOMAINES': 'DOMAINES', 'TERMINÉ': 'TERMINÉ', 'EN COURS': 'EN COURS',
+  'NON COMMENCÉ': 'NON COMMENCÉ', 'PROGRESSION': 'PROGRESSION',
 };
