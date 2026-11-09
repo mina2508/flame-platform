@@ -19,6 +19,8 @@ export function adminSectionsFor(roles) {
     { id: 'centers',      label: '🎓 Education Centers',       show: isAdmin,                          manage: true },
     { id: 'academics',    label: '📚 School Academics',        show: isAdmin,                          manage: true },
     { id: 'marks',        label: '✏️ Mark Entry',              show: can(roles, 'markAttendance'),     manage: true },
+    { id: 'gradereport',  label: '📈 Grades Report',           show: can(roles, 'viewAttendance') },
+    { id: 'promotion',    label: '⬆️ Promotion',               show: isAdmin,                          manage: true },
     { id: 'grades',       label: '🏅 Center Grades',           show: can(roles, 'markAttendance'),     manage: true },
     { id: 'users',        label: '🔑 Users',                  show: can(roles, 'manageUsers'),        manage: true },
     // News & Activities are managed in-place on their own pages now (no separate tab).

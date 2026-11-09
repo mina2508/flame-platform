@@ -111,20 +111,65 @@ function PersonView({ d }) {
 
 function StudentView({ d }) {
   return (
+    <div className="space-y-4">
+      <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+        <p className="eyebrow">Student</p>
+        <h1 className="font-serif text-ink text-2xl mb-3">{d.fullName}</h1>
+        <Rows rows={[
+          ['Class', d.classId ? <EntityLink to={`/class/${d.classId}`} label={d.class} /> : d.class],
+          ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
+          ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
+          ['Birthday', d.birthday],
+          ['Father', d.fatherName],
+          ['Father contact', d.fatherContact],
+          ['Mother', d.motherName],
+          ['Mother contact', d.motherContact],
+        ]} />
+        {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Parent contact details are hidden for your role.</p>}
+      </div>
+      <AcademicHistory studentId={d.id} />
+    </div>
+  );
+}
+
+// Student academic history: per-year enrollment outcomes with weighted
+// accumulative % and failed promotion-stopper subjects highlighted.
+function AcademicHistory({ studentId }) {
+  const [rows, setRows] = useState(null);
+  useEffect(() => {
+    if (!studentId) return;
+    api.get(`/students/${studentId}/academic-history`)
+      .then((r) => setRows(r.data?.enrollments || []))
+      .catch(() => setRows([]));
+  }, [studentId]);
+  if (rows === null) return null;
+  if (!rows.length) return null; // nothing academic yet → hide quietly
+  const badge = (s) => {
+    const map = { promoted: ['#1a7f4b', 'Promoted'], passed: ['#1a7f4b', 'Passed'], failed: ['#b4231e', 'Failed'], repeating: ['#b26a00', 'Repeating'], graduated: ['#2a7dc4', 'Graduated'], in_progress: ['#6b7480', 'In progress'] };
+    const [bg, label] = map[s] || ['#6b7480', s];
+    return <span className="badge" style={{ background: bg, color: '#fff' }}>{label}</span>;
+  };
+  return (
     <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
-      <p className="eyebrow">Student</p>
-      <h1 className="font-serif text-ink text-2xl mb-3">{d.fullName}</h1>
-      <Rows rows={[
-        ['Class', d.classId ? <EntityLink to={`/class/${d.classId}`} label={d.class} /> : d.class],
-        ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
-        ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
-        ['Birthday', d.birthday],
-        ['Father', d.fatherName],
-        ['Father contact', d.fatherContact],
-        ['Mother', d.motherName],
-        ['Mother contact', d.motherContact],
-      ]} />
-      {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Parent contact details are hidden for your role.</p>}
+      <h2 className="font-serif text-ink text-lg mb-3">🎓 Academic history</h2>
+      <div className="grid gap-2">
+        {rows.map((e) => (
+          <div key={e.id} className="rounded-xl border p-3 bg-white text-sm" style={{ borderColor: e.blockers?.length ? 'var(--danger)' : 'var(--line)' }}>
+            <div className="flex items-center justify-between gap-2 flex-wrap">
+              <span><strong>{e.yearName || 'Year'}</strong>
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{e.className || ''}{e.accumulativePct != null ? ` · ${e.accumulativePct}%` : ''}</span>
+              </span>
+              {badge(e.status)}
+            </div>
+            {e.blockers?.length > 0 && (
+              <div className="text-xs mt-1" style={{ color: 'var(--danger)' }}>
+                Failed promotion-stopper subject(s): <strong>{e.blockers.join(', ')}</strong>
+              </div>
+            )}
+            {e.note && <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Note: {e.note}</div>}
+          </div>
+        ))}
+      </div>
     </div>
   );
 }
