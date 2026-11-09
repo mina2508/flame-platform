@@ -293,7 +293,19 @@ export const FR_AUTO = {
   '+ Learner': '+ Apprenant', '+ Student': '+ \u00c9l\u00e8ve',
   '+ Add Learner': '+ Ajouter un apprenant', '+ Add Student': '+ Ajouter un \u00e9l\u00e8ve',
   'Learner name *': 'Nom de l\u2019apprenant *', 'Student name *': 'Nom de l\u2019\u00e9l\u00e8ve *',
-  'Course / level created': 'Cours / niveau cr\u00e9\u00e9', 'Class grade created': 'Niveau de classe cr\u00e9\u00e9',
+  'Course / level created': 'Cours / niveau cr\u00e9\u00e9',
+  // ── Center academics: grades + schedule + attendance ──
+  '\uD83C\uDFC5 Center Grades': '\uD83C\uDFC5 Notes du centre', 'Center Grades': 'Notes du centre',
+  'Monthly grades': 'Notes mensuelles', 'Monthly grade': 'Note mensuelle',
+  'Save grades': 'Enregistrer les notes',
+  'Class average:': 'Moyenne de la classe\u00a0:',
+  'Gold': 'Or', 'Red': 'Rouge', 'Gender': 'Sexe', 'Male': 'Homme', 'Female': 'Femme',
+  'Month': 'Mois', 'Enrolled': 'Inscrit', 'Enrolled date': 'Date d\u2019inscription',
+  'Grade scale': '\u00c9chelle de notation', 'Teacher...': 'Enseignant...', 'Teacher': 'Enseignant',
+  'Time slot (e.g. 9:00-10:00am)': 'Cr\u00e9neau horaire (ex. 9:00-10:00)',
+  'Weekdays (Mon\u2013Fri)': 'Jours de semaine (lun\u2013ven)', 'Weekend (Sat\u2013Sun)': 'Week-end (sam\u2013dim)',
+  'Weekdays': 'Jours de semaine', 'Weekend': 'Week-end',
+  'Select course\u2026': 'S\u00e9lectionner un cours\u2026', 'No courses': 'Aucun cours',
 
   // ── Countries table headers (CrudSection field labels) ──
   'Code (GH/BI/GA)': 'Code (GH/BI/GA)', 'Default language': 'Langue par défaut',

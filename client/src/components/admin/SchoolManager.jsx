@@ -74,7 +74,11 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
     if (emErr) { toast.error(emErr); return; }
     setBusy(true);
     try {
-      const { data } = await api.post('/schools', { ...form, kind });
+      const payload = { ...form, kind };
+      // Only send grade-scale when it's a center and a value was entered.
+      if (!isCenter || payload.gradeScaleMax == null) delete payload.gradeScaleMax;
+      if (!isCenter || payload.gradePassMark == null) delete payload.gradePassMark;
+      const { data } = await api.post('/schools', payload);
       setSchools(prev => [data, ...prev.filter(s => s.id !== data.id)]);
       setForm({ name: '', city: '', address: '', phone: '', email: '', countryId: '', latitude: null, longitude: null });
       loadSchools(fCountry, 1, perPage, q); // background reconcile (brings nested relations / classes)
@@ -118,6 +122,13 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
               <input placeholder="Phone" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
               <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
             </div>
+            {isCenter && (
+              <div className="flex gap-2 flex-wrap items-center">
+                <span className="text-xs" style={{ color: 'var(--muted)' }}>Grade scale</span>
+                <input type="number" min="1" step="1" placeholder="Max (e.g. 20)" value={form.gradeScaleMax ?? ''} onChange={e => setForm({ ...form, gradeScaleMax: e.target.value === '' ? null : Number(e.target.value) })} className={`${inp} w-32`} style={{ borderColor: 'var(--line)' }} />
+                <input type="number" min="0" step="0.5" placeholder="Pass mark (e.g. 10)" value={form.gradePassMark ?? ''} onChange={e => setForm({ ...form, gradePassMark: e.target.value === '' ? null : Number(e.target.value) })} className={`${inp} w-40`} style={{ borderColor: 'var(--line)' }} />
+              </div>
+            )}
             <LocationPicker
               value={{ latitude: form.latitude, longitude: form.longitude }}
               onChange={(lat, lng) => setForm({ ...form, latitude: lat, longitude: lng })}
@@ -174,7 +185,7 @@ function SchoolDetail({ school, isCenter = false }) {
   const UNIT = isCenter ? 'Course / Level' : 'Class Grade';
   const UNITS = isCenter ? 'Courses / Levels' : 'Class Grades';
   const [classes, setClasses] = useState([]);
-  const [newClass, setNewClass] = useState({ name: '', stage: '' });
+  const [newClass, setNewClass] = useState({ name: '', stage: '', teacherId: '', timeSlot: '', schedule: 'weekday' });
   const [studentFor, setStudentFor] = useState(null);
   const [board, setBoard] = useState(null);
   const [schoolLogTypes, setSchoolLogTypes] = useState([]);
@@ -299,7 +310,7 @@ function SchoolDetail({ school, isCenter = false }) {
     e.preventDefault();
     try {
       await api.post('/classes', { ...newClass, schoolId: school.id, order: classes.length + 1 });
-      setNewClass({ name: '', stage: '' });
+      setNewClass({ name: '', stage: '', teacherId: '', timeSlot: '', schedule: 'weekday' });
       load();
       toast.success(isCenter ? 'Course / level created' : 'Class grade created');
     } catch (err) {
@@ -468,7 +479,21 @@ function SchoolDetail({ school, isCenter = false }) {
           <input placeholder={isCenter ? 'Course / level name *' : 'Class grade name (e.g. KG1, Grade 12) *'} value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <input placeholder="Stage" value={newClass.stage} onChange={e => setNewClass({ ...newClass, stage: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
+        {isCenter && (
+          <div className="flex gap-2 flex-wrap">
+            <select value={newClass.teacherId} onChange={e => setNewClass({ ...newClass, teacherId: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }}>
+              <option value="">Teacher...</option>
+              {schoolPeople.map(p => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+            </select>
+            <input placeholder="Time slot (e.g. 9:00-10:00am)" value={newClass.timeSlot} onChange={e => setNewClass({ ...newClass, timeSlot: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+            <select value={newClass.schedule} onChange={e => setNewClass({ ...newClass, schedule: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
+              <option value="weekday">Weekdays (Mon–Fri)</option>
+              <option value="weekend">Weekend (Sat–Sun)</option>
+            </select>
+          </div>
+        )}
         {!isCenter && <p className="text-xs" style={{ color: 'var(--muted)' }}>Teachers are assigned per period in the Timetable, not to the class grade.</p>}
+        {isCenter && <p className="text-xs" style={{ color: 'var(--muted)' }}>A course meets on its schedule at the set time with its teacher. Attendance is taken once per day — no timetable needed.</p>}
         <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Add {UNIT}</button>
       </form>
 
@@ -478,6 +503,11 @@ function SchoolDetail({ school, isCenter = false }) {
             <div>
               <strong className="text-ink text-sm">{c.name}</strong>
               <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>· {c.students?.length || 0} {isCenter ? 'learners' : 'students'}</span>
+              {isCenter && (c.timeSlot || c.teacher || c.schedule) && (
+                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
+                  {c.teacher?.fullName ? `· ${c.teacher.fullName}` : ''}{c.timeSlot ? ` · ${c.timeSlot}` : ''}{c.schedule ? ` · ${c.schedule === 'weekend' ? 'Weekend' : 'Weekdays'}` : ''}
+                </span>
+              )}
             </div>
             <div className="flex gap-2">
               <button onClick={() => setStudentFor(studentFor === c.id ? null : c.id)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>{isCenter ? '+ Learner' : '+ Student'}</button>
@@ -501,29 +531,44 @@ function SchoolDetail({ school, isCenter = false }) {
 }
 
 function StudentForm({ classId, onDone, isCenter = false }) {
-  const [f, setF] = useState({ fullName: '', birthday: '', phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+  const [f, setF] = useState({ fullName: '', gender: '', birthday: '', phone: '', enrolledDate: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
   const inp = "border rounded-lg px-2 py-1.5 text-sm";
   async function submit(e) {
     e.preventDefault();
     await api.post('/students', { ...f, classId });
-    setF({ fullName: '', birthday: '', phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+    setF({ fullName: '', gender: '', birthday: '', phone: '', enrolledDate: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
     onDone();
   }
   return (
     <form onSubmit={submit} className="grid gap-2 mt-2 p-3 rounded-xl" style={{ background: '#fff', border: '1px solid var(--line)' }}>
       <div className="flex gap-2 flex-wrap">
         <input placeholder={isCenter ? 'Learner name *' : 'Student name *'} value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
+        <select value={f.gender} onChange={e => setF({ ...f, gender: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
+          <option value="">Gender</option>
+          <option value="Male">Male</option>
+          <option value="Female">Female</option>
+        </select>
         <DateField value={f.birthday} onChange={v => setF({ ...f, birthday: v })} max={new Date().toISOString().slice(0,10)} placeholder="Birthday" />
-        <input placeholder={isCenter ? 'Phone *' : 'Phone'} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} className={`${inp} ${isCenter ? 'flex-1' : ''}`} style={{ borderColor: 'var(--line)' }} />
+        <input placeholder={isCenter ? 'Phone *' : 'Phone'} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
       </div>
-      <div className="flex gap-2 flex-wrap">
-        <input placeholder="Father name" value={f.fatherName} onChange={e => setF({ ...f, fatherName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-        <input placeholder="Father contact" value={f.fatherContact} onChange={e => setF({ ...f, fatherContact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-      </div>
-      <div className="flex gap-2 flex-wrap">
-        <input placeholder="Mother name" value={f.motherName} onChange={e => setF({ ...f, motherName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-        <input placeholder="Mother contact" value={f.motherContact} onChange={e => setF({ ...f, motherContact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-      </div>
+      {isCenter && (
+        <div className="flex gap-2 flex-wrap items-center">
+          <label className="text-xs" style={{ color: 'var(--muted)' }}>Enrolled</label>
+          <DateField value={f.enrolledDate} onChange={v => setF({ ...f, enrolledDate: v })} max={new Date().toISOString().slice(0,10)} placeholder="Enrolled date" />
+        </div>
+      )}
+      {!isCenter && (
+        <>
+          <div className="flex gap-2 flex-wrap">
+            <input placeholder="Father name" value={f.fatherName} onChange={e => setF({ ...f, fatherName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+            <input placeholder="Father contact" value={f.fatherContact} onChange={e => setF({ ...f, fatherContact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          </div>
+          <div className="flex gap-2 flex-wrap">
+            <input placeholder="Mother name" value={f.motherName} onChange={e => setF({ ...f, motherName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+            <input placeholder="Mother contact" value={f.motherContact} onChange={e => setF({ ...f, motherContact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          </div>
+        </>
+      )}
       <button className="pill-btn pill-btn-primary text-sm justify-self-start">{isCenter ? '+ Add Learner' : '+ Add Student'}</button>
     </form>
   );

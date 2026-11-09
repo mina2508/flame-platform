@@ -52,14 +52,21 @@ export default function AttendanceAdmin() {
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
-  // ── Load schools ──
+  // ── Load schools AND education centers (both take attendance) ──
   useEffect(() => {
-    api.get('/schools').then((r) => {
+    api.get('/schools', { params: { kind: 'all' } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       if (items[0] && !schoolId) setSchoolId(items[0].id);
     }).catch(() => {});
   }, []);
+
+  // Is the currently selected school an education center? Centers take daily
+  // attendance (one session per class per day) with no timetable/period.
+  const isCenter = useMemo(
+    () => (schools.find((s) => s.id === schoolId)?.kind === 'education_center'),
+    [schools, schoolId]
+  );
 
   // ── Load classes when school changes ──
   useEffect(() => {
@@ -71,8 +78,11 @@ export default function AttendanceAdmin() {
   }, [schoolId]);
 
   // ── Load the active timetable's rows for this class on this weekday ──
+  // Education centers have NO timetable: the class itself is the daily session,
+  // so we skip this entirely and load the roster directly.
   useEffect(() => {
     setTtRows(null); setPeriod(''); setRoster(null);
+    if (isCenter) return; // centers: no timetable/period step
     if (!schoolId || !classId || !date) return;
     const day = weekday(date);
     setTtLoading(true);
@@ -97,7 +107,16 @@ export default function AttendanceAdmin() {
         setTtLoading(false);
       }
     })();
-  }, [schoolId, classId, date]);
+  }, [schoolId, classId, date, isCenter]);
+
+  // Center flow: once a class + date are picked, load the roster directly
+  // (no period). Keyed on classId+date+center.
+  useEffect(() => {
+    if (!isCenter) return;
+    if (classId && date) loadCenterRoster();
+    else setRoster(null);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [classId, date, isCenter]);
 
   const selectedRow = useMemo(
     () => (ttRows || []).find((r) => String(r.period) === String(period)) || null,
@@ -130,9 +149,29 @@ export default function AttendanceAdmin() {
 
   useEffect(() => {
     if (period) loadRoster();
-    else setRoster(null);
+    else if (!isCenter) setRoster(null);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [period]);
+
+  // Center roster: no period — just class + date.
+  async function loadCenterRoster() {
+    if (!classId || !date) return;
+    setLoadingRoster(true); setRoster(null);
+    try {
+      const { data } = await api.get('/attendance/roster', { params: { classId, date } });
+      setRoster(data);
+      const seed = {};
+      for (const s of (data.students || [])) {
+        seed[s.studentId] = { status: s.status || 'present', reason: s.reason || 'sick', reasonText: s.reasonText || '' };
+      }
+      setMarks(seed);
+    } catch (e) {
+      toast.error(e.response?.data?.error || 'Could not load the roster.');
+      setRoster(null);
+    } finally {
+      setLoadingRoster(false);
+    }
+  }
 
   function setMark(studentId, patch) {
     setMarks((m) => ({ ...m, [studentId]: { ...m[studentId], ...patch } }));
@@ -153,10 +192,10 @@ export default function AttendanceAdmin() {
     const payload = {
       schoolId,
       classId,
-      timetableRowId: row?.id || null,
-      period: Number(period),
-      subject: row?.subject || null,
-      teacherId: row?.teacherId || null,
+      timetableRowId: isCenter ? null : (row?.id || null),
+      period: isCenter ? null : Number(period),
+      subject: isCenter ? null : (row?.subject || null),
+      teacherId: isCenter ? null : (row?.teacherId || null),
       sessionDate: date,
       records,
     };
@@ -173,7 +212,7 @@ export default function AttendanceAdmin() {
     try {
       await api.post('/attendance/session', payload);
       toast.success('Attendance submitted');
-      await loadRoster(); // reload → now locked
+      await (isCenter ? loadCenterRoster() : loadRoster()); // reload → now locked
     } catch (e) {
       const status = e.response?.status;
       const serverMsg = e.response?.data?.error;
@@ -190,7 +229,7 @@ export default function AttendanceAdmin() {
         <div>
           <h3 className="font-serif text-ink text-lg">Mark attendance</h3>
           <p className="text-sm" style={{ color: 'var(--muted)' }}>
-            Pick a school, date, class and period, then check each student off. Once submitted the roster locks.
+            Pick a school or center, date and class. Schools also pick a period; centers take attendance once per day. Once submitted the roster locks.
           </p>
         </div>
 
@@ -208,35 +247,40 @@ export default function AttendanceAdmin() {
           </label>
 
           <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Class Grade</span>
+            <span className="text-xs font-bold text-ink">{isCenter ? 'Course / Level' : 'Class Grade'}</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
-              <option value="">{classes.length ? 'Select class grade…' : 'No class grades'}</option>
-              {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
+              <option value="">{classes.length ? (isCenter ? 'Select course…' : 'Select class grade…') : (isCenter ? 'No courses' : 'No class grades')}</option>
+              {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}{isCenter && cl.timeSlot ? ` · ${cl.timeSlot}` : ''}</option>)}
             </select>
           </label>
 
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Period</span>
-            <select className={inp} style={st} value={period} onChange={(e) => setPeriod(e.target.value)}
-              disabled={!classId || !(ttRows && ttRows.length)}>
-              <option value="">Select period…</option>
-              {(ttRows || []).map((r) => (
-                <option key={`${r.period}-${r.subject}`} value={r.period}>
-                  P{r.period} · {r.subject}{r.startTime ? ` (${r.startTime}–${r.endTime})` : ''}
-                </option>
-              ))}
-            </select>
-          </label>
+          {!isCenter && (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">Period</span>
+              <select className={inp} style={st} value={period} onChange={(e) => setPeriod(e.target.value)}
+                disabled={!classId || !(ttRows && ttRows.length)}>
+                <option value="">Select period…</option>
+                {(ttRows || []).map((r) => (
+                  <option key={`${r.period}-${r.subject}`} value={r.period}>
+                    P{r.period} · {r.subject}{r.startTime ? ` (${r.startTime}–${r.endTime})` : ''}
+                  </option>
+                ))}
+              </select>
+            </label>
+          )}
         </div>
 
-        {/* Timetable empty-state messaging */}
-        {classId && ttLoading && (
+        {/* Timetable empty-state messaging (schools only) */}
+        {!isCenter && classId && ttLoading && (
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading timetable…</p>
         )}
-        {classId && !ttLoading && ttRows && ttRows.length === 0 && (
+        {!isCenter && classId && !ttLoading && ttRows && ttRows.length === 0 && (
           <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
             No timetable periods for this class grade on that weekday. Set up the school timetable first (Timetables tab).
           </div>
+        )}
+        {isCenter && (
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>Education center: attendance is taken once per day for the course — no period needed. Holidays are skipped automatically.</p>
         )}
       </div>
 
