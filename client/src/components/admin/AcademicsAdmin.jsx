@@ -78,7 +78,7 @@ function LevelsSection() {
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
       <button onClick={() => setOpen((o) => !o)} className="w-full text-left font-serif text-ink text-lg flex items-center justify-between" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-        <span>🌐 Global Levels ({levels.length})</span>
+        <span><span>🌐 Global Levels</span> <span>({levels.length})</span></span>
         <span className="text-sm" style={{ color: 'var(--muted)' }}>{open ? '▲' : '▼'}</span>
       </button>
       {open && (

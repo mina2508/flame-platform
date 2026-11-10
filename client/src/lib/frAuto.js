@@ -351,4 +351,115 @@ export const FR_AUTO = {
   'Schools × Areas summary': 'Résumé Écoles × Domaines',
   'ÉCOLE': 'ÉCOLE', 'DOMAINES': 'DOMAINES', 'TERMINÉ': 'TERMINÉ', 'EN COURS': 'EN COURS',
   'NON COMMENCÉ': 'NON COMMENCÉ', 'PROGRESSION': 'PROGRESSION',
+
+  // ─── Batch 3: People split, class-first Academics, Levels, Country modals,
+  //     class detail, search groups, needs-attention (newly added features) ───
+
+  // People split (DatabaseAdmin + Teachers/Workers/Students scope)
+  'Showing people for:': 'Afficher les personnes pour :',
+  '🏫 Schools': '🏫 Écoles', '🎓 Education Centers': '🎓 Centres éducatifs',
+  'Education Centers': 'Centres éducatifs', 'Education Center': 'Centre éducatif',
+  'Country-level (serve any school or center in their country)':
+    'Au niveau du pays (servent toute école ou centre de leur pays)',
+  '👩‍🏫 Teachers (schools)': '👩‍🏫 Enseignants (écoles)', '👩‍🏫 Teachers (centers)': '👩‍🏫 Enseignants (centres)',
+  '🧑‍🔧 Workers (schools)': '🧑‍🔧 Ouvriers (écoles)', '🧑‍🔧 Workers (centers)': '🧑‍🔧 Ouvriers (centres)',
+  '🎒 Students (schools)': '🎒 Élèves (écoles)', '🎒 Learners (centers)': '🎒 Apprenants (centres)',
+  '👥 People': '👥 Personnes',
+  'Everyone in the service — add, edit, and open any person for full details. Manage teachers, students, priests, servants, workers, residents and the medical team. Open any person to see their details and related records, and edit them there.':
+    'Tout le monde dans le service — ajoutez, modifiez et ouvrez toute personne pour les détails. Gérez enseignants, élèves, prêtres, serviteurs, ouvriers, résidents et l\u2019équipe médicale.',
+  'All centers': 'Tous les centres',
+  'Teachers are assigned to an education center. Open any teacher for full details, edit and delete.':
+    'Les enseignants sont affectés à un centre éducatif. Ouvrez un enseignant pour les détails, modifier et supprimer.',
+  'An education center is required for teachers.': 'Un centre éducatif est obligatoire pour les enseignants.',
+  'An education center is required for workers.': 'Un centre éducatif est obligatoire pour les ouvriers.',
+  'Education Center * (required)...': 'Centre éducatif * (obligatoire)...',
+  'Workers have a job description and an education center. A worker can be given the Principal role. Open any worker for full details, edit and delete.':
+    "Les ouvriers ont une description de poste et un centre éducatif. Un ouvrier peut recevoir le rôle de directeur.",
+  'Workers have a job description and a school. A worker can be given the Principal role. Open any worker for full details, edit and delete.':
+    "Les ouvriers ont une description de poste et une école. Un ouvrier peut recevoir le rôle de directeur.",
+  'Each learner is linked to an education center and class. Open any learner for full details, edit and delete.':
+    'Chaque apprenant est lié à un centre éducatif et une classe. Ouvrez un apprenant pour les détails, modifier et supprimer.',
+  'Each student is linked to a school and class. Open any student for full details, edit and delete.':
+    'Chaque élève est lié à une école et une classe. Ouvrez un élève pour les détails, modifier et supprimer.',
+  '+ Add Learner': '+ Ajouter un apprenant', 'Learner name *': "Nom de l'apprenant *",
+  'Learner added': 'Apprenant ajouté', 'No learners found.': 'Aucun apprenant trouvé.',
+  'Education Center * ...': 'Centre éducatif * ...',
+  'Select a country, education center and class — a learner must be linked to a class.':
+    'Sélectionnez un pays, un centre éducatif et une classe — un apprenant doit être lié à une classe.',
+  'No classes in this center yet — add one in Database → Education Centers.':
+    'Aucune classe dans ce centre — ajoutez-en une dans Base de données → Centres éducatifs.',
+
+  // Country detail — inline add modals
+  '🎓 Education centers': '🎓 Centres éducatifs', '⛪ Priests & residents': '⛪ Prêtres et résidents',
+  '+ Add center': '+ Ajouter un centre', '+ Add school': '+ Ajouter une école', '+ Add person': '+ Ajouter une personne',
+  'No schools yet.': 'Aucune école pour le moment.', 'No education centers yet.': 'Aucun centre éducatif pour le moment.',
+  'Centers': 'Centres', 'Priests/Residents': 'Prêtres/Résidents',
+  'Add school': 'Ajouter une école', 'Add center': 'Ajouter un centre',
+  'Education center name *': 'Nom du centre éducatif *',
+  'A country is required for a school': 'Un pays est obligatoire pour une école',
+  'A country is required for an education center': 'Un pays est obligatoire pour un centre éducatif',
+  'A country is required for a school.': 'Un pays est obligatoire pour une école.',
+  'A country is required for an education center.': 'Un pays est obligatoire pour un centre éducatif.',
+  'Add priest / resident': 'Ajouter prêtre / résident', 'Role *': 'Rôle *',
+  'Country * (required)...': 'Pays * (obligatoire)...',
+
+  // Global Levels + class-first Academics
+  '🌐 Global Levels': '🌐 Niveaux globaux',
+  'One shared catalog for every school (KG1, Grade 1, …). Each class picks a level; a school can’t repeat a level. “Order” sets the sequence (lower = earlier) and must be unique.':
+    'Un catalogue partagé pour toutes les écoles (KG1, Grade 1, …). Chaque classe choisit un niveau ; une école ne peut pas répéter un niveau. « Ordre » définit la séquence (plus petit = plus tôt) et doit être unique.',
+  'Label (optional)': 'Libellé (facultatif)', 'Order *': 'Ordre *', '+ Add level': '+ Ajouter un niveau',
+  'Order is required.': "L'ordre est obligatoire.", 'Level added': 'Niveau ajouté',
+  'Could not add level.': "Impossible d'ajouter le niveau.",
+  'Level label (optional):': 'Libellé du niveau (facultatif) :',
+  '📚 Subjects & Grading — by Class / Level': '📚 Matières et notation — par classe / niveau',
+  'Class / Level': 'Classe / Niveau', 'Select class / level…': 'Sélectionner une classe / niveau…',
+  '👆 Select a class / level above to add and configure its subjects.':
+    '👆 Sélectionnez une classe / niveau ci-dessus pour ajouter et configurer ses matières.',
+  'Add existing subject': 'Ajouter une matière existante', 'Add a new subject': 'Ajouter une nouvelle matière',
+  'Choose…': 'Choisir…', 'Attach': 'Attacher', 'or': 'ou',
+  'No subjects on this class/level yet — add one above.': 'Aucune matière sur cette classe/niveau — ajoutez-en une ci-dessus.',
+  'Subject created AND attached to class': 'Matière créée ET attachée à la classe',
+  'Subject added to class': 'Matière ajoutée à la classe', 'Subject attached': 'Matière attachée',
+  'That subject is already on this class.': 'Cette matière est déjà sur cette classe.',
+  'Could not add subject.': "Impossible d'ajouter la matière.",
+  'This school has no class/levels yet. Add one in Database → Schools (open the school, add a level), then come back here to configure its subjects.':
+    'Cette école n\u2019a pas encore de classe/niveau. Ajoutez-en une dans Base de données → Écoles (ouvrez l\u2019école, ajoutez un niveau), puis revenez ici.',
+  'Scale:': 'Échelle :', 'Max:': 'Max :', '📘 Curriculum:': '📘 Programme :',
+  'open ↗': 'ouvrir ↗', 'Pass': 'Réussite', 'Weight': 'Coefficient', 'Stopper': 'Bloquant',
+  'Percent (/100)': 'Pourcentage (/100)', 'Points (custom max)': 'Points (max personnalisé)',
+  'Letter (A–F bands)': 'Lettre (tranches A–F)', 'stopper': 'bloquant',
+  'Values shown are the effective per-class settings (inherited from the subject unless overridden here).':
+    'Les valeurs affichées sont les réglages effectifs par classe (hérités de la matière sauf si remplacés ici).',
+
+  // Levels / class creation (SchoolManager)
+  'Level': 'Niveau', 'Levels': 'Niveaux',
+  'Level * (required)…': 'Niveau * (obligatoire)…',
+  'Display name (optional — defaults to level)': "Nom d'affichage (facultatif — défaut = niveau)",
+  'Please pick a level.': 'Veuillez choisir un niveau.',
+  'Each level is a global grade (KG1, Grade 1, …), unique per school. Teachers are assigned per period in the Timetable.':
+    'Chaque niveau est un grade global (KG1, Grade 1, …), unique par école. Les enseignants sont affectés par période dans l\u2019emploi du temps.',
+  '+ Add Level': '+ Ajouter un niveau', 'A level is required for a class grade': 'Un niveau est obligatoire pour une classe',
+
+  // Class detail sections
+  '📚 Subjects': '📚 Matières', '🗓️ Timetable': '🗓️ Emploi du temps', '📊 Grades': '📊 Notes',
+  'Curriculum': 'Programme',
+  'No subjects attached yet. Add them in School Academics → Subjects per Class Grade.':
+    'Aucune matière attachée. Ajoutez-les dans Académique → Matières par classe.',
+  'No timetable yet. Build it in the Timetables tab.': "Aucun emploi du temps. Créez-le dans l'onglet Emplois du temps.",
+  'No marks recorded yet. Enter them in the Mark Entry tab.': "Aucune note saisie. Saisissez-les dans l'onglet Saisie des notes.",
+  'Subject marks (%)': 'Notes par matière (%)',
+  'Course / Level': 'Cours / Niveau', 'Subjects': 'Matières',
+
+  // Search groups
+  'Classes / Levels': 'Classes / Niveaux',
+
+  // Needs attention compact
+  '▲ Hide': '▲ Masquer', '▼ Show': '▼ Afficher', '▲ Show less': '▲ Voir moins',
+
+  // School form (country required)
+  'Country * (required)...': 'Pays * (obligatoire)...',
+
+  // School detail teacher flags legend
+  'Form flags:': 'Indicateurs de formulaire :',
+  '🌅 Morning Assembly': "🌅 Assemblée du matin", '💛 Values': '💛 Valeurs', '🎯 Activities': '🎯 Activités',
 };
