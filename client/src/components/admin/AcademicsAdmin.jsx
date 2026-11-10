@@ -46,7 +46,6 @@ export default function AcademicsAdmin() {
       </div>
 
       <LevelsSection />
-      {schoolId && <SubjectsSection schoolId={schoolId} />}
       {schoolId && <YearsSection schoolId={schoolId} />}
       {schoolId && <ClassSubjectsSection schoolId={schoolId} />}
     </div>
@@ -258,15 +257,18 @@ function ClassSubjectsSection({ schoolId }) {
   const [subjects, setSubjects] = useState([]);
   const [attached, setAttached] = useState([]);
   const [pick, setPick] = useState('');
+  const [newName, setNewName] = useState(''); // inline "create a new subject" name
+  const [busy, setBusy] = useState(false);
   const [teachers, setTeachers] = useState([]);
   const [curricula, setCurricula] = useState([]); // curriculum library (documents)
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
+  function loadSubjects() { return api.get('/subjects', { params: { schoolId } }).then((r) => { setSubjects(r.data || []); return r.data || []; }).catch(() => []); }
   useEffect(() => {
     setClassId(''); setAttached([]);
     api.get(`/classes?schoolId=${schoolId}`).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
-    api.get('/subjects', { params: { schoolId } }).then((r) => setSubjects(r.data || [])).catch(() => setSubjects([]));
+    loadSubjects();
     api.get(`/schools/${schoolId}/eligible-teachers`).then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setTeachers([]));
     // Curriculum library (shared document list) for the per-subject link dropdown.
     api.get('/curriculum-docs').then((r) => setCurricula(Array.isArray(r.data) ? r.data : [])).catch(() => setCurricula([]));
@@ -275,10 +277,34 @@ function ClassSubjectsSection({ schoolId }) {
   function loadAttached() { if (classId) api.get('/class-subjects', { params: { classId } }).then((r) => setAttached(r.data || [])).catch(() => setAttached([])); }
   useEffect(() => { loadAttached(); }, [classId]);
 
+  // Attach an EXISTING subject (by id from the dropdown) to this class.
   async function attach() {
     if (!pick) return;
     try { await api.post('/class-subjects', { classId, subjectId: pick }); setPick(''); loadAttached(); toast.success('Subject attached'); }
     catch (err) { toast.error(err?.response?.data?.error || 'Could not attach.'); }
+  }
+  // Create a NEW subject name AND attach it to this class in one step, so a
+  // subject can never exist without being tied to a class here.
+  async function addNewAndAttach() {
+    const name = newName.trim();
+    if (!name) return;
+    if (busy) return;
+    setBusy(true);
+    try {
+      // Reuse an existing same-name subject if present (avoid duplicates).
+      const list = await loadSubjects();
+      let subj = (list || []).find((s) => String(s.name).trim().toLowerCase() === name.toLowerCase());
+      if (!subj) {
+        const { data } = await api.post('/subjects', { schoolId, name });
+        subj = data;
+        await loadSubjects();
+      }
+      if (attached.some((a) => a.subjectId === subj.id)) { toast.error('That subject is already on this class.'); }
+      else { await api.post('/class-subjects', { classId, subjectId: subj.id }); loadAttached(); toast.success('Subject added to class'); }
+      setNewName('');
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not add subject.');
+    } finally { setBusy(false); }
   }
   async function detach(id) { if (await confirmDialog({ message: 'Remove this subject from the class?' })) { await api.delete(`/class-subjects/${id}`); loadAttached(); } }
   async function override(cs, patch) {
@@ -290,41 +316,59 @@ function ClassSubjectsSection({ schoolId }) {
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-      <h3 className="font-serif text-ink text-lg mb-1">🔗 Subjects per Class Grade</h3>
+      <h3 className="font-serif text-ink text-lg mb-1">📚 Subjects &amp; Grading — by Class / Level</h3>
       <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
-        Pick a class/level, attach a subject, then set its <strong>scale, pass mark, weight, promotion-stopper,
-        grade components</strong> and link a <strong>📘 curriculum</strong> — all specific to this class.
+        <strong>Step 1:</strong> pick a class/level. <strong>Step 2:</strong> add its subjects.
+        <strong> Step 3:</strong> set each subject's <strong>scale, pass mark, weight, promotion-stopper,
+        grade components</strong> and link a <strong>📘 curriculum</strong> — everything is specific to the chosen class.
       </p>
 
       {/* No classes at this school → the picker would be empty, so guide the user. */}
       {classes.length === 0 ? (
         <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
-          This school has no class grades yet. Add one in <strong>Database → Schools</strong> (open the school, add a class),
+          This school has no class/levels yet. Add one in <strong>Database → Schools</strong> (open the school, add a level),
           then come back here to configure its subjects.
         </div>
       ) : (
       <>
-      <div className="flex gap-2 flex-wrap items-center mb-3">
-        <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)}>
-          <option value="">Select class grade…</option>
+      {/* STEP 1 — pick the class/level. */}
+      <div className="flex gap-2 flex-wrap items-center mb-1">
+        <span className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>Class / Level</span>
+        <select className={inp} style={{ ...st, minWidth: 180 }} value={classId} onChange={(e) => { setClassId(e.target.value); setPick(''); setNewName(''); }}>
+          <option value="">Select class / level…</option>
           {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        {classId && (
-          <>
-            <select className={inp} style={st} value={pick} onChange={(e) => setPick(e.target.value)}>
-              <option value="">Add subject…</option>
-              {available.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-            <button onClick={attach} disabled={!pick} className="pill-btn pill-btn-primary text-sm" style={{ opacity: pick ? 1 : 0.5 }}>+ Attach</button>
-            {subjects.length === 0 && <span className="text-xs" style={{ color: '#9a6a00' }}>Add subject names above first.</span>}
-          </>
-        )}
       </div>
 
-      {!classId && <p className="text-sm" style={{ color: 'var(--muted)' }}>👆 Select a class grade to configure its subjects.</p>}
+      {!classId && <p className="text-sm mt-2" style={{ color: 'var(--muted)' }}>👆 Select a class / level above to add and configure its subjects.</p>}
+
+      {/* STEP 2 — add subjects to the chosen class (existing OR a new name). */}
+      {classId && (
+        <div className="flex gap-2 flex-wrap items-end mt-2 mb-3 p-2 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Add existing subject</span>
+            <span className="flex gap-1">
+              <select className={inp} style={st} value={pick} onChange={(e) => setPick(e.target.value)}>
+                <option value="">Choose…</option>
+                {available.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+              <button onClick={attach} disabled={!pick} className="pill-btn text-sm" style={{ opacity: pick ? 1 : 0.5 }}>Attach</button>
+            </span>
+          </label>
+          <span className="text-xs self-center pb-2" style={{ color: 'var(--muted)' }}>or</span>
+          <label className="flex flex-col gap-1">
+            <span className="text-xs font-bold text-ink">Add a new subject</span>
+            <span className="flex gap-1">
+              <input className={inp} style={{ ...st, minWidth: 150 }} placeholder="e.g. Mathematics" value={newName}
+                onChange={(e) => setNewName(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); addNewAndAttach(); } }} />
+              <button onClick={addNewAndAttach} disabled={busy || !newName.trim()} className="pill-btn pill-btn-primary text-sm" style={{ opacity: (busy || !newName.trim()) ? 0.5 : 1 }}>+ Add</button>
+            </span>
+          </label>
+        </div>
+      )}
 
       {classId && (attached.length === 0 ? (
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects attached to this class grade yet — use “Add subject…” above.</p>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects on this class/level yet — add one above.</p>
       ) : (
         <div className="grid gap-1.5">
           <div className="flex gap-2 text-xs font-bold px-2" style={{ color: 'var(--muted)' }}>
