@@ -140,6 +140,13 @@ export default function UsersAdmin() {
     await api.patch(`/users/${user.id}`, { roles }); load(); toast.success('Roles updated');
   }
   async function toggleActive(user) { await api.patch(`/users/${user.id}`, { active: !user.active }); load(); toast.success(user.active ? 'User deactivated' : 'User reactivated'); }
+  // Admin kill-switch: allow/block this user from opting in to (and receiving) subscription emails.
+  async function toggleSubscriptions(user) {
+    const nextAllowed = !!user.subscriptionsBlocked; // if currently blocked → allow
+    await api.patch(`/users/${user.id}`, { subscriptionsAllowed: nextAllowed });
+    load();
+    toast.success(nextAllowed ? 'Subscriptions enabled for user' : 'Subscriptions disabled for user');
+  }
   async function resetPw(user) {
     if (!(await confirmDialog({ title: 'Reset password?', message: `Reset password for ${user.name}?`, danger: false, confirmLabel: 'Reset' }))) return;
     const { data } = await api.post(`/users/${user.id}/reset-password`, {});
@@ -318,6 +325,7 @@ export default function UsersAdmin() {
                 <div className="flex gap-2">
                   <button onClick={() => resetPw(u)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Reset password</button>
                   <button onClick={() => toggleActive(u)} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>{u.active ? 'Deactivate' : 'Reactivate'}</button>
+                  <button onClick={() => toggleSubscriptions(u)} className="text-xs font-bold" style={{ color: u.subscriptionsBlocked ? 'var(--leaf)' : '#9a6a00', border: 'none', background: 'none', cursor: 'pointer' }} title="Allow or block this user from email subscriptions">{u.subscriptionsBlocked ? '🔔 Enable subs' : '🔕 Disable subs'}</button>
                   <button onClick={() => remove(u.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                 </div>
               </div>
