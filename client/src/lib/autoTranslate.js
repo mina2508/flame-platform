@@ -417,6 +417,20 @@ function ensureObserver() {
     requestAnimationFrame(() => {
       pending = false;
       for (const mut of mutations) {
+        // React often updates text by rewriting an existing node's value
+        // (characterData) rather than replacing the node. Re-translate those
+        // so a live toggle / re-render doesn't leave English behind.
+        if (mut.type === 'characterData') {
+          const n = mut.target;
+          if (n && n.nodeType === 3 && n.parentElement && !skipEl(n.parentElement)) {
+            // The node was reset to English by React → clear cache + retranslate.
+            if (n.__en !== undefined && n.nodeValue === n.__en) { /* unchanged */ }
+            delete n.__en;
+            const fr = translateString(n.nodeValue);
+            if (fr !== n.nodeValue) { n.__en = n.nodeValue; n.nodeValue = fr; }
+          }
+          continue;
+        }
         for (const n of mut.addedNodes) {
           if (n.nodeType === 1) processTree(n, true);
           else if (n.nodeType === 3 && n.parentElement && !skipEl(n.parentElement)) {
@@ -429,5 +443,5 @@ function ensureObserver() {
       }
     });
   });
-  observer.observe(document.body, { childList: true, subtree: true, characterData: false });
+  observer.observe(document.body, { childList: true, subtree: true, characterData: true });
 }

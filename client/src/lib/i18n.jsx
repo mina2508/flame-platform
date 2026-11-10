@@ -70,6 +70,12 @@ export function I18nProvider({ children }) {
     // migration. Once a string is converted to t(), it renders French directly
     // and the walker leaves it alone. Coverage only goes up, never breaks.
     applyLanguage(lang);
+    // React re-renders AFTER this effect run and may reset text nodes back to
+    // English (via characterData updates the MutationObserver ignores). Re-run
+    // the walker a few times across the next frames so a live toggle (no page
+    // reload) actually switches the whole UI, not just the first paint.
+    const timers = [60, 200, 500, 1000].map((ms) => setTimeout(() => applyLanguage(lang), ms));
+    return () => timers.forEach(clearTimeout);
   }, [lang]);
   // t is identity-keyed: t('Save') → 'Enregistrer' in FR, 'Save' in EN.
   const t = (key, fallback) => translate(key, fallback);
