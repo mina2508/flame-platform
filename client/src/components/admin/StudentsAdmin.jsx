@@ -65,7 +65,7 @@ export default function StudentsAdmin() {
 
   async function add(e) {
     e.preventDefault();
-    if (!f.classId) return toast.error('Select a country, school and class — a student must be linked to a class.');
+    if (!f.classId) return toast.error(isCtr ? 'Select a country, education center and class — a learner must be linked to a class.' : 'Select a country, school and class — a student must be linked to a class.');
     if (busy) return;
     setBusy(true);
     try {
@@ -81,7 +81,7 @@ export default function StudentsAdmin() {
       setCountryId(''); setSchoolId(''); setClasses([]);
       setFCountry(''); setFSchool(''); setFClass('');
       loadStudents('', '', '', 1, perPage, q); // background reconcile
-      toast.success('Student added');
+      toast.success(isCtr ? 'Learner added' : 'Student added');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not add student.');
     } finally {
@@ -97,8 +97,8 @@ export default function StudentsAdmin() {
   return (
     <div>
       <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Each student is linked to a school and class. Open any student for full details, edit and delete.</p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Student'}</button>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>Each {isCtr ? 'learner' : 'student'} is linked to {isCtr ? 'an education center' : 'a school'} and class. Open any {isCtr ? 'learner' : 'student'} for full details, edit and delete.</p>
+        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : (isCtr ? '+ Add Learner' : '+ Add Student')}</button>
       </div>
 
       {showAdd && (
@@ -110,7 +110,7 @@ export default function StudentsAdmin() {
             {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           <select value={schoolId} onChange={e => { setSchoolId(e.target.value); loadClasses(e.target.value); setF({ ...f, classId: '' }); }} className={inp} style={{ borderColor: 'var(--line)' }} required disabled={!countryId}>
-            <option value="">School * ...</option>
+            <option value="">{isCtr ? 'Education Center * ...' : 'School * ...'}</option>
             {schools.filter(s => s.countryId === countryId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <select value={f.classId} onChange={e => setF({ ...f, classId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required disabled={!schoolId}>
@@ -118,11 +118,11 @@ export default function StudentsAdmin() {
             {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           {schoolId && classes.length === 0 && (
-            <span className="text-xs self-center" style={{ color: 'var(--danger)' }}>No classes in this school yet — add one in Database → Schools.</span>
+            <span className="text-xs self-center" style={{ color: 'var(--danger)' }}>{isCtr ? 'No classes in this center yet — add one in Database → Education Centers.' : 'No classes in this school yet — add one in Database → Schools.'}</span>
           )}
         </div>
         <div className="flex gap-2 flex-wrap">
-          <input placeholder="Student name *" value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
+          <input placeholder={isCtr ? 'Learner name *' : 'Student name *'} value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <DateField value={f.birthday} onChange={v => setF({ ...f, birthday: v })} max={new Date().toISOString().slice(0,10)} placeholder="Birthday" />
           <input placeholder="Phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         </div>
@@ -146,14 +146,14 @@ export default function StudentsAdmin() {
           {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select value={fSchool} onChange={e => { setFSchool(e.target.value); setFClass(''); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All schools</option>
+          <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
           {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <select value={fClass} onChange={e => { setFClass(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }} disabled={!fSchool}>
           <option value="">All classes</option>
           {filterClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{total != null ? total : students.length} students</span>
+        <span className="badge badge-info text-xs">{total != null ? total : students.length} {isCtr ? 'learners' : 'students'}</span>
       </div>
 
       <div className="space-y-2">
@@ -171,7 +171,7 @@ export default function StudentsAdmin() {
             </div>
           </div>
         ))}
-        {students.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No students found.</p>}
+        {students.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>{isCtr ? 'No learners found.' : 'No students found.'}</p>}
       </div>
 
       <Pagination page={page} perPage={perPage} total={total}

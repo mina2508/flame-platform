@@ -13,6 +13,7 @@ import { usePeopleScope } from '../../lib/peopleScope.jsx';
 // be given the Principal role at a school in its country (via SchoolManager).
 export default function WorkersAdmin() {
   const peopleScope = usePeopleScope();
+  const isCtr = peopleScope === 'education_center';
   const [workers, setWorkers] = useState([]);
   const [countries, setCountries] = useState([]);
   const [schools, setSchools] = useState([]);
@@ -54,7 +55,7 @@ export default function WorkersAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
-    if (!f.schoolId) { toast.error('A school is required for workers.'); return; }
+    if (!f.schoolId) { toast.error(isCtr ? 'An education center is required for workers.' : 'A school is required for workers.'); return; }
     const emErr = emailError(f.email);
     if (emErr) { toast.error(emErr); return; }
     setBusy(true);
@@ -80,7 +81,7 @@ export default function WorkersAdmin() {
   return (
     <div>
       <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Workers have a job description and a school. A worker can be given the Principal role. Open any worker for full details, edit and delete.</p>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>Workers have a job description and {isCtr ? 'an education center' : 'a school'}. A worker can be given the Principal role. Open any worker for full details, edit and delete.</p>
         <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Worker'}</button>
       </div>
 
@@ -100,7 +101,7 @@ export default function WorkersAdmin() {
           <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <select value={f.schoolId} onChange={e => setF({ ...f, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
-          <option value="">School * (required)...</option>
+          <option value="">{isCtr ? 'Education Center * (required)...' : 'School * (required)...'}</option>
           {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save worker'}</button>
@@ -115,7 +116,7 @@ export default function WorkersAdmin() {
           {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select value={fSchool} onChange={e => { setFSchool(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All schools</option>
+          <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
           {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <span className="badge badge-info text-xs">{total != null ? total : workers.length} workers</span>

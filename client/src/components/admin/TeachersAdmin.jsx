@@ -10,6 +10,7 @@ import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
 export default function TeachersAdmin() {
   const peopleScope = usePeopleScope();
+  const isCtr = peopleScope === 'education_center';
   const [teachers, setTeachers] = useState([]);
   const [countries, setCountries] = useState([]);
   const [schools, setSchools] = useState([]);
@@ -67,7 +68,7 @@ export default function TeachersAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
-    if (!f.schoolId) { toast.error('A school is required for teachers.'); return; }
+    if (!f.schoolId) { toast.error(isCtr ? 'An education center is required for teachers.' : 'A school is required for teachers.'); return; }
     const emErr = emailError(f.email);
     if (emErr) { toast.error(emErr); return; }
     setBusy(true);
@@ -106,7 +107,7 @@ export default function TeachersAdmin() {
   return (
     <div>
       <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Teachers are assigned to a school. Open any teacher for full details, edit and delete.</p>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>Teachers are assigned to {isCtr ? 'an education center' : 'a school'}. Open any teacher for full details, edit and delete.</p>
         <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Teacher'}</button>
       </div>
 
@@ -127,24 +128,28 @@ export default function TeachersAdmin() {
         </div>
         <div className="flex gap-2 flex-wrap">
           <select value={f.schoolId} onChange={e => setF({ ...f, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
-            <option value="">School * (required)...</option>
+            <option value="">{isCtr ? 'Education Center * (required)...' : 'School * (required)...'}</option>
             {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </div>
-        <div>
-          <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>
-            Form flags — which forms this teacher may fill (and log in to use)
-          </span>
-          <div className="flex gap-2 flex-wrap">
-            {FLAGS.map((fl) => (
-              <button key={fl.id} type="button" onClick={() => setF({ ...f, teacherFlags: toggleFlag(f.teacherFlags, fl.id) })}
-                className="px-2.5 py-1 rounded-full text-xs font-bold" style={flagChip(f.teacherFlags.includes(fl.id))}>
-                {f.teacherFlags.includes(fl.id) ? '✓ ' : ''}{fl.label}
-              </button>
-            ))}
+        {/* Form flags gate the 8 FLAME log forms — school-only. Education
+            centers have no morning assembly / values / activities, so hidden. */}
+        {!isCtr && (
+          <div>
+            <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>
+              Form flags — which forms this teacher may fill (and log in to use)
+            </span>
+            <div className="flex gap-2 flex-wrap">
+              {FLAGS.map((fl) => (
+                <button key={fl.id} type="button" onClick={() => setF({ ...f, teacherFlags: toggleFlag(f.teacherFlags, fl.id) })}
+                  className="px-2.5 py-1 rounded-full text-xs font-bold" style={flagChip(f.teacherFlags.includes(fl.id))}>
+                  {f.teacherFlags.includes(fl.id) ? '✓ ' : ''}{fl.label}
+                </button>
+              ))}
+            </div>
+            <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>No flags = list record only (can't fill forms).</p>
           </div>
-          <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>No flags = list record only (can't fill forms).</p>
-        </div>
+        )}
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save teacher'}</button>
       </form>
       )}
@@ -157,7 +162,7 @@ export default function TeachersAdmin() {
           {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
         <select value={fSchool} onChange={e => { setFSchool(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All schools</option>
+          <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
           {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <span className="badge badge-info text-xs">{total != null ? total : teachers.length} teachers</span>
