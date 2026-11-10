@@ -45,9 +45,68 @@ export default function AcademicsAdmin() {
         </div>
       </div>
 
+      <LevelsSection />
       {schoolId && <SubjectsSection schoolId={schoolId} />}
       {schoolId && <YearsSection schoolId={schoolId} />}
       {schoolId && <ClassSubjectsSection schoolId={schoolId} />}
+    </div>
+  );
+}
+
+// ───────────── Global Level catalog (shared across all schools) ─────────────
+function LevelsSection() {
+  const [levels, setLevels] = useState([]);
+  const [f, setF] = useState({ label: '', ordinal: '' });
+  const [open, setOpen] = useState(false);
+  const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  function load() { api.get('/levels').then((r) => setLevels(r.data || [])).catch(() => setLevels([])); }
+  useEffect(() => { load(); }, []);
+  async function add(e) {
+    e.preventDefault();
+    if (f.ordinal === '' || f.ordinal === null) { toast.error('Order is required.'); return; }
+    try { await api.post('/levels', { label: f.label.trim() || null, ordinal: Number(f.ordinal) }); setF({ label: '', ordinal: '' }); load(); toast.success('Level added'); }
+    catch (err) { toast.error(err?.response?.data?.error || 'Could not add level.'); }
+  }
+  async function rename(l) {
+    const label = prompt('Level label (optional):', l.label || '');
+    if (label === null) return;
+    try { await api.patch(`/levels/${l.id}`, { label: label.trim() || null }); load(); } catch { toast.error('Could not rename.'); }
+  }
+  async function remove(l) {
+    if (await confirmDialog({ message: `Remove level "${l.label || l.ordinal}"? Classes already using it keep working.` })) { await api.delete(`/levels/${l.id}`); load(); }
+  }
+  return (
+    <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
+      <button onClick={() => setOpen((o) => !o)} className="w-full text-left font-serif text-ink text-lg flex items-center justify-between" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+        <span>🌐 Global Levels ({levels.length})</span>
+        <span className="text-sm" style={{ color: 'var(--muted)' }}>{open ? '▲' : '▼'}</span>
+      </button>
+      {open && (
+        <div className="mt-3">
+          <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>
+            One shared catalog for every school (KG1, Grade 1, …). Each class picks a level; a school can’t repeat a level.
+            “Order” sets the sequence (lower = earlier) and must be unique.
+          </p>
+          <form onSubmit={add} className="flex gap-2 flex-wrap items-end p-2 rounded-xl mb-2" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+            <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Label (optional)</span>
+              <input className={inp} style={{ ...st, minWidth: 140 }} placeholder="e.g. Grade 7 / JHS 1" value={f.label} onChange={(e) => setF({ ...f, label: e.target.value })} /></label>
+            <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Order *</span>
+              <input type="number" className={inp} style={{ ...st, width: 90 }} value={f.ordinal} onChange={(e) => setF({ ...f, ordinal: e.target.value })} /></label>
+            <button className="pill-btn pill-btn-primary text-sm">+ Add level</button>
+          </form>
+          <div className="flex flex-wrap gap-2">
+            {levels.map((l) => (
+              <span key={l.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm bg-white" style={{ borderColor: 'var(--line)' }}>
+                <span style={{ color: 'var(--muted)', fontSize: 11 }}>{l.ordinal}</span>
+                <strong>{l.label || `Level ${l.ordinal}`}</strong>
+                <button onClick={() => rename(l)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }} title="Rename">✎</button>
+                <button onClick={() => remove(l)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Remove">✕</button>
+              </span>
+            ))}
+          </div>
+        </div>
+      )}
     </div>
   );
 }

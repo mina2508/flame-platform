@@ -183,10 +183,11 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
 function SchoolDetail({ school, isCenter = false }) {
   // For education centers, class-grades are "Courses / Levels" and learners
   // don't have a per-class timetable, so we relabel and drop the timetable hint.
-  const UNIT = isCenter ? 'Course / Level' : 'Class Grade';
-  const UNITS = isCenter ? 'Courses / Levels' : 'Class Grades';
+  const UNIT = isCenter ? 'Course / Level' : 'Level';
+  const UNITS = isCenter ? 'Courses / Levels' : 'Levels';
   const [classes, setClasses] = useState([]);
-  const [newClass, setNewClass] = useState({ name: '', stage: '', teacherId: '', timeSlot: '', schedule: 'weekday' });
+  const [levels, setLevels] = useState([]); // global level catalog (schools)
+  const [newClass, setNewClass] = useState({ name: '', stage: '', levelId: '', teacherId: '', timeSlot: '', schedule: 'weekday' });
   const [studentFor, setStudentFor] = useState(null);
   const [board, setBoard] = useState(null);
   const [schoolLogTypes, setSchoolLogTypes] = useState([]);
@@ -204,7 +205,7 @@ function SchoolDetail({ school, isCenter = false }) {
     // All six reads in parallel; people in light mode (dropdowns only need names).
     // Each read is independent — one slow/failing call must NOT blank the rest.
     // (A single rejected promise in Promise.all would leave every dropdown empty.)
-    const [cls, brd, slt, sp, ap, vc] = await Promise.allSettled([
+    const [cls, brd, slt, sp, ap, vc, lv] = await Promise.allSettled([
       api.get(`/classes?schoolId=${school.id}`).then(r => r.data),
       api.get(`/schools/${school.id}/tasks`).then(r => r.data),
       cachedGet('/logs/types/school'),
@@ -213,6 +214,7 @@ function SchoolDetail({ school, isCenter = false }) {
       // (requirements §4.1). Fall back to all people if the school has no country.
       cachedGet(school.countryId ? `/people?light=1&countryId=${school.countryId}` : '/people?light=1'),
       cachedGet('/values-classes'),
+      cachedGet('/levels'),
     ]);
     const val = (r, fallback) => (r.status === 'fulfilled' && r.value ? r.value : fallback);
     setClasses(val(cls, []));
@@ -222,6 +224,7 @@ function SchoolDetail({ school, isCenter = false }) {
     setSchoolPeople(val(sp, []));
     setAllPeople(val(ap, []));
     setValuesClasses(val(vc, []));
+    setLevels(val(lv, []));
   }
   useEffect(() => { load(); }, []);
 
@@ -310,8 +313,9 @@ function SchoolDetail({ school, isCenter = false }) {
   async function addClass(e) {
     e.preventDefault();
     try {
+      if (!isCenter && !newClass.levelId) { toast.error('Please pick a level.'); return; }
       await api.post('/classes', { ...newClass, schoolId: school.id, order: classes.length + 1 });
-      setNewClass({ name: '', stage: '', teacherId: '', timeSlot: '', schedule: 'weekday' });
+      setNewClass({ name: '', stage: '', levelId: '', teacherId: '', timeSlot: '', schedule: 'weekday' });
       load();
       toast.success(isCenter ? 'Course / level created' : 'Class grade created');
     } catch (err) {
@@ -477,8 +481,27 @@ function SchoolDetail({ school, isCenter = false }) {
       <h4 className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>{UNITS}</h4>
       <form onSubmit={addClass} className="grid gap-2 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
-          <input placeholder={isCenter ? 'Course / level name *' : 'Class grade name (e.g. KG1, Grade 12) *'} value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
-          <input placeholder="Stage" value={newClass.stage} onChange={e => setNewClass({ ...newClass, stage: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          {isCenter ? (
+            <input placeholder="Course / level name *" value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
+          ) : (
+            <>
+              {/* Level is a required pick from the GLOBAL catalog, unique per
+                  school (levels already used here are disabled). */}
+              <select value={newClass.levelId}
+                onChange={e => {
+                  const lv = levels.find(l => l.id === e.target.value);
+                  setNewClass({ ...newClass, levelId: e.target.value, name: newClass.name || (lv?.label || '') });
+                }}
+                className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required>
+                <option value="">Level * (required)…</option>
+                {levels.map(l => {
+                  const used = classes.some(c => c.levelId === l.id);
+                  return <option key={l.id} value={l.id} disabled={used}>{l.label || `Level ${l.ordinal}`}{used ? ' — already added' : ''}</option>;
+                })}
+              </select>
+              <input placeholder="Display name (optional — defaults to level)" value={newClass.name} onChange={e => setNewClass({ ...newClass, name: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+            </>
+          )}
         </div>
         {isCenter && (
           <div className="flex gap-2 flex-wrap">
@@ -493,7 +516,7 @@ function SchoolDetail({ school, isCenter = false }) {
             </select>
           </div>
         )}
-        {!isCenter && <p className="text-xs" style={{ color: 'var(--muted)' }}>Teachers are assigned per period in the Timetable, not to the class grade.</p>}
+        {!isCenter && <p className="text-xs" style={{ color: 'var(--muted)' }}>Each level is a global grade (KG1, Grade 1, …), unique per school. Teachers are assigned per period in the Timetable.</p>}
         {isCenter && <p className="text-xs" style={{ color: 'var(--muted)' }}>A course meets on its schedule at the set time with its teacher. Attendance is taken once per day — no timetable needed.</p>}
         <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Add {UNIT}</button>
       </form>
@@ -503,6 +526,7 @@ function SchoolDetail({ school, isCenter = false }) {
           <div className="flex items-center justify-between">
             <div>
               <strong className="text-ink text-sm">{c.name}</strong>
+              {!isCenter && c.levelId && (() => { const lv = levels.find(l => l.id === c.levelId); return lv ? <span className="badge text-xs ml-2" style={{ background: 'rgba(240,74,24,0.12)', color: 'var(--flame-deep)' }}>{lv.label || `Level ${lv.ordinal}`}</span> : null; })()}
               <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>· {c.students?.length || 0} {isCenter ? 'learners' : 'students'}</span>
               {isCenter && (c.timeSlot || c.teacher || c.schedule) && (
                 <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>

@@ -601,21 +601,132 @@ function AddCountryPersonModal({ country, onClose, onSaved }) {
 }
 
 function ClassView({ d }) {
+  const scaleText = (s) => s.scaleType === 'points' ? `/${s.maxScore}` : (s.scaleType === 'letter' ? 'letter' : 'percent');
+  // Group grades by student for a compact summary table.
+  const gradesByStudent = {};
+  for (const g of (d.grades || [])) {
+    (gradesByStudent[g.studentName] ||= []).push(g);
+  }
   return (
     <div className="space-y-4">
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
-        <p className="eyebrow">Class</p>
-        <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
+        <p className="eyebrow">{d.isCenter ? 'Course / Level' : 'Level'}</p>
+        <h1 className="font-serif text-ink text-2xl mb-3">
+          {d.name}
+          {d.level?.label && <span className="badge text-sm ml-2" style={{ background: 'rgba(240,74,24,0.12)', color: 'var(--flame-deep)' }}>{d.level.label}</span>}
+        </h1>
         <Rows rows={[
-          ['Stage', d.stage],
+          ['Level', d.level?.label || d.stage || '—'],
           ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
           ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
           ['Teacher', d.teacher ? <EntityLink to={`/person/${d.teacher.id}`} label={d.teacher.fullName} /> : null],
           ['Students', d.counts?.students],
+          ['Subjects', d.counts?.subjects],
         ]} />
       </div>
-      <RelatedList title="🎒 Students" items={d.students} to={(x) => `/student/${x.id}`}
-        addTo="/admin?tab=people" addLabel="+ Add student" empty="No students in this class." />
+
+      <RelatedList title={d.isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
+        addTo="/admin?tab=people" addLabel={d.isCenter ? '+ Add learner' : '+ Add student'} empty={d.isCenter ? 'No learners in this course.' : 'No students in this class.'} />
+
+      {/* Subjects attached to this class with their per-class config + curriculum. */}
+      {!d.isCenter && (
+        <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+          <h3 className="font-serif text-ink text-lg mb-2">📚 Subjects <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.subjects || []).length})</span></h3>
+          {(d.subjects || []).length === 0 ? (
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects attached yet. Add them in School Academics → Subjects per Class Grade.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead><tr>
+                  {['Subject', 'Scale', 'Pass', 'Weight', 'Stopper', 'Curriculum'].map((h) => (
+                    <th key={h} style={{ padding: '6px 8px', fontSize: '.72rem', textTransform: 'uppercase', color: 'var(--muted)', textAlign: 'left', fontWeight: 800 }}>{h}</th>
+                  ))}
+                </tr></thead>
+                <tbody>
+                  {d.subjects.map((s) => (
+                    <tr key={s.id}>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)', fontWeight: 700 }}>{s.subjectName}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{scaleText(s)}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{s.passThreshold}{s.scaleType === 'letter' ? '%' : ''}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{s.weight}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{s.affectsPromotion ? '🚫 stopper' : '—'}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>
+                        {s.curriculum ? <a href={fileUrl(s.curriculum.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--flame-deep)', fontWeight: 700 }}>📘 {s.curriculum.title}</a> : <span style={{ color: 'var(--muted)' }}>—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Timetable slots for this class (schools). */}
+      {!d.isCenter && (
+        <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+          <h3 className="font-serif text-ink text-lg mb-2">🗓️ Timetable <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.timetable || []).length})</span></h3>
+          {(d.timetable || []).length === 0 ? (
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>No timetable yet. Build it in the Timetables tab.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead><tr>
+                  {['Day', 'Period', 'Subject', 'Teacher', 'Curriculum'].map((h) => (
+                    <th key={h} style={{ padding: '6px 8px', fontSize: '.72rem', textTransform: 'uppercase', color: 'var(--muted)', textAlign: 'left', fontWeight: 800 }}>{h}</th>
+                  ))}
+                </tr></thead>
+                <tbody>
+                  {d.timetable.map((r) => (
+                    <tr key={r.id}>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{r.dayName}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{r.period}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)', fontWeight: 700 }}>{r.subject}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{r.teacherId ? <EntityLink to={`/person/${r.teacherId}`} label={r.teacherName} /> : (r.teacherName || '—')}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>
+                        {r.curriculum ? <a href={fileUrl(r.curriculum.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--flame-deep)', fontWeight: 700 }}>📘 {r.curriculum.title}</a> : <span style={{ color: 'var(--muted)' }}>—</span>}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
+
+      {/* Grades summary (schools). */}
+      {!d.isCenter && (
+        <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+          <h3 className="font-serif text-ink text-lg mb-2">📊 Grades <span className="text-sm" style={{ color: 'var(--muted)' }}>({Object.keys(gradesByStudent).length} students)</span></h3>
+          {Object.keys(gradesByStudent).length === 0 ? (
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>No marks recorded yet. Enter them in the Mark Entry tab.</p>
+          ) : (
+            <div className="overflow-x-auto">
+              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
+                <thead><tr>
+                  <th style={{ padding: '6px 8px', fontSize: '.72rem', textTransform: 'uppercase', color: 'var(--muted)', textAlign: 'left', fontWeight: 800 }}>Student</th>
+                  <th style={{ padding: '6px 8px', fontSize: '.72rem', textTransform: 'uppercase', color: 'var(--muted)', textAlign: 'left', fontWeight: 800 }}>Subject marks (%)</th>
+                </tr></thead>
+                <tbody>
+                  {Object.entries(gradesByStudent).map(([name, gs]) => (
+                    <tr key={name}>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)', fontWeight: 700 }}>{name}</td>
+                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>
+                        {gs.map((g, i) => (
+                          <span key={i} className="badge text-xs mr-1" style={{ background: g.passed ? 'rgba(26,127,75,0.12)' : 'rgba(199,53,53,0.12)', color: g.passed ? 'var(--leaf)' : 'var(--danger)' }}>
+                            {g.subjectName}: {g.letter || (g.pct != null ? `${Math.round(g.pct)}%` : '—')}
+                          </span>
+                        ))}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </div>
+      )}
     </div>
   );
 }
