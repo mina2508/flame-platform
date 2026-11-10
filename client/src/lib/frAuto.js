@@ -462,4 +462,19 @@ export const FR_AUTO = {
   // School detail teacher flags legend
   'Form flags:': 'Indicateurs de formulaire :',
   '🌅 Morning Assembly': "🌅 Assemblée du matin", '💛 Values': '💛 Valeurs', '🎯 Activities': '🎯 Activités',
+
+  // Admin tile labels (with emoji, exactly as rendered in AdminHome + navbar)
+  '🏫 Schools': '🏫 Écoles', '📚 School Academics': '📚 Académique scolaire',
+  '✏️ Mark Entry': '✏️ Saisie des notes', 'Mark Entry': 'Saisie des notes',
+  '📈 Grades Report': '📈 Rapport de notes', 'Grades Report': 'Rapport de notes',
+  '⬆️ Promotion': '⬆️ Promotion', '🏅 Center Grades': '🏅 Notes du centre', 'Center Grades': 'Notes du centre',
+  '🔑 Users': '🔑 Utilisateurs', 'Users': 'Utilisateurs',
+  '📝 Application Form': '📝 Formulaire de candidature',
+  '📨 Applications': '📨 Candidatures', '📝 Log a Form': '📝 Saisir un formulaire',
+  '🧮 Attendance': '🧮 Présence', 'School Academics': 'Académique scolaire',
+  '📈 Attendance Reports': '📈 Rapports de présence',
+  '📊 Logs & Reports': '📊 Journaux et rapports', '✉️ Subscriptions': '✉️ Abonnements',
+
+  // Dashboard / AdminHome welcome (ensure clean EN⇄FR both ways)
+  'Welcome back': 'Bon retour', 'Hello': 'Bonjour',
 };

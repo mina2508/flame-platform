@@ -56,7 +56,16 @@ const I18nContext = createContext(null);
 
 export function I18nProvider({ children }) {
   const [lang, setLangState] = useState(() => localStorage.getItem('flame_lang') || 'en');
-  const setLang = (l) => { localStorage.setItem('flame_lang_manual', '1'); setLangState(l); };
+  // Persist + reload so the whole UI renders cleanly in the chosen language.
+  // The DOM-walker can't reliably restore React-owned nodes that were created
+  // while in French (no English cache), so a route-preserving reload is the
+  // robust way to switch languages both ways without leftovers.
+  const setLang = (l) => {
+    localStorage.setItem('flame_lang_manual', '1');
+    localStorage.setItem('flame_lang', l);
+    if (typeof window !== 'undefined') { window.location.reload(); return; }
+    setLangState(l);
+  };
   useEffect(() => {
     const h = (e) => setLangState(e.detail);
     window.addEventListener('flame-lang', h);
