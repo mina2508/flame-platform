@@ -8,11 +8,17 @@ import { useI18n } from '../../lib/i18n.jsx';
 // there's nothing to flag. Items are clickable: a per-school item opens that
 // school; an admin country roll-up expands to list the exact schools (each
 // clickable to its detail page).
+// How many alerts to show before the list is capped behind a "Show all" toggle.
+const PREVIEW_COUNT = 4;
+
 export default function NeedsAttention() {
   const navigate = useNavigate();
   const { t, lang } = useI18n();
   const [data, setData] = useState(null);
   const [openIdx, setOpenIdx] = useState(null);
+  // Collapse the whole panel (so it never dominates the page) and cap the list.
+  const [collapsed, setCollapsed] = useState(false);
+  const [showAll, setShowAll] = useState(false);
 
   useEffect(() => {
     // Send the current UI language so server-generated alert text is localized
@@ -22,6 +28,10 @@ export default function NeedsAttention() {
   }, [lang]);
 
   if (!data || !data.count) return null;
+
+  const items = data.items || [];
+  const visible = showAll ? items : items.slice(0, PREVIEW_COUNT);
+  const hiddenCount = items.length - visible.length;
 
   const colour = (sev) => (sev === 'warn' ? '#b26a00' : 'var(--sky)');
   const bg = (sev) => (sev === 'warn' ? 'rgba(178,106,0,0.08)' : 'rgba(52,169,214,0.08)');
@@ -37,13 +47,20 @@ export default function NeedsAttention() {
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18, border: '1px solid var(--line)' }}>
-      <div className="flex items-center gap-2 mb-2">
+      {/* Header doubles as a collapse toggle so the panel can be tucked away. */}
+      <button onClick={() => setCollapsed((v) => !v)}
+        className="w-full flex items-center gap-2 mb-2"
+        style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0 }}>
         <span style={{ fontSize: 18 }}>🔔</span>
         <h3 className="font-serif text-ink text-base">{t('Needs attention')}</h3>
         <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'var(--flame)', color: '#fff' }}>{data.count}</span>
-      </div>
-      <div className="space-y-1.5">
-        {data.items.map((it, i) => {
+        <span className="ml-auto text-xs" style={{ color: 'var(--muted)' }}>{collapsed ? '▼ Show' : '▲ Hide'}</span>
+      </button>
+
+      {!collapsed && (
+      <>
+      <div className="space-y-1.5" style={{ maxHeight: 280, overflowY: visible.length > 6 ? 'auto' : 'visible' }}>
+        {visible.map((it, i) => {
           const expandable = Array.isArray(it.schools) && it.schools.length;
           const open = openIdx === i;
           return (
@@ -71,6 +88,16 @@ export default function NeedsAttention() {
           );
         })}
       </div>
+      {/* Cap the list: show a few, then reveal the rest on demand. */}
+      {items.length > PREVIEW_COUNT && (
+        <button onClick={() => setShowAll((v) => !v)}
+          className="mt-2 text-xs font-bold"
+          style={{ color: 'var(--flame-deep)', background: 'none', border: 'none', cursor: 'pointer' }}>
+          {showAll ? '▲ Show less' : `▼ Show all (${hiddenCount} more)`}
+        </button>
+      )}
+      </>
+      )}
     </div>
   );
 }

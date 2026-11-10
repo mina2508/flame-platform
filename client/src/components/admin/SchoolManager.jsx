@@ -70,6 +70,7 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
   async function addSchool(e) {
     e.preventDefault();
     if (busy) return;
+    if (!form.countryId) { toast.error(isCenter ? 'A country is required for an education center.' : 'A country is required for a school.'); return; }
     const emErr = emailError(form.email);
     if (emErr) { toast.error(emErr); return; }
     setBusy(true);
@@ -109,8 +110,8 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
           <form onSubmit={addSchool} className="grid gap-2 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
             <div className="flex gap-2 flex-wrap">
               <input placeholder={LBL.nameph} value={form.name} onChange={e => setForm({ ...form, name: e.target.value })} className={`${inp} flex-1 min-w-[140px]`} style={{ borderColor: 'var(--line)' }} required />
-              <select value={form.countryId} onChange={e => setForm({ ...form, countryId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
-                <option value="">Country...</option>
+              <select value={form.countryId} onChange={e => setForm({ ...form, countryId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
+                <option value="">Country * (required)...</option>
                 {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
               </select>
             </div>
