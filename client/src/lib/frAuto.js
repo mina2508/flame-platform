@@ -539,3 +539,33 @@ export const FR_AUTO = {
   'Teacher, Servant, Principal, Volunteer, Other': 'Enseignant, Serviteur, Directeur, Bénévole, Autre',
   'Breakdown by Country': 'Répartition par pays',
 };
+
+// ─────────────────────────────────────────────────────────────────────────
+// Personal "My …" nav tabs (teacher / principal / priest / resident).
+// ─────────────────────────────────────────────────────────────────────────
+Object.assign(FR_AUTO, {
+  'My Place': 'Mon espace',
+  'My Timetable': 'Mon emploi du temps',
+  'My Schools': 'Mes écoles',
+  'My Classes': 'Mes classes',
+  'My Students': 'Mes élèves',
+  'My Subjects': 'Mes matières',
+  'Your school — open it for full details.': 'Votre école — ouvrez-la pour tous les détails.',
+  'Schools and education centers in your scope.': "Écoles et centres éducatifs de votre périmètre.",
+  'No schools are linked to your account yet.': "Aucune école n'est encore liée à votre compte.",
+  'Education Center': 'Centre éducatif',
+  'School': 'École',
+  'classes': 'classes',
+  'students': 'élèves',
+  'Classes in your scope — open one for subjects, timetable and grades.': 'Classes de votre périmètre — ouvrez-en une pour les matières, l’emploi du temps et les notes.',
+  'No classes are linked to your account yet.': "Aucune classe n'est encore liée à votre compte.",
+  'Unassigned': 'Non attribué',
+  'Students in your scope.': 'Élèves de votre périmètre.',
+  'Search students…': 'Rechercher des élèves…',
+  'No students are linked to your account yet.': "Aucun élève n'est encore lié à votre compte.",
+  'No matching students.': 'Aucun élève correspondant.',
+  'Subjects you are assigned to teach, with their curriculum.': 'Matières que vous êtes chargé d’enseigner, avec leur programme.',
+  'You have no assigned subjects yet.': "Vous n'avez pas encore de matières attribuées.",
+  'No curriculum linked': 'Aucun programme lié',
+  'Curriculum': 'Programme',
+});

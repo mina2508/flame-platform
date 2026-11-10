@@ -36,12 +36,27 @@ export default function Navbar() {
   // (who teach) but not admins (they use the Timetables admin tab).
   const showMyTimetable = !isAdmin && (hasRole(roles, 'teacher') || hasRole(roles, 'principal'));
 
-  // One flat, equal list of destinations: browse links + admin sections.
+  // Personal scope-filtered tabs for non-admin staff. Teacher/principal get
+  // their own school; priest/resident get their country. "My Subjects" is
+  // teacher-only. Admins don't get these (they have the full admin tabs).
+  const isPersonalStaff = !isAdmin && ['teacher', 'principal', 'priest', 'resident'].some((r) => hasRole(roles, r));
+  const showMySubjects = !isAdmin && hasRole(roles, 'teacher');
+  const myLinks = [
+    ...(showMyTimetable ? [{ id: '/my-timetable', label: t('My Timetable'), to: '/my-timetable' }] : []),
+    ...(isPersonalStaff ? [
+      { id: '/my-schools', label: t('My Schools'), to: '/my-schools' },
+      { id: '/my-classes', label: t('My Classes'), to: '/my-classes' },
+      { id: '/my-students', label: t('My Students'), to: '/my-students' },
+    ] : []),
+    ...(showMySubjects ? [{ id: '/my-subjects', label: t('My Subjects'), to: '/my-subjects' }] : []),
+  ];
+
+  // One flat, equal list of destinations: browse links + personal tabs + admin.
   const items = [
     ...PUBLIC_LINKS
       .filter((l) => !l.cap || can(roles, l.cap))
       .map((l) => ({ id: l.to, label: t(l.key, l.label), to: l.to, kind: 'link' })),
-    ...(showMyTimetable ? [{ id: '/my-timetable', label: t('My Timetable'), to: '/my-timetable', kind: 'link' }] : []),
+    ...myLinks.map((l) => ({ ...l, kind: 'link' })),
     ...adminSectionsFor(roles).map((s) => ({ id: s.id, label: s.label, to: `/admin?tab=${s.id}`, kind: 'tab' })),
   ];
 
