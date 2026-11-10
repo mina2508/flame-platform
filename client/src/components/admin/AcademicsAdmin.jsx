@@ -231,7 +231,20 @@ function ClassSubjectsSection({ schoolId }) {
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-      <h3 className="font-serif text-ink text-lg mb-3">🔗 Subjects per Class Grade</h3>
+      <h3 className="font-serif text-ink text-lg mb-1">🔗 Subjects per Class Grade</h3>
+      <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
+        Pick a class/level, attach a subject, then set its <strong>scale, pass mark, weight, promotion-stopper,
+        grade components</strong> and link a <strong>📘 curriculum</strong> — all specific to this class.
+      </p>
+
+      {/* No classes at this school → the picker would be empty, so guide the user. */}
+      {classes.length === 0 ? (
+        <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
+          This school has no class grades yet. Add one in <strong>Database → Schools</strong> (open the school, add a class),
+          then come back here to configure its subjects.
+        </div>
+      ) : (
+      <>
       <div className="flex gap-2 flex-wrap items-center mb-3">
         <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)}>
           <option value="">Select class grade…</option>
@@ -244,12 +257,15 @@ function ClassSubjectsSection({ schoolId }) {
               {available.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
             <button onClick={attach} disabled={!pick} className="pill-btn pill-btn-primary text-sm" style={{ opacity: pick ? 1 : 0.5 }}>+ Attach</button>
+            {subjects.length === 0 && <span className="text-xs" style={{ color: '#9a6a00' }}>Add subject names above first.</span>}
           </>
         )}
       </div>
 
+      {!classId && <p className="text-sm" style={{ color: 'var(--muted)' }}>👆 Select a class grade to configure its subjects.</p>}
+
       {classId && (attached.length === 0 ? (
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects attached to this class grade yet.</p>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects attached to this class grade yet — use “Add subject…” above.</p>
       ) : (
         <div className="grid gap-1.5">
           <div className="flex gap-2 text-xs font-bold px-2" style={{ color: 'var(--muted)' }}>
@@ -307,6 +323,8 @@ function ClassSubjectsSection({ schoolId }) {
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Values shown are the effective per-class settings (inherited from the subject unless overridden here).</p>
         </div>
       ))}
+      </>
+      )}
     </div>
   );
 }
