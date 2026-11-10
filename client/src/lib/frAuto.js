@@ -477,4 +477,65 @@ export const FR_AUTO = {
 
   // Dashboard / AdminHome welcome (ensure clean EN⇄FR both ways)
   'Welcome back': 'Bon retour', 'Hello': 'Bonjour',
+
+  // ─── Batch 4: strings still showing English in French (detected live) ───
+
+  // Academics — school years & semesters
+  '🗓️ School Years & Semesters': '🗓️ Années scolaires et semestres',
+  'School Year': 'Année scolaire', 'Year name *': "Nom de l'année *",
+  '+ Add year': '+ Ajouter une année', '# Semesters': '# Semestres',
+  'School year created': 'Année scolaire créée',
+
+  // Academics — class-first hint fragments (paragraph split by <strong>)
+  'pick a class/level.': 'choisissez une classe/niveau.', 'add its subjects.': 'ajoutez ses matières.',
+  "set each subject's": 'définissez pour chaque matière',
+  'scale, pass mark, weight, promotion-stopper, grade components': 'échelle, note de réussite, coefficient, bloquant de promotion, composantes de note',
+  'and link a': 'et liez un', '— everything is specific to the chosen class.': '— tout est spécifique à la classe choisie.',
+  'Step 1:': 'Étape 1 :', 'Step 2:': 'Étape 2 :', 'Step 3:': 'Étape 3 :',
+  'Subjects, years & semesters, and per-class subject setup. Education centers use monthly grades instead.':
+    'Matières, années et semestres, et configuration des matières par classe. Les centres éducatifs utilisent des notes mensuelles.',
+  'This is just the subject': "Ceci n'est que le",
+  'name list': 'liste des noms',
+  'grade components and curriculum are all set': 'les composantes de note et le programme sont tous définis',
+  'per class/level': 'par classe/niveau',
+  'below, when you attach a subject to a class.': 'ci-dessous, lorsque vous attachez une matière à une classe.',
+
+  // Timetable builder + CSV hints
+  'Pick a class first…': "Choisissez d'abord une classe…",
+  "Rows are saved into each class's timetable. Adding a row for a class with the same":
+    'Les lignes sont enregistrées dans l\u2019emploi du temps de chaque classe. Ajouter une ligne avec le même',
+  'updates that existing slot instead of duplicating it.': 'met à jour ce créneau au lieu de le dupliquer.',
+  'day + period': 'jour + période',
+  "Columns:": 'Colonnes :', 'class,day,period,subject,teacher': 'class,day,period,subject,teacher',
+  ". Rows are merged into each class's timetable — a row with the same class + day + period updates the existing slot.":
+    '. Les lignes sont fusionnées dans l\u2019emploi du temps de chaque classe — une ligne avec les mêmes class + day + period met à jour le créneau existant.',
+  'No file chosen': 'Aucun fichier choisi', 'Choose File': 'Choisir un fichier',
+
+  // Center grades
+  'One score per learner per month for a course. Scale is /':
+    'Une note par apprenant par mois pour un cours. Échelle sur /',
+  'or above is a pass (gold), below is red.': 'ou plus est une réussite (or), en dessous est rouge.',
+
+  // Holidays
+  'No holidays set': 'Aucun jour férié défini', 'for this country': 'pour ce pays',
+  'No holidays set for this country yet.': 'Aucun jour férié défini pour ce pays.',
+  'Select date': 'Sélectionner une date',
+
+  // Mark entry / grades report / promotion intros
+  "Pick a school, class grade, year and semester, then enter each student's mark per subject. Teachers can only enter subjects they teach.":
+    "Choisissez une école, un niveau, une année et un semestre, puis saisissez la note de chaque élève par matière. Les enseignants ne saisissent que les matières qu'ils enseignent.",
+  'Pick a school or center, date and class. Schools also pick a period; centers take attendance once per day. Once submitted the roster locks.':
+    "Choisissez une école ou un centre, une date et une classe. Les écoles choisissent aussi une période ; les centres font l'appel une fois par jour. Une fois soumise, la liste est verrouillée.",
+  'Grades report & analysis': 'Rapport et analyse des notes',
+  'Year-end promotion': "Promotion de fin d'année",
+  'A student is promoted only if they pass every': "Un élève n'est promu que s'il réussit chaque",
+  "subject. Failed non-stoppers are shown but don't block. Held students get a manual decision.":
+    'matière. Les non-bloquants échoués sont affichés mais ne bloquent pas. Les élèves retenus reçoivent une décision manuelle.',
+  'promotion-stopper': 'bloquant de promotion',
+
+  // people create dropdowns
+  'Full Name': 'Nom complet', 'Experience (years)': 'Expérience (années)',
+  'Available for travel': 'Disponible pour voyager',
+  'Teacher, Servant, Principal, Volunteer, Other': 'Enseignant, Serviteur, Directeur, Bénévole, Autre',
+  'Breakdown by Country': 'Répartition par pays',
 };
