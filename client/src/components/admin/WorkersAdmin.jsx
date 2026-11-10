@@ -6,11 +6,13 @@ import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
+import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
 // Workers (requirements §2): non-teaching staff with a free-text job
 // description, tied to a school (which fixes the country). A worker can later
 // be given the Principal role at a school in its country (via SchoolManager).
 export default function WorkersAdmin() {
+  const peopleScope = usePeopleScope();
   const [workers, setWorkers] = useState([]);
   const [countries, setCountries] = useState([]);
   const [schools, setSchools] = useState([]);
@@ -25,13 +27,15 @@ export default function WorkersAdmin() {
   const today = new Date().toISOString().slice(0, 10);
 
   async function loadBase() {
-    const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet('/schools')]);
-    setCountries(c); setSchools(s);
+    const schoolsUrl = peopleScope === 'education_center' ? '/schools?kind=education_center&perPage=200' : '/schools?perPage=200';
+    const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet(schoolsUrl)]);
+    setCountries(c); setSchools(Array.isArray(s) ? s : (s?.items || []));
   }
-  useEffect(() => { loadBase(); }, []);
+  useEffect(() => { loadBase(); /* eslint-disable-next-line */ }, [peopleScope]);
 
   async function loadWorkers(country = fCountry, school = fSchool, pg = page, pp = perPage, term = q) {
     const params = new URLSearchParams({ type: 'Worker', page: pg, perPage: pp });
+    if (peopleScope === 'school' || peopleScope === 'education_center') params.append('schoolKind', peopleScope);
     if (country) params.append('countryId', country);
     if (school) params.append('schoolId', school);
     if (term) params.append('q', term);
@@ -39,7 +43,7 @@ export default function WorkersAdmin() {
     if (Array.isArray(data)) { setWorkers(data); setTotal(null); }
     else { setWorkers(data.items || []); setTotal(data.total ?? null); }
   }
-  useEffect(() => { loadWorkers(); }, [fCountry, fSchool, page, perPage]);
+  useEffect(() => { loadWorkers(); /* eslint-disable-next-line */ }, [fCountry, fSchool, page, perPage, peopleScope]);
   useListRefresh(() => loadWorkers());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadWorkers(fCountry, fSchool, 1, perPage, q); }, 300);

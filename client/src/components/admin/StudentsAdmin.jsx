@@ -4,8 +4,11 @@ import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import Pagination from './Pagination.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
+import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
 export default function StudentsAdmin() {
+  const peopleScope = usePeopleScope();
+  const isCtr = peopleScope === 'education_center';
   const [schools, setSchools] = useState([]);
   const [countries, setCountries] = useState([]);
   const [classes, setClasses] = useState([]);
@@ -24,13 +27,15 @@ export default function StudentsAdmin() {
   const [f, setF] = useState({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
 
   async function loadBase() {
-    const [s, c] = await Promise.all([cachedGet('/schools'), cachedGet('/countries')]);
-    setSchools(s); setCountries(c);
+    const schoolsUrl = isCtr ? '/schools?kind=education_center&perPage=200' : '/schools?perPage=200';
+    const [s, c] = await Promise.all([cachedGet(schoolsUrl), cachedGet('/countries')]);
+    setSchools(Array.isArray(s) ? s : (s?.items || [])); setCountries(c);
   }
-  useEffect(() => { loadBase(); }, []);
+  useEffect(() => { loadBase(); /* eslint-disable-next-line */ }, [peopleScope]);
 
   async function loadStudents(country = fCountry, school = fSchool, cls = fClass, pg = page, pp = perPage, term = q) {
     const params = new URLSearchParams({ page: pg, perPage: pp });
+    if (peopleScope === 'school' || peopleScope === 'education_center') params.append('schoolKind', peopleScope);
     if (country) params.append('countryId', country);
     if (school) params.append('schoolId', school);
     if (cls) params.append('classId', cls);
@@ -39,7 +44,7 @@ export default function StudentsAdmin() {
     if (Array.isArray(data)) { setStudents(data); setTotal(null); }
     else { setStudents(data.items || []); setTotal(data.total ?? null); }
   }
-  useEffect(() => { loadStudents(); }, [fCountry, fSchool, fClass, page, perPage]);
+  useEffect(() => { loadStudents(); /* eslint-disable-next-line */ }, [fCountry, fSchool, fClass, page, perPage, peopleScope]);
   useListRefresh(() => loadStudents());
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadStudents(fCountry, fSchool, fClass, 1, perPage, q); }, 300);

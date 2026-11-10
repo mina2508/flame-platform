@@ -6,8 +6,10 @@ import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
+import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
 export default function TeachersAdmin() {
+  const peopleScope = usePeopleScope();
   const [teachers, setTeachers] = useState([]);
   const [countries, setCountries] = useState([]);
   const [schools, setSchools] = useState([]);
@@ -34,13 +36,15 @@ export default function TeachersAdmin() {
     : { background: '#fff', color: 'var(--muted)', border: '1px solid var(--line)', cursor: 'pointer' };
 
   async function loadBase() {
-    const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet('/schools')]);
-    setCountries(c); setSchools(s);
+    const schoolsUrl = peopleScope === 'education_center' ? '/schools?kind=education_center&perPage=200' : '/schools?perPage=200';
+    const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet(schoolsUrl)]);
+    setCountries(c); setSchools(Array.isArray(s) ? s : (s?.items || []));
   }
-  useEffect(() => { loadBase(); }, []);
+  useEffect(() => { loadBase(); /* eslint-disable-next-line */ }, [peopleScope]);
 
   async function loadTeachers(country = fCountry, school = fSchool, pg = page, pp = perPage, term = q) {
     const params = new URLSearchParams({ type: 'Teacher', page: pg, perPage: pp });
+    if (peopleScope === 'school' || peopleScope === 'education_center') params.append('schoolKind', peopleScope);
     if (country) params.append('countryId', country);
     if (school) params.append('schoolId', school);
     if (term) params.append('q', term);
@@ -48,7 +52,7 @@ export default function TeachersAdmin() {
     if (Array.isArray(data)) { setTeachers(data); setTotal(null); }
     else { setTeachers(data.items || []); setTotal(data.total ?? null); }
   }
-  useEffect(() => { loadTeachers(); }, [fCountry, fSchool, page, perPage]);
+  useEffect(() => { loadTeachers(); /* eslint-disable-next-line */ }, [fCountry, fSchool, page, perPage, peopleScope]);
   // Refetch when returning from a detail page (delete/edit elsewhere), focus, etc.
   useListRefresh(() => loadTeachers());
   // Debounced search: reset to page 1 (or reload in place if already there).
