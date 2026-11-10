@@ -210,7 +210,15 @@ function SchoolView({ d }) {
       <RelatedList title={isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
         onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
       <RelatedList title="👩‍🏫 Teachers & staff" items={d.teachers} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+        badges={(x) => <FlagBadges flags={x.teacherFlags} />}
         onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
+      {!isCenter && Array.isArray(d.teachers) && d.teachers.some((t) => (t.teacherFlags || []).length) && (
+        <p className="text-xs -mt-3 px-1" style={{ color: 'var(--muted)' }}>
+          Form flags: <span style={{ color: FORM_FLAG_META.morning_assembly.color }}>🌅 Morning Assembly</span> ·{' '}
+          <span style={{ color: FORM_FLAG_META.values.color }}>💛 Values</span> ·{' '}
+          <span style={{ color: FORM_FLAG_META.activities.color }}>🎯 Activities</span>
+        </p>
+      )}
       <RelatedList title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
       <RelatedList title="🚩 Missions" items={d.missions} to={() => '/missions'} sub={(x) => x.status} empty="No missions touch this school." />
 
@@ -398,7 +406,7 @@ function AddTeacherModal({ school, onClose, onSaved }) {
 
 // A drill-down list card with optional "+ Add related" action. Prefer `onAdd`
 // (opens an inline modal) over `addTo` (a link) when provided.
-function RelatedList({ title, items, to, sub, addTo, addLabel, onAdd, empty }) {
+function RelatedList({ title, items, to, sub, addTo, addLabel, onAdd, empty, badges }) {
   return (
     <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
       <div className="flex items-center justify-between gap-2 mb-2">
@@ -409,14 +417,41 @@ function RelatedList({ title, items, to, sub, addTo, addLabel, onAdd, empty }) {
       {(items || []).length ? (
         <div className="flex flex-wrap gap-2">
           {items.map((x) => (
-            <a key={x.id} href={to(x)} className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5"
+            <a key={x.id} href={to(x)} className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5 inline-flex items-center gap-1.5"
               style={{ borderColor: 'var(--line)', color: 'var(--ink)' }}>
-              {x.fullName || x.title || x.name}{sub && sub(x) ? <span style={{ color: 'var(--muted)' }}> · {sub(x)}</span> : null}
+              <span>{x.fullName || x.title || x.name}{sub && sub(x) ? <span style={{ color: 'var(--muted)' }}> · {sub(x)}</span> : null}</span>
+              {badges ? badges(x) : null}
             </a>
           ))}
         </div>
       ) : <p className="text-sm" style={{ color: 'var(--muted)' }}>{empty}</p>}
     </div>
+  );
+}
+
+// Small coloured chips for a teacher's form flags, shown on the school detail
+// page so you can see at a glance who is assigned to Morning Assembly / Values
+// / Activities. Each flag has its own icon + colour.
+const FORM_FLAG_META = {
+  morning_assembly: { label: 'Morning Assembly', short: 'MA', icon: '🌅', color: '#b26a00', bg: 'rgba(178,106,0,0.12)' },
+  values: { label: 'Values', short: 'VAL', icon: '💛', color: '#8a6d00', bg: 'rgba(214,176,0,0.14)' },
+  activities: { label: 'Activities', short: 'ACT', icon: '🎯', color: '#2563eb', bg: 'rgba(37,99,235,0.12)' },
+};
+function FlagBadges({ flags }) {
+  if (!Array.isArray(flags) || !flags.length) return null;
+  return (
+    <>
+      {flags.map((f) => {
+        const m = FORM_FLAG_META[f];
+        if (!m) return null;
+        return (
+          <span key={f} title={m.label} className="rounded-full text-[10px] font-bold px-1.5 py-0.5 leading-none"
+            style={{ background: m.bg, color: m.color }}>
+            {m.icon} {m.short}
+          </span>
+        );
+      })}
+    </>
   );
 }
 
