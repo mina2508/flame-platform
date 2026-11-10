@@ -426,6 +426,9 @@ function EntityLink({ to, label }) {
 
 function CountryView({ d }) {
   const c = d.counts || {};
+  // Inline add modals (country is pre-filled from context), mirroring SchoolView.
+  const [addKind, setAddKind] = useState(null); // 'school' | 'center' | 'person' | null
+  const refresh = () => window.location.reload();
   return (
     <div className="space-y-4">
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
@@ -436,8 +439,8 @@ function CountryView({ d }) {
           ['Default language', d.defaultLanguage === 'fr' ? 'French' : 'English'],
           ['Phone code', d.phoneCode],
         ]} />
-        <div className="grid grid-cols-2 gap-2 mt-4 max-w-xs">
-          {[['Schools', c.schools], ['Priests/Residents', c.staff]].map(([label, n]) => (
+        <div className="grid grid-cols-3 gap-2 mt-4 max-w-md">
+          {[['Schools', c.schools], ['Centers', c.centers], ['Priests/Residents', c.staff]].map(([label, n]) => (
             <div key={label} className="rounded-xl border p-3 text-center" style={{ borderColor: 'var(--line)', background: '#fffaf4' }}>
               <span className="block font-black text-xl" style={{ color: 'var(--flame-deep)' }}>{n ?? '—'}</span>
               <span className="block text-xs" style={{ color: 'var(--muted)' }}>{label}</span>
@@ -446,10 +449,119 @@ function CountryView({ d }) {
         </div>
       </div>
       <RelatedList title="🏫 Schools" items={d.schools} to={(x) => `/school/${x.id}`} sub={(x) => [x.city, x.region].filter(Boolean).join(', ')}
-        addTo={d.canManage ? '/admin?tab=schools' : null} addLabel="+ Add school" empty="No schools yet." />
+        onAdd={d.canManage ? () => setAddKind('school') : null} addLabel="+ Add school" empty="No schools yet." />
+      <RelatedList title="🎓 Education centers" items={d.centers} to={(x) => `/school/${x.id}`} sub={(x) => [x.city, x.region].filter(Boolean).join(', ')}
+        onAdd={d.canManage ? () => setAddKind('center') : null} addLabel="+ Add center" empty="No education centers yet." />
       <RelatedList title="⛪ Priests & residents" items={d.staff} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
-        addTo={d.canManage ? '/admin?tab=people' : null} addLabel="+ Add person" empty="None yet." />
+        onAdd={d.canManage ? () => setAddKind('person') : null} addLabel="+ Add person" empty="None yet." />
+
+      {(addKind === 'school' || addKind === 'center') && (
+        <AddInstitutionModal country={d} kind={addKind === 'center' ? 'education_center' : 'school'}
+          onClose={() => setAddKind(null)} onSaved={refresh} />
+      )}
+      {addKind === 'person' && (
+        <AddCountryPersonModal country={d} onClose={() => setAddKind(null)} onSaved={refresh} />
+      )}
     </div>
+  );
+}
+
+// ── Inline "add to this country" modals (country is pre-filled from context) ──
+function AddInstitutionModal({ country, kind, onClose, onSaved }) {
+  const isCenter = kind === 'education_center';
+  const [f, setF] = useState({ name: '', city: '', address: '', phone: '', email: '' });
+  const [busy, setBusy] = useState(false);
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  async function submit(e) {
+    e.preventDefault();
+    if (!f.name.trim()) return toast.error(isCenter ? 'Education center name is required' : 'School name is required');
+    setBusy(true);
+    try {
+      await api.post('/schools', {
+        name: f.name.trim(), city: f.city || null, address: f.address || null,
+        phone: f.phone || null, email: f.email || null, countryId: country.id, kind,
+      });
+      toast.success(isCenter ? 'Education center created' : 'School created'); onSaved?.();
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not create.'); setBusy(false); }
+  }
+  return (
+    <ModalShell title={`Add ${isCenter ? 'education center' : 'school'} · ${country.name}`}>
+      <form onSubmit={submit} className="space-y-3">
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Country</label>
+          <input className={inp} style={{ ...st, background: '#f7efe5' }} value={country.name} disabled />
+        </div>
+        <input className={inp} style={st} placeholder={isCenter ? 'Education center name *' : 'School name *'} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <div className="flex gap-2">
+          <input className={inp} style={st} placeholder="City" value={f.city} onChange={(e) => setF({ ...f, city: e.target.value })} />
+          <input className={inp} style={st} placeholder="Address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
+        </div>
+        <div className="flex gap-2">
+          <input className={inp} style={st} placeholder="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </div>
+        <div className="flex gap-2 justify-end pt-2">
+          <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
+          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (isCenter ? 'Add center' : 'Add school')}</button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+function AddCountryPersonModal({ country, onClose, onSaved }) {
+  // Country-level person = a Priest or a Resident bound to this country.
+  const [f, setF] = useState({ fullName: '', position: 'Priest', birthdate: '', nationality: '', contact: '', email: '' });
+  const [busy, setBusy] = useState(false);
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  async function submit(e) {
+    e.preventDefault();
+    if (!f.fullName.trim()) return toast.error('Name is required');
+    setBusy(true);
+    try {
+      await api.post('/people', {
+        fullName: f.fullName.trim(), position: f.position, priestCountryId: country.id,
+        isPriest: f.position === 'Priest',
+        birthdate: f.birthdate || null, nationality: f.nationality || null,
+        contact: f.contact || null, email: f.email || null,
+      });
+      toast.success(`${f.position} added`); onSaved?.();
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add person.'); setBusy(false); }
+  }
+  return (
+    <ModalShell title={`Add priest / resident · ${country.name}`}>
+      <form onSubmit={submit} className="space-y-3">
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Country</label>
+          <input className={inp} style={{ ...st, background: '#f7efe5' }} value={country.name} disabled />
+        </div>
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Role *</label>
+          <select className={inp} style={st} value={f.position} onChange={(e) => setF({ ...f, position: e.target.value })}>
+            <option value="Priest">Priest</option>
+            <option value="Resident">Resident</option>
+          </select>
+        </div>
+        <input className={inp} style={st} placeholder="Full name *" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
+        <div className="flex gap-2">
+          <div className="flex-1">
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthdate</label>
+            <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={f.birthdate} onChange={(e) => setF({ ...f, birthdate: e.target.value })} />
+          </div>
+          <input className={`${inp} flex-1 self-end`} style={st} placeholder="Nationality" value={f.nationality} onChange={(e) => setF({ ...f, nationality: e.target.value })} />
+        </div>
+        <div className="flex gap-2">
+          <input className={inp} style={st} placeholder="Contact" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
+          <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
+        </div>
+        <div className="flex gap-2 justify-end pt-2">
+          <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
+          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Add person'}</button>
+        </div>
+      </form>
+    </ModalShell>
   );
 }
 
