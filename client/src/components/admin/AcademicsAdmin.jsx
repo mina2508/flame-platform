@@ -219,7 +219,7 @@ function YearsSection({ schoolId }) {
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-      <h3 className="font-serif text-ink text-lg mb-3">🗓️ School Years &amp; Semesters ({years.length})</h3>
+      <h3 className="font-serif text-ink text-lg mb-3"><span>🗓️ School Years &amp; Semesters</span> <span>({years.length})</span></h3>
       <form onSubmit={save} className="flex gap-2 flex-wrap items-end p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Year name *</span>
           <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="2026/2027" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
