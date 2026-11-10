@@ -104,73 +104,30 @@ function SubjectsSection({ schoolId }) {
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-      <h3 className="font-serif text-ink text-lg mb-3">📚 Subjects ({subjects.length})</h3>
-      <form onSubmit={save} className="grid gap-2 p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
-        <div className="flex gap-2 flex-wrap items-end">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Name *</span>
-            <input className={`${inp} flex-1`} style={{ ...st, minWidth: 150 }} placeholder="e.g. Mathematics" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Scale</span>
-            <select className={inp} style={st} value={f.scaleType} onChange={(e) => setF({ ...f, scaleType: e.target.value, ...defaultsFor(e.target.value) })}>
-              {SCALES.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
-            </select>
-          </label>
-          {f.scaleType === 'points' && (
-            <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-ink">Max</span>
-              <input type="number" min="1" className={inp} style={{ ...st, width: 80 }} value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} />
-            </label>
-          )}
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">{f.scaleType === 'letter' ? 'Pass %' : 'Pass mark'}</span>
-            <input type="number" min="0" className={inp} style={{ ...st, width: 90 }} value={f.passThreshold} onChange={(e) => setF({ ...f, passThreshold: e.target.value })} />
-          </label>
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Weight</span>
-            <input type="number" min="0" step="0.5" className={inp} style={{ ...st, width: 80 }} value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} />
-          </label>
-          <label className="flex items-center gap-2 text-sm" style={{ color: 'var(--ink)', paddingBottom: 6 }}>
-            <input type="checkbox" checked={f.affectsPromotion} onChange={(e) => setF({ ...f, affectsPromotion: e.target.checked })} />
-            Promotion stopper
-          </label>
-        </div>
-        {f.scaleType === 'letter' && (
-          <div className="flex gap-2 flex-wrap items-center">
-            <span className="text-xs font-bold text-ink">Letter bands (min %):</span>
-            {f.letterBands.map((b, i) => (
-              <span key={i} className="flex items-center gap-1">
-                <input className={inp} style={{ ...st, width: 44 }} value={b.label} onChange={(e) => { const nb = [...f.letterBands]; nb[i] = { ...nb[i], label: e.target.value }; setF({ ...f, letterBands: nb }); }} />
-                <input type="number" className={inp} style={{ ...st, width: 56 }} value={b.min} onChange={(e) => { const nb = [...f.letterBands]; nb[i] = { ...nb[i], min: Number(e.target.value) }; setF({ ...f, letterBands: nb }); }} />
-              </span>
-            ))}
-          </div>
-        )}
-        <div className="flex gap-2">
-          <button disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (editing ? 'Update subject' : '+ Add subject')}</button>
-          {editing && <button type="button" onClick={() => { setEditing(null); setF(newSubject()); }} className="pill-btn text-sm">Cancel</button>}
-        </div>
+      <h3 className="font-serif text-ink text-lg mb-1">📚 Subjects ({subjects.length})</h3>
+      <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
+        This is just the subject <strong>name list</strong>. Scale, pass mark, weight, promotion-stopper,
+        grade components and curriculum are all set <strong>per class/level</strong> below, when you attach a subject to a class.
+      </p>
+      <form onSubmit={save} className="flex gap-2 flex-wrap items-end p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+        <label className="flex flex-col gap-1 flex-1">
+          <span className="text-xs font-bold text-ink">Subject name *</span>
+          <input className={`${inp} flex-1`} style={{ ...st, minWidth: 180 }} placeholder="e.g. Mathematics" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        </label>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (editing ? 'Rename subject' : '+ Add subject')}</button>
+        {editing && <button type="button" onClick={() => { setEditing(null); setF(newSubject()); }} className="pill-btn text-sm">Cancel</button>}
       </form>
 
       {subjects.length === 0 ? (
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects yet.</p>
+        <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects yet. Add the subjects your school teaches, then configure each one per class/level below.</p>
       ) : (
-        <div className="grid gap-1.5">
+        <div className="flex flex-wrap gap-2">
           {subjects.map((s) => (
-            <div key={s.id} className="flex items-center justify-between gap-2 rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
-              <span className="flex-1">
-                <strong>{s.name}</strong>
-                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                  {scaleLabel(s)} · pass {s.passThreshold}{s.scaleType === 'letter' ? '%' : ''} · weight {s.weight}
-                </span>
-                {s.affectsPromotion
-                  ? <span className="badge ml-2" style={{ background: 'var(--flame)', color: '#fff' }}>stopper</span>
-                  : <span className="badge ml-2" style={{ background: '#eee', color: 'var(--muted)' }}>non-stopper</span>}
-              </span>
-              <button onClick={() => editSubject(s)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-              <button onClick={() => remove(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-            </div>
+            <span key={s.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm bg-white" style={{ borderColor: 'var(--line)' }}>
+              <strong>{s.name}</strong>
+              <button onClick={() => editSubject(s)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }} title="Rename">✎</button>
+              <button onClick={() => remove(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Remove">✕</button>
+            </span>
           ))}
         </div>
       )}
@@ -243,6 +200,7 @@ function ClassSubjectsSection({ schoolId }) {
   const [attached, setAttached] = useState([]);
   const [pick, setPick] = useState('');
   const [teachers, setTeachers] = useState([]);
+  const [curricula, setCurricula] = useState([]); // curriculum library (documents)
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
@@ -251,6 +209,8 @@ function ClassSubjectsSection({ schoolId }) {
     api.get(`/classes?schoolId=${schoolId}`).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
     api.get('/subjects', { params: { schoolId } }).then((r) => setSubjects(r.data || [])).catch(() => setSubjects([]));
     api.get(`/schools/${schoolId}/eligible-teachers`).then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setTeachers([]));
+    // Curriculum library (shared document list) for the per-subject link dropdown.
+    api.get('/curriculum-docs').then((r) => setCurricula(Array.isArray(r.data) ? r.data : [])).catch(() => setCurricula([]));
   }, [schoolId]);
 
   function loadAttached() { if (classId) api.get('/class-subjects', { params: { classId } }).then((r) => setAttached(r.data || [])).catch(() => setAttached([])); }
@@ -298,8 +258,7 @@ function ClassSubjectsSection({ schoolId }) {
           {attached.map((cs) => (
             <div key={cs.id} className="rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
               <div className="flex items-center gap-2">
-                <span className="flex-1"><strong>{cs.subjectName}</strong>
-                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{scaleLabel(cs.subject)}</span></span>
+                <span className="flex-1"><strong>{cs.subjectName}</strong></span>
                 <input type="number" className={inp} style={{ ...st, width: 90 }} defaultValue={cs.effective.passThreshold}
                   title="Per-class pass (blank override = subject default)"
                   onBlur={(e) => override(cs, { passThreshold: e.target.value === '' ? null : Number(e.target.value) })} />
@@ -311,6 +270,35 @@ function ClassSubjectsSection({ schoolId }) {
                   stopper
                 </label>
                 <button onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
+              </div>
+              {/* Per-class SCALE + MAX (Option A: grading decided per class/level). */}
+              <div className="flex items-center gap-2 flex-wrap mt-1.5 pl-1">
+                <span className="text-xs" style={{ color: 'var(--muted)' }}>Scale:</span>
+                <select className={inp} style={st} value={cs.effective.scaleType}
+                  onChange={(e) => override(cs, { scaleType: e.target.value })}>
+                  {SCALES.map((s) => <option key={s.v} value={s.v}>{s.label}</option>)}
+                </select>
+                {cs.effective.scaleType === 'points' && (
+                  <>
+                    <span className="text-xs" style={{ color: 'var(--muted)' }}>Max:</span>
+                    <input type="number" min="1" className={inp} style={{ ...st, width: 80 }} defaultValue={cs.effective.maxScore}
+                      title="Max points for this class"
+                      onBlur={(e) => override(cs, { maxScore: e.target.value === '' ? null : Number(e.target.value) })} />
+                  </>
+                )}
+              </div>
+              {/* Curriculum link: pick a document from the library. Assigned
+                  teachers then see it on their timetable slot for this subject. */}
+              <div className="flex items-center gap-2 flex-wrap mt-1.5 pl-1">
+                <span className="text-xs" style={{ color: 'var(--muted)' }}>📘 Curriculum:</span>
+                <select className={inp} style={{ ...st, maxWidth: 240 }} value={cs.curriculumId || ''}
+                  onChange={(e) => override(cs, { curriculumId: e.target.value || null })}>
+                  <option value="">None</option>
+                  {curricula.map((cu) => <option key={cu.id} value={cu.id}>{cu.title}</option>)}
+                </select>
+                {cs.curriculum?.fileUrl && (
+                  <a href={cs.curriculum.fileUrl} target="_blank" rel="noreferrer" className="text-xs font-bold" style={{ color: 'var(--flame-deep)' }}>open ↗</a>
+                )}
               </div>
               <TeacherAssign classSubjectId={cs.id} teachers={teachers} inp={inp} st={st} />
               <GradeComponents classSubjectId={cs.id} inp={inp} st={st} />

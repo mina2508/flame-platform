@@ -151,16 +151,35 @@ export default function TimetableBuilder({ onSaved } = {}) {
               <span className="text-xs font-bold text-ink">Subject</span>
               {(() => {
                 const subs = r.classId ? subjectsByClass[r.classId] : undefined;
-                if (subs && subs.length) {
+                // No class picked yet → disabled prompt.
+                if (!r.classId) {
+                  return <select className={inp} style={{ ...st, minWidth: 150 }} disabled value="">
+                    <option value="">Pick a class first…</option>
+                  </select>;
+                }
+                // Class picked, subjects still loading.
+                if (subs === undefined) {
+                  return <select className={inp} style={{ ...st, minWidth: 150 }} disabled value="">
+                    <option value="">Loading subjects…</option>
+                  </select>;
+                }
+                // Class has subjects → enforced dropdown.
+                if (subs.length) {
                   return (
-                    <select className={inp} style={{ ...st, minWidth: 130 }} value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })}>
+                    <select className={inp} style={{ ...st, minWidth: 150 }} value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })}>
                       <option value="">Select subject…</option>
                       {subs.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
                     </select>
                   );
                 }
-                return <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="e.g. Mathematics"
-                  value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })} />;
+                // Class has NO subjects → block with a clear hint (don't silently
+                // show a free-text box the server will accept but that bypasses
+                // the subject catalog).
+                return (
+                  <select className={inp} style={{ ...st, minWidth: 150, borderColor: 'var(--danger)' }} disabled value="">
+                    <option value="">No subjects — add in School Academics</option>
+                  </select>
+                );
               })()}
             </label>
             <label className="flex flex-col gap-1">

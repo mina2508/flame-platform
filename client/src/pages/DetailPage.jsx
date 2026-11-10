@@ -643,6 +643,7 @@ function TimetableView({ d }) {
 
   const [rows, setRows] = useState(d.rows || []);
   const [teachers, setTeachers] = useState([]);
+  const [subjects, setSubjects] = useState(null); // null=loading, []=none attached, [{name}]=choices
   const [recent, setRecent] = useState(new Set()); // row ids just added/updated (highlight)
   const [adding, setAdding] = useState(false);
   const [draft, setDraft] = useState({ day: 1, period: '', subject: '', teacherId: '' });
@@ -657,6 +658,31 @@ function TimetableView({ d }) {
       .then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
       .catch(() => setTeachers([]));
   }, [schoolId]);
+
+  // Subjects attached to THIS timetable's class — the subject picker is limited
+  // to these (server also enforces it). A class with none → free-text fallback.
+  useEffect(() => {
+    const cid = d.class?.id;
+    if (!cid) { setSubjects([]); return; }
+    api.get('/class-subjects', { params: { classId: cid } })
+      .then((r) => setSubjects((r.data || []).map((cs) => ({ id: cs.subjectId, name: cs.subjectName }))))
+      .catch(() => setSubjects([]));
+  }, [d.class?.id]);
+
+  // Render the subject field as a dropdown of the class's subjects (or a hint
+  // when none are attached). Shared by the add-row and edit-row forms.
+  function SubjectField({ value, onChange }) {
+    if (subjects === null) return <select className={cell} style={{ ...cst, minWidth: 140 }} disabled value=""><option>Loading…</option></select>;
+    if (subjects.length) {
+      return (
+        <select className={cell} style={{ ...cst, minWidth: 140 }} value={value} onChange={(e) => onChange(e.target.value)}>
+          <option value="">Select subject…</option>
+          {subjects.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
+        </select>
+      );
+    }
+    return <input className={cell} style={{ ...cst, minWidth: 140 }} placeholder="e.g. Mathematics" value={value} onChange={(e) => onChange(e.target.value)} />;
+  }
 
   async function reload() {
     try { const { data } = await api.get(`/timetables/${d.id}`); setRows(data.rows || []); }
@@ -768,7 +794,7 @@ function TimetableView({ d }) {
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">Subject</span>
-            <input className={cell} style={{ ...cst, minWidth: 140 }} placeholder="e.g. Mathematics" value={draft.subject} onChange={(e) => setDraft({ ...draft, subject: e.target.value })} />
+            <SubjectField value={draft.subject} onChange={(v) => setDraft({ ...draft, subject: v })} />
           </label>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">Teacher</span>
@@ -792,6 +818,7 @@ function TimetableView({ d }) {
                   <th style={th}>Day</th>
                   <th style={th}>Period</th>
                   <th style={th}>Subject</th>
+                  <th style={th}>Curriculum</th>
                   <th style={th}>Teacher</th>
                   <th style={th}>Added</th>
                   {canManage && <th style={th}></th>}
@@ -810,7 +837,8 @@ function TimetableView({ d }) {
                           </select>
                         </td>
                         <td style={td}><input type="number" min={1} className={cell} style={{ ...cst, width: 64 }} value={editF.period} onChange={(e) => setEditF({ ...editF, period: e.target.value })} /></td>
-                        <td style={td}><input className={cell} style={cst} value={editF.subject} onChange={(e) => setEditF({ ...editF, subject: e.target.value })} /></td>
+                        <td style={td}><SubjectField value={editF.subject} onChange={(v) => setEditF({ ...editF, subject: v })} /></td>
+                        <td style={td}><span className="text-xs" style={{ color: 'var(--muted)' }}>—</span></td>
                         <td style={td}>
                           <select className={cell} style={cst} value={editF.teacherId} onChange={(e) => setEditF({ ...editF, teacherId: e.target.value })}>
                             <option value="">Select…</option>
@@ -830,6 +858,11 @@ function TimetableView({ d }) {
                       <td style={td}>{r.dayName || r.day}{hot && <span className="badge badge-good text-xs ml-2">new</span>}</td>
                       <td style={td}>{r.period}</td>
                       <td style={td}>{r.subject}</td>
+                      <td style={td}>
+                        {r.curriculum
+                          ? <a href={fileUrl(r.curriculum.fileUrl)} target="_blank" rel="noreferrer" className="text-xs font-bold" style={{ color: 'var(--flame-deep)' }} title={r.curriculum.title}>📘 {r.curriculum.title}</a>
+                          : <span className="text-xs" style={{ color: 'var(--muted)' }}>—</span>}
+                      </td>
                       <td style={td}>
                         {r.teacherMissing
                           ? <span style={{ color: 'var(--danger)' }}>{r.teacherName || '—'} <span className="badge text-xs" style={{ background: 'rgba(199,53,53,0.12)', color: 'var(--danger)' }}>deleted</span></span>
