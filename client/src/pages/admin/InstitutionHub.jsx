@@ -1,0 +1,779 @@
+// InstitutionHub — the single management surface for one institution
+// (school or education center). Mounted by AdminHome via ?manage=<kind>:<id>.
+//
+// Load the institution summary via GET /api/schools/:id and render the summary
+// header + module tabs. The shared operational screens (Academics, Grades,
+// Timetable, Attendance) are hosted pre-scoped to this institution (task 11.2):
+// each is fixed to the hub's schoolId + kind and hides its own institution
+// picker. Class/course creation lands in 11.3 and principal/priest assignment
+// entry points land in 11.4; this file leaves clearly marked mount points for
+// those follow-ups so no later task has to restructure the shell.
+//
+// props:
+//   kind: 'school' | 'education_center'   — the institution kind (from AdminHome)
+//   id:   string                          — School.id
+//
+// Requirement 2.8: a hub targets exactly one institution of a fixed kind, so it
+// never renders the InstitutionSwitch — the Schools ⇄ Centers toggle is only for
+// the standalone (top-nav) shared screens.
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { api, cachedGet } from '../../api/client.js';
+import { toast } from '../../components/Notify.jsx';
+import { EntityLink } from '../detail/DetailShared.jsx';
+
+// Shared operational screens hosted pre-scoped inside the hub (Requirement 2.5).
+// They are lazy-loaded so the hub shell stays light and only pulls a screen's
+// bundle when its tab is opened. Each accepts `schoolId` (pre-scope) and
+// `institutionType` (the hub's fixed kind) and hides its own institution picker.
+const CenterGrades = lazy(() => import('../../components/admin/CenterGrades.jsx'));
+const Timetables = lazy(() => import('../../components/admin/Timetables.jsx'));
+const AcademicsAdmin = lazy(() => import('../../components/admin/AcademicsAdmin.jsx'));
+const AttendanceAdmin = lazy(() => import('../../components/admin/AttendanceAdmin.jsx'));
+
+const isCenterKind = (k) => k === 'education_center';
+
+// Module tabs available in every hub. The principal module is appended only for
+// schools (Requirement 2.3) and hidden for centers (Requirement 2.4). Labels
+// adapt the people wording to the institution kind where it reads better.
+function modulesFor(kind) {
+  const center = isCenterKind(kind);
+  const mods = [
+    { id: 'overview',   label: '📋 Overview' },
+    { id: 'students',   label: center ? '🎒 Learners' : '🎒 Students' },
+    { id: 'teachers',   label: '👩‍🏫 Teachers' },
+    // Principal module — schools only.
+    ...(center ? [] : [{ id: 'principal', label: '🎓 Principal' }]),
+    { id: 'workers',    label: '🙏 Workers' },
+    { id: 'priests',    label: '⛪ Priests' },
+    { id: 'classes',    label: center ? '📘 Courses' : '🏫 Classes' },
+    { id: 'academics',  label: '📚 Academics' },
+    { id: 'grades',     label: '🏅 Grades' },
+    { id: 'timetable',  label: '📅 Timetable' },
+    { id: 'attendance', label: '🧮 Attendance' },
+  ];
+  return mods;
+}
+
+export default function InstitutionHub({ kind, id }) {
+  const [inst, setInst] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('overview');
+  // Bumping this re-runs the summary fetch so creation/assignment actions can
+  // refresh the hub in place (Requirement 2.6/2.7) without a full page reload.
+  const [reloadKey, setReloadKey] = useState(0);
+  const reload = () => setReloadKey((k) => k + 1);
+
+  // The kind is authoritative from the route, but the loaded row may carry its
+  // own `kind`; prefer the row once loaded so labels/modules match reality.
+  const effectiveKind = inst?.kind || kind || 'school';
+  const center = isCenterKind(effectiveKind);
+  const modules = useMemo(() => modulesFor(effectiveKind), [effectiveKind]);
+
+  // Requirement 2.1: load the institution summary via GET /api/schools/:id.
+  // AdminHome's HubBoundary catches render throws, but a failed fetch is handled
+  // locally so the hub can show a tidy inline error without unmounting.
+  useEffect(() => {
+    let active = true;
+    // On the first load show the full-screen spinner; on an in-place reload
+    // (reloadKey bumped by a creation action) keep the current view mounted.
+    setError('');
+    // Full-screen spinner only when we have nothing to show yet; an in-place
+    // reload (creation action) keeps the current view mounted.
+    if (!inst) setLoading(true);
+    api.get(`/schools/${id}`)
+      .then((r) => { if (active) setInst(r.data); })
+      .catch((e) => {
+        if (!active) return;
+        setError(e.response?.status === 404
+          ? 'This institution no longer exists.'
+          : "Couldn't load this institution. Please try again.");
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+    /* eslint-disable-next-line react-hooks/exhaustive-deps */
+  }, [id, reloadKey]);
+
+  // Switching institutions clears the current summary so the full-screen
+  // spinner shows while the new one loads.
+  useEffect(() => { setInst(null); }, [id]);
+
+  // If the module list changes (kind resolved) and the active tab is no longer
+  // valid (e.g. principal hidden for a center), fall back to overview.
+  useEffect(() => {
+    if (!modules.some((m) => m.id === tab)) setTab('overview');
+    /* eslint-disable-next-line */
+  }, [modules]);
+
+  if (loading) {
+    return (
+      <div className="flex items-center justify-center py-16">
+        <div className="w-7 h-7 border-3 border-flame border-t-transparent rounded-full animate-spin" />
+      </div>
+    );
+  }
+
+  if (error) {
+    return (
+      <div className="glass-card p-6 text-center fade-up" style={{ borderRadius: 20, color: 'var(--danger)' }}>
+        {error}
+      </div>
+    );
+  }
+
+  if (!inst) return null;
+
+  return (
+    <div className="space-y-5 fade-up">
+      <HubHeader inst={inst} center={center} />
+
+      {/* Module tabs (Requirement 2.2–2.4). */}
+      <div className="glass-card p-2 flex gap-2 flex-wrap" style={{ borderRadius: 16 }}>
+        {modules.map((m) => (
+          <button
+            key={m.id}
+            onClick={() => setTab(m.id)}
+            className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
+            style={tab === m.id
+              ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+              : { background: 'transparent', color: 'var(--ink)', border: 'none', cursor: 'pointer' }}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      <HubModule tab={tab} inst={inst} kind={effectiveKind} center={center} onChanged={reload} setTab={setTab} />
+    </div>
+  );
+}
+
+// Summary header: name, kind badge, location, and at-a-glance counts derived
+// from the GET /api/schools/:id payload (classes[], people[], students).
+function HubHeader({ inst, center }) {
+  const classes = inst.classes || [];
+  const people = inst.people || [];
+  const studentCount = classes.reduce((n, cls) => n + (cls.students?.length || 0), 0);
+  const location = [inst.city, inst.region, inst.countryRef?.name].filter(Boolean).join(', ');
+
+  const stats = [
+    { label: center ? 'Courses' : 'Classes', value: classes.length },
+    { label: center ? 'Learners' : 'Students', value: studentCount },
+    { label: 'People', value: people.length },
+  ];
+
+  return (
+    <div className="glass-card p-5" style={{ borderRadius: 20 }}>
+      <div className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <div className="flex items-center gap-2 flex-wrap">
+            <h2 className="font-serif text-ink" style={{ fontSize: 'clamp(1.3rem, 3vw, 1.8rem)' }}>{inst.name}</h2>
+            <span
+              className="badge text-xs"
+              style={{ background: center ? 'rgba(42,122,180,0.12)' : 'rgba(216,91,45,0.12)', color: center ? 'var(--sky)' : 'var(--flame-deep)', fontWeight: 800 }}
+            >
+              {center ? 'Education Center' : 'School'}
+            </span>
+            {!inst.active && (
+              <span className="badge text-xs" style={{ background: 'rgba(31,45,61,0.08)', color: 'var(--muted)' }}>Inactive</span>
+            )}
+          </div>
+          {location && <p className="mt-1 text-sm" style={{ color: 'var(--muted)' }}>{location}</p>}
+        </div>
+      </div>
+
+      <div className="mt-4 flex gap-2 flex-wrap">
+        {stats.map((s) => (
+          <div key={s.label} className="px-4 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+            <div className="font-bold text-ink" style={{ fontSize: '1.2rem', lineHeight: 1 }}>{s.value}</div>
+            <div className="text-xs" style={{ color: 'var(--muted)' }}>{s.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+// Router for the active module. Overview + people listings render here from the
+// already-loaded summary. The shared operational screens and the
+// creation/assignment actions are mounted at the marked points by later tasks.
+function HubModule({ tab, inst, kind, center, onChanged, setTab }) {
+  const classes = inst.classes || [];
+  const people = inst.people || [];
+
+  // People categorization from the summary payload. Position/`isPriest` drive
+  // the buckets; teachers also include anyone assigned to a class.
+  const teacherIds = new Set(classes.map((c) => c.teacherId).filter(Boolean));
+  const isTeacher = (p) => p.position === 'Teacher' || teacherIds.has(p.id);
+  const isPrincipal = (p) => p.position === 'Principal';
+  const isWorker = (p) => p.position === 'Worker' || p.position === 'Servant';
+  const isPriest = (p) => !!p.isPriest || p.position === 'Priest';
+
+  switch (tab) {
+    case 'overview':
+      return <OverviewModule inst={inst} center={center} />;
+
+    case 'students':
+      return (
+        <ClassStudentList classes={classes} center={center} />
+      );
+
+    case 'teachers':
+      return <PeopleList title="Teachers" people={people.filter(isTeacher)} empty="No teachers linked yet." />;
+
+    case 'principal': {
+      const principal = people.find(isPrincipal) || null;
+      return (
+        <ModuleCard title="Principal">
+          {principal
+            ? <PersonRow p={principal} />
+            : <Empty>No principal assigned yet.</Empty>}
+          {/* Principal assignment entry point (Requirements 11.1–11.3). School
+              only — centers hide this module. Assign an existing person from the
+              school's eligible pool or create a new one; on success the hub
+              re-fetches in place via onChanged. */}
+          <PrincipalAssign
+            schoolId={inst.id}
+            hasPrincipal={!!principal}
+            onChanged={onChanged}
+          />
+        </ModuleCard>
+      );
+    }
+
+    case 'workers':
+      return <PeopleList title="Workers" people={people.filter(isWorker)} empty="No workers linked yet." />;
+
+    case 'priests':
+      return (
+        <ModuleCard title="Priests">
+          <PeopleRows people={people.filter(isPriest)} empty="No priests linked yet." />
+          {/* Country-scoped priest assignment entry point (Requirements 11.4,
+              11.5). Assign an existing unlinked priest from the school's country
+              or create a new one; the server forces the priest shape + country.
+              On success the hub re-fetches in place via onChanged. */}
+          <PriestAssign schoolId={inst.id} onChanged={onChanged} />
+        </ModuleCard>
+      );
+
+    case 'classes':
+      return (
+        <ModuleCard title={center ? 'Courses' : 'Classes'}>
+          <ClassList classes={classes} center={center} />
+          {/* Class/course creation (Requirements 2.6, 2.7). Schools pick a
+              level from the global catalog; centers capture a free-text course
+              name with schedule + time slot. On success the hub re-fetches in
+              place via onChanged so the new row appears immediately. */}
+          <ClassCreateForm
+            schoolId={inst.id}
+            center={center}
+            classes={classes}
+            onChanged={onChanged}
+          />
+        </ModuleCard>
+      );
+
+    // Shared operational screens — hosted pre-scoped to this institution
+    // (Requirement 2.5). Each is fixed to the hub's `schoolId` (inst.id) and
+    // `institutionType` (kind), so none renders its own institution picker.
+    case 'academics':
+      return (
+        <SharedScreen>
+          <AcademicsAdmin schoolId={inst.id} institutionType={kind} />
+        </SharedScreen>
+      );
+    case 'grades':
+      return (
+        <SharedScreen>
+          <CenterGrades schoolId={inst.id} institutionType={kind} />
+        </SharedScreen>
+      );
+    case 'timetable':
+      return (
+        <SharedScreen>
+          <Timetables schoolId={inst.id} institutionType={kind} />
+        </SharedScreen>
+      );
+    case 'attendance':
+      return (
+        <SharedScreen>
+          <AttendanceAdmin schoolId={inst.id} institutionType={kind} onGotoTimetable={() => setTab('timetable')} />
+        </SharedScreen>
+      );
+
+    default:
+      return null;
+  }
+}
+
+function OverviewModule({ inst, center }) {
+  const rows = [
+    ['Kind', center ? 'Education Center' : 'School'],
+    ['City', inst.city],
+    ['Region', inst.region],
+    ['Country', inst.countryRef ? <EntityLink to={`/country/${inst.countryRef.id}`} label={inst.countryRef.name} /> : null],
+    ['Phone', inst.phone],
+    ['Email', inst.email],
+    ['Status', inst.active ? 'Active' : 'Inactive'],
+  ].filter(([, v]) => v !== null && v !== undefined && v !== '');
+
+  return (
+    <ModuleCard title="Overview">
+      <dl className="grid gap-2" style={{ gridTemplateColumns: 'minmax(90px, max-content) 1fr' }}>
+        {rows.map(([label, value]) => (
+          <div key={label} className="contents">
+            <dt className="text-xs font-bold" style={{ color: 'var(--muted)', alignSelf: 'center' }}>{label}</dt>
+            <dd className="text-sm text-ink">{value}</dd>
+          </div>
+        ))}
+      </dl>
+    </ModuleCard>
+  );
+}
+
+// Students grouped by their class/course so the hub reads like the institution.
+function ClassStudentList({ classes, center }) {
+  const hasAny = classes.some((c) => (c.students?.length || 0) > 0);
+  return (
+    <ModuleCard title={center ? 'Learners' : 'Students'}>
+      {!hasAny && <Empty>No {center ? 'learners' : 'students'} enrolled yet.</Empty>}
+      {classes.map((cls) => (
+        (cls.students?.length || 0) > 0 && (
+          <div key={cls.id} className="mb-3">
+            <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{cls.name}</p>
+            <ul className="flex flex-col gap-1">
+              {cls.students.map((st) => (
+                <li key={st.id} className="text-sm text-ink">
+                  <EntityLink to={`/student/${st.id}`} label={st.fullName || st.name} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        )
+      ))}
+      {/* Mount point — task 15.2 wires inline add-student scoped to a class. */}
+    </ModuleCard>
+  );
+}
+
+function ClassList({ classes, center }) {
+  if (!classes.length) return <Empty>No {center ? 'courses' : 'classes'} yet.</Empty>;
+  return (
+    <ul className="flex flex-col gap-2">
+      {classes.map((cls) => (
+        <li key={cls.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+          <div>
+            <EntityLink to={`/class/${cls.id}`} label={cls.name} />
+            {center && cls.schedule && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{cls.schedule}{cls.timeSlot ? ` · ${cls.timeSlot}` : ''}</span>}
+          </div>
+          <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.students?.length || 0} {center ? 'learners' : 'students'}</span>
+        </li>
+      ))}
+    </ul>
+  );
+}
+
+// Class/course creation action (Requirements 2.6, 2.7).
+//   • Schools  — a level-backed class: pick a required level from the GLOBAL
+//                catalog (each level unique per school; already-used levels are
+//                disabled). The display name defaults to the level label.
+//   • Centers  — a free-text course that captures a schedule (weekday/weekend)
+//                and a time slot, plus an optional teacher.
+// The payload matches the existing /api/classes contract (see SchoolManager):
+// schools send { schoolId, levelId, name, order }; centers send
+// { schoolId, name, schedule, timeSlot, teacherId, order }. On success we toast
+// and call onChanged() so the hub re-fetches in place (no full page reload).
+const EMPTY_CLASS = { name: '', levelId: '', teacherId: '', timeSlot: '', schedule: 'weekday' };
+
+function ClassCreateForm({ schoolId, center, classes, onChanged }) {
+  const [form, setForm] = useState(EMPTY_CLASS);
+  const [levels, setLevels] = useState([]);       // global level catalog (schools)
+  const [teachers, setTeachers] = useState([]);   // eligible teachers (centers)
+  const [saving, setSaving] = useState(false);
+
+  // Reference data: schools need the global level catalog; centers offer the
+  // school's eligible teachers for the (optional) course teacher pick. Both are
+  // cached reference lists, so a failure just leaves the control empty.
+  useEffect(() => {
+    if (center) {
+      api.get(`/schools/${schoolId}/eligible-teachers`)
+        .then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+        .catch(() => setTeachers([]));
+    } else {
+      cachedGet('/levels')
+        .then((d) => setLevels(Array.isArray(d) ? d : (d?.items || [])))
+        .catch(() => setLevels([]));
+    }
+  }, [schoolId, center]);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (saving) return;
+    if (center) {
+      if (!form.name.trim()) { toast.error('Course name is required.'); return; }
+    } else if (!form.levelId) {
+      toast.error('Please pick a level.'); return;
+    }
+    setSaving(true);
+    try {
+      const payload = center
+        ? {
+            schoolId,
+            name: form.name.trim(),
+            schedule: form.schedule,
+            timeSlot: form.timeSlot.trim() || null,
+            teacherId: form.teacherId || null,
+            order: classes.length + 1,
+          }
+        : {
+            schoolId,
+            levelId: form.levelId,
+            name: form.name.trim() || null,
+            order: classes.length + 1,
+          };
+      await api.post('/classes', payload);
+      setForm(EMPTY_CLASS);
+      toast.success(center ? 'Course created' : 'Class grade created');
+      onChanged?.();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || `Could not add ${center ? 'course' : 'class'}.`);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  return (
+    <form onSubmit={submit} className="grid gap-2 mt-4 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+      <p className="text-xs font-bold" style={{ color: 'var(--muted)' }}>
+        {center ? 'Add course' : 'Add class'}
+      </p>
+
+      <div className="flex gap-2 flex-wrap">
+        {center ? (
+          <input
+            placeholder="Course name *"
+            value={form.name}
+            onChange={(e) => setForm({ ...form, name: e.target.value })}
+            className={`${inp} flex-1`} style={st} required
+          />
+        ) : (
+          <>
+            {/* Required pick from the GLOBAL level catalog; levels already used
+                at this school are disabled (unique per school). */}
+            <select
+              value={form.levelId}
+              onChange={(e) => {
+                const lv = levels.find((l) => l.id === e.target.value);
+                setForm({ ...form, levelId: e.target.value, name: form.name || (lv?.label || '') });
+              }}
+              className={`${inp} flex-1`} style={st} required
+            >
+              <option value="">Level * (required)…</option>
+              {levels.map((l) => {
+                const used = classes.some((c) => c.levelId === l.id);
+                return (
+                  <option key={l.id} value={l.id} disabled={used}>
+                    {(l.label || `Level ${l.ordinal}`)}{used ? ' — already added' : ''}
+                  </option>
+                );
+              })}
+            </select>
+            <input
+              placeholder="Display name (optional — defaults to level)"
+              value={form.name}
+              onChange={(e) => setForm({ ...form, name: e.target.value })}
+              className={`${inp} flex-1`} style={st}
+            />
+          </>
+        )}
+      </div>
+
+      {center && (
+        <div className="flex gap-2 flex-wrap">
+          <select
+            value={form.teacherId}
+            onChange={(e) => setForm({ ...form, teacherId: e.target.value })}
+            className={`${inp} flex-1`} style={st}
+          >
+            <option value="">Teacher…</option>
+            {teachers.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+          </select>
+          <input
+            placeholder="Time slot (e.g. 9:00-10:00am)"
+            value={form.timeSlot}
+            onChange={(e) => setForm({ ...form, timeSlot: e.target.value })}
+            className={`${inp} flex-1`} style={st}
+          />
+          <select
+            value={form.schedule}
+            onChange={(e) => setForm({ ...form, schedule: e.target.value })}
+            className={inp} style={st}
+          >
+            <option value="weekday">Weekdays (Mon–Fri)</option>
+            <option value="weekend">Weekend (Sat–Sun)</option>
+          </select>
+        </div>
+      )}
+
+      <p className="text-xs" style={{ color: 'var(--muted)' }}>
+        {center
+          ? 'A course meets on its schedule at the set time with its teacher.'
+          : 'Each level is a global grade (KG1, Grade 1, …), unique per school.'}
+      </p>
+
+      <button
+        type="submit"
+        disabled={saving}
+        className="pill-btn pill-btn-primary text-sm justify-self-start"
+        style={saving ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+      >
+        {saving ? 'Adding…' : `+ Add ${center ? 'course' : 'class'}`}
+      </button>
+    </form>
+  );
+}
+
+// Shared assignment form (Requirement 11): assign an existing person or create
+// a new one for a school role. Two modes toggle between a picker of eligible
+// people and a minimal new-person form (full name + phone). The server owns the
+// role/country rules; on success we toast and call onChanged() so the hub
+// re-fetches in place (no full page reload).
+//   endpoint     — POST target (e.g. `/schools/:id/principal`)
+//   eligiblePath — GET source of assignable existing people, or null to hide
+//                  the "assign existing" mode
+const EMPTY_ASSIGN = { fullName: '', contact: '' };
+
+function AssignPersonForm({ endpoint, eligiblePath, emptyEligible, createLabel, disabled, disabledNote, onChanged }) {
+  // 'existing' picks from the eligible pool; 'new' creates a fresh person.
+  const [mode, setMode] = useState(eligiblePath ? 'existing' : 'new');
+  const [eligible, setEligible] = useState([]);
+  const [personId, setPersonId] = useState('');
+  const [form, setForm] = useState(EMPTY_ASSIGN);
+  const [saving, setSaving] = useState(false);
+  const [open, setOpen] = useState(false);
+
+  // Load the eligible pool for the "assign existing" mode. A failure just leaves
+  // the picker empty (the form still allows creating a new person).
+  useEffect(() => {
+    if (!open || !eligiblePath) return;
+    api.get(eligiblePath)
+      .then((r) => setEligible(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+      .catch(() => setEligible([]));
+  }, [open, eligiblePath]);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (saving) return;
+    let payload;
+    if (mode === 'existing') {
+      if (!personId) { toast.error('Please pick a person.'); return; }
+      payload = { personId };
+    } else {
+      if (!form.fullName.trim()) { toast.error('Full name is required.'); return; }
+      if (!form.contact.trim()) { toast.error('Phone is required.'); return; }
+      payload = { newPerson: { fullName: form.fullName.trim(), contact: form.contact.trim() } };
+    }
+    setSaving(true);
+    try {
+      await api.post(endpoint, payload);
+      setForm(EMPTY_ASSIGN);
+      setPersonId('');
+      setOpen(false);
+      toast.success('Assigned');
+      onChanged?.();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not assign.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  if (disabled) {
+    return <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>{disabledNote}</p>;
+  }
+
+  if (!open) {
+    return (
+      <button
+        type="button"
+        onClick={() => setOpen(true)}
+        className="pill-btn pill-btn-primary text-sm mt-3"
+      >
+        {createLabel}
+      </button>
+    );
+  }
+
+  return (
+    <form onSubmit={submit} className="grid gap-2 mt-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+      {eligiblePath && (
+        <div className="flex gap-2 flex-wrap">
+          <button
+            type="button"
+            onClick={() => setMode('existing')}
+            className="pill-btn text-sm"
+            style={mode === 'existing' ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff' } : undefined}
+          >
+            Assign existing
+          </button>
+          <button
+            type="button"
+            onClick={() => setMode('new')}
+            className="pill-btn text-sm"
+            style={mode === 'new' ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff' } : undefined}
+          >
+            Create new
+          </button>
+        </div>
+      )}
+
+      {mode === 'existing' && eligiblePath ? (
+        <select
+          value={personId}
+          onChange={(e) => setPersonId(e.target.value)}
+          className={`${inp} flex-1`} style={st} required
+        >
+          <option value="">Pick a person…</option>
+          {eligible.map((p) => (
+            <option key={p.id} value={p.id}>
+              {p.fullName}{p.position ? ` · ${p.position}` : ''}
+            </option>
+          ))}
+        </select>
+      ) : (
+        <div className="flex gap-2 flex-wrap">
+          <input
+            placeholder="Full name *"
+            value={form.fullName}
+            onChange={(e) => setForm({ ...form, fullName: e.target.value })}
+            className={`${inp} flex-1`} style={st} required
+          />
+          <input
+            placeholder="Phone *"
+            value={form.contact}
+            onChange={(e) => setForm({ ...form, contact: e.target.value })}
+            className={`${inp} flex-1`} style={st} required
+          />
+        </div>
+      )}
+
+      {mode === 'existing' && eligiblePath && !eligible.length && (
+        <p className="text-xs" style={{ color: 'var(--muted)' }}>{emptyEligible}</p>
+      )}
+
+      <div className="flex gap-2">
+        <button
+          type="submit"
+          disabled={saving}
+          className="pill-btn pill-btn-primary text-sm"
+          style={saving ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}
+        >
+          {saving ? 'Assigning…' : 'Assign'}
+        </button>
+        <button
+          type="button"
+          onClick={() => { setOpen(false); setForm(EMPTY_ASSIGN); setPersonId(''); }}
+          className="pill-btn text-sm"
+        >
+          Cancel
+        </button>
+      </div>
+    </form>
+  );
+}
+
+// Principal assignment (Requirements 11.1–11.3). Schools only. The existing
+// pool is the school's eligible people (teachers/workers of the school, priests/
+// residents of its country) — all share the school's country so the server's
+// same-country guard passes. A school allows at most one principal, so once one
+// is assigned the entry point hints to remove the current principal first.
+function PrincipalAssign({ schoolId, hasPrincipal, onChanged }) {
+  return (
+    <AssignPersonForm
+      endpoint={`/schools/${schoolId}/principal`}
+      eligiblePath={`/schools/${schoolId}/eligible-teachers`}
+      emptyEligible="No eligible people in this school's country yet — create a new one instead."
+      createLabel="+ Assign principal"
+      disabled={hasPrincipal}
+      disabledNote="A school has at most one principal. Remove the current principal to assign another."
+      onChanged={onChanged}
+    />
+  );
+}
+
+// Country-scoped priest assignment (Requirements 11.4, 11.5). The existing pool
+// is the school's country priests not yet linked here; the server forces the
+// priest shape + country on new-person creates.
+function PriestAssign({ schoolId, onChanged }) {
+  return (
+    <AssignPersonForm
+      endpoint={`/schools/${schoolId}/priest`}
+      eligiblePath={`/schools/${schoolId}/eligible-priests`}
+      emptyEligible="No unlinked priests in this school's country yet — create a new one instead."
+      createLabel="+ Assign priest"
+      onChanged={onChanged}
+    />
+  );
+}
+
+function PeopleList({ title, people, empty }) {
+  return (
+    <ModuleCard title={title}>
+      <PeopleRows people={people} empty={empty} />
+    </ModuleCard>
+  );
+}
+
+function PeopleRows({ people, empty }) {
+  if (!people.length) return <Empty>{empty}</Empty>;
+  return (
+    <ul className="flex flex-col gap-1">
+      {people.map((p) => <PersonRow key={p.id} p={p} />)}
+    </ul>
+  );
+}
+
+function PersonRow({ p }) {
+  return (
+    <li className="text-sm text-ink flex items-center gap-2">
+      <EntityLink to={`/person/${p.id}`} label={p.fullName || p.name} />
+      {p.position && <span className="text-xs" style={{ color: 'var(--muted)' }}>· {p.position}</span>}
+    </li>
+  );
+}
+
+// Wrapper for a lazy-loaded shared operational screen: provides the Suspense
+// fallback while the screen's bundle loads. The screens render their own cards,
+// so no ModuleCard chrome is added here.
+function SharedScreen({ children }) {
+  return (
+    <Suspense
+      fallback={(
+        <div className="flex items-center justify-center py-12">
+          <div className="w-6 h-6 border-3 border-flame border-t-transparent rounded-full animate-spin" />
+        </div>
+      )}
+    >
+      {children}
+    </Suspense>
+  );
+}
+
+function ModuleCard({ title, children }) {
+  return (
+    <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
+      <p className="eyebrow mb-2" style={{ color: 'var(--muted)' }}>{title}</p>
+      {children}
+    </div>
+  );
+}
+
+function Empty({ children }) {
+  return <p className="text-sm" style={{ color: 'var(--muted)' }}>{children}</p>;
+}

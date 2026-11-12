@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import DateField from '../../components/DateField.jsx';
 
 // Colour key (requirements §8): green >=90, amber 75-89, red <75.
@@ -38,8 +38,8 @@ export default function Reports() {
 
   useEffect(() => {
     api.get('/reports/catalogue').then((r) => { setCatalogue(r.data || []); if (r.data?.[0]) setReportId(r.data[0].id); }).catch(() => setCatalogue([]));
-    api.get('/countries').then((r) => setCountries(r.data || [])).catch(() => {});
-    api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {});
+    cachedGet('/countries').then((d) => setCountries(Array.isArray(d) ? d : (d?.items || []))).catch(() => {});
+    api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
   }, []);
 
   const current = catalogue.find((r) => r.id === reportId);
@@ -47,7 +47,7 @@ export default function Reports() {
 
   // load teachers when a school is picked (teacher report)
   useEffect(() => {
-    if (scopeKind === 'teacher' && schoolId) api.get('/people', { params: { schoolId } }).then((r) => setPeople(r.data || [])).catch(() => setPeople([]));
+    if (scopeKind === 'teacher' && schoolId) api.get('/people', { params: { schoolId, paged: '0' } }).then((r) => setPeople(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setPeople([]));
   }, [scopeKind, schoolId]);
 
   function applyPreset(p) {

@@ -1,10 +1,11 @@
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { useState } from 'react';
+import { useState, useRef, useEffect } from 'react';
 import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import GlobalSearch from './GlobalSearch.jsx';
 import { adminSectionsFor } from '../lib/adminSections.js';
+import { useClickOutside } from '../lib/useClickOutside.js';
 
 // Everyday browse destinations (former public pages). Capability-gated.
 const PUBLIC_LINKS = [
@@ -30,7 +31,16 @@ export default function Navbar() {
   const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);      // mobile drawer
   const [moreOpen, setMoreOpen] = useState(false); // desktop overflow
+  const moreRef = useRef(null);                 // dropdown container (button + panel)
   const currentTab = new URLSearchParams(search).get('tab');
+
+  // Close the "More ▾" dropdown on an outside pointer press (mouse/touch) or
+  // Escape via the shared hook (Req 14.1, 14.2). `moreRef` wraps both the
+  // toggle button and the panel, so clicks on either are treated as "inside".
+  useClickOutside(moreOpen, () => setMoreOpen(false), moreRef);
+
+  // Close the dropdown whenever the route (path or query) changes (Req 14.3).
+  useEffect(() => { setMoreOpen(false); }, [pathname, search]);
 
   // "My Timetable" — a teacher's own calendar. Shown to teachers/principals
   // (who teach) but not admins (they use the Timetables admin tab).
@@ -102,24 +112,21 @@ export default function Navbar() {
         ))}
 
         {overflow.length > 0 && (
-          <div className="relative">
+          <div className="relative" ref={moreRef}>
             <button onClick={() => setMoreOpen((o) => !o)} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap"
               style={{ border: 'none', cursor: 'pointer', ...linkStyle(overflow.some(isActive)) }}>
               {t('More ▾')}
             </button>
             {moreOpen && (
-              <>
-                <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
-                <div className="glass-card absolute right-0 mt-2 p-2 w-60 z-50 flex flex-col gap-0.5" style={{ borderRadius: 16, maxHeight: '72vh', overflowY: 'auto' }}>
-                  {overflow.map((it) => (
-                    <button key={it.id} onClick={() => go(it.to)}
-                      className="px-3 py-2 rounded-xl text-sm font-bold text-left transition-all"
-                      style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                      {it.label}
-                    </button>
-                  ))}
-                </div>
-              </>
+              <div className="glass-card absolute right-0 mt-2 p-2 w-60 z-50 flex flex-col gap-0.5" style={{ borderRadius: 16, maxHeight: '72vh', overflowY: 'auto' }}>
+                {overflow.map((it) => (
+                  <button key={it.id} onClick={() => go(it.to)}
+                    className="px-3 py-2 rounded-xl text-sm font-bold text-left transition-all"
+                    style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                    {it.label}
+                  </button>
+                ))}
+              </div>
             )}
           </div>
         )}

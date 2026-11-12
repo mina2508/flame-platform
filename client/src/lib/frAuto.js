@@ -426,6 +426,7 @@ export const FR_AUTO = {
     'Cette école n\u2019a pas encore de classe/niveau. Ajoutez-en une dans Base de données → Écoles (ouvrez l\u2019école, ajoutez un niveau), puis revenez ici.',
   'Scale:': 'Échelle :', 'Max:': 'Max :', '📘 Curriculum:': '📘 Programme :',
   'open ↗': 'ouvrir ↗', 'Pass': 'Réussite', 'Weight': 'Coefficient', 'Stopper': 'Bloquant',
+  'Required to pass': 'Requis pour réussir',
   'Percent (/100)': 'Pourcentage (/100)', 'Points (custom max)': 'Points (max personnalisé)',
   'Letter (A–F bands)': 'Lettre (tranches A–F)', 'stopper': 'bloquant',
   'Values shown are the effective per-class settings (inherited from the subject unless overridden here).':

@@ -56,7 +56,7 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
     if (Array.isArray(data)) { setSchools(data); setTotal(null); }
     else { setSchools(data.items || []); setTotal(data.total ?? null); }
   }
-  async function loadCountries() { setCountries((await api.get('/countries')).data); }
+  async function loadCountries() { const d = await cachedGet('/countries'); setCountries(Array.isArray(d) ? d : (d?.items || [])); }
   const load = () => { loadSchools(); loadCountries(); };
   useEffect(() => { loadCountries(); }, []);
   useEffect(() => { loadSchools(); }, [fCountry, page, perPage]);
@@ -164,6 +164,16 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
                   </span>
                 </button>
                 <div className="flex items-center gap-3 shrink-0">
+                  {/* Open the single-institution management surface (InstitutionHub)
+                      via ?manage=<kind>:<id> (Requirement 1.5). AdminHome reads
+                      this param on mount and mounts the hub for this institution.
+                      We keep ?tab so dismissing the hub returns to this list. */}
+                  <a
+                    href={`/admin?tab=${isCenter ? 'centers' : 'schools'}&manage=${kind}:${s.id}`}
+                    className="pill-btn pill-btn-primary text-xs"
+                  >
+                    Manage →
+                  </a>
                   <a href={`/school/${s.id}`} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>Details →</a>
                 </div>
               </div>

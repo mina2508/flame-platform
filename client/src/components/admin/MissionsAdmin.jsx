@@ -19,7 +19,7 @@ export default function MissionsAdmin() {
   // 3-state model: expected = not started, pending = started/in progress, completed = done
   const MISSION_STATUSES = ['expected', 'pending', 'completed'];
   const STATUS_LABEL = { expected: 'Expected (not started)', pending: 'Pending (in progress)', completed: 'Completed' };
-  const [form, setForm] = useState({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', durationDays: '', anonymousCount: 0 });
+  const [form, setForm] = useState({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', anonymousCount: 0 });
   const [editing, setEditing] = useState(null); // {id, status, startDate, endDate, summary}
   const [missionCountries, setMissionCountries] = useState([]); // [{countryId,startDate,endDate}]
   const [schoolIds, setSchoolIds] = useState([]);
@@ -53,21 +53,25 @@ export default function MissionsAdmin() {
   async function submit(e) {
     e.preventDefault();
     if (schoolIds.length === 0) { toast.error('Select at least one school to visit.'); return; }
-    if (form.endDate < form.startDate) { toast.error('End date must be on or after the start date.'); return; }
+    // Invalid date ranges are no longer blocked here. The server saves the
+    // mission flagged as "pending correction" (invalidRange) per Req 3.5/3.6.
+    const invalidRange = Boolean(form.startDate && form.endDate && form.endDate < form.startDate);
     const type = form.type === 'Other' ? (form.typeOther || 'Other') : form.type;
     try {
       await api.post('/missions', {
         title: form.title, type, status: form.status,
         startDate: form.startDate || null, endDate: form.endDate || null,
         summary: form.summary,
-        numPeople: form.numPeople, durationDays: form.durationDays, anonymousCount: form.anonymousCount,
+        numPeople: form.numPeople, anonymousCount: form.anonymousCount,
         countries: missionCountries.filter(c => c.countryId),
         schoolIds, personIds, medicalMemberIds,
       });
-      setForm({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', durationDays: '', anonymousCount: 0 });
+      setForm({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', anonymousCount: 0 });
       setMissionCountries([]); setSchoolIds([]); setPersonIds([]); setMedicalMemberIds([]);
       load();
-      toast.success('Mission created');
+      toast[invalidRange ? 'info' : 'success'](invalidRange
+        ? 'Mission saved as pending correction — the date range must be corrected.'
+        : 'Mission created');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not create mission.');
     }
@@ -170,7 +174,6 @@ export default function MissionsAdmin() {
         </div>
         <div className="flex gap-2 flex-wrap">
           <input type="number" placeholder="Number of people" value={form.numPeople} onChange={e => setForm({ ...form, numPeople: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-          <input type="number" placeholder="Duration (days)" value={form.durationDays} onChange={e => setForm({ ...form, durationDays: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
           <input type="number" placeholder="Anonymous count" value={form.anonymousCount} onChange={e => setForm({ ...form, anonymousCount: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <textarea placeholder="Mission summary" value={form.summary} onChange={e => setForm({ ...form, summary: e.target.value })} className={inp} rows={2} style={{ borderColor: 'var(--line)' }} />
@@ -243,13 +246,19 @@ export default function MissionsAdmin() {
       <div className="space-y-2">
         {missions.map(m => {
           const statusColor = { expected: 'badge-info', pending: 'badge-watch', completed: 'badge-good' }[m.status] || 'badge-info';
+          // Count of selected people (Req 3.4). Prefer the server-provided
+          // peopleCount; fall back to the embedded people array length.
+          const peopleCount = m.peopleCount ?? m.people?.length ?? 0;
+          const invalidRange = Boolean(m.invalidRange);
           return (
           <div key={m.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
             <div className="flex items-start justify-between">
               <div>
                 <strong className="text-ink">{m.title}</strong>
                 <span className={`badge ml-2 text-xs ${m.type === 'Medical' ? 'badge-danger' : 'badge-info'}`}>{m.type}</span>
-                <span className={`badge ml-1 text-xs ${statusColor}`}>{m.status || 'expected'}</span>
+                {invalidRange
+                  ? <span className="badge ml-1 text-xs badge-watch" title="The date range must be corrected.">Pending correction</span>
+                  : <span className={`badge ml-1 text-xs ${statusColor}`}>{m.status || 'expected'}</span>}
               </div>
               <div className="flex gap-2">
                 <button onClick={() => startEdit(m)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
@@ -257,10 +266,10 @@ export default function MissionsAdmin() {
               </div>
             </div>
             <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-              {(m.startDate || m.endDate) && <span className="font-bold">{m.startDate?.slice(0,10) || '?'} → {m.endDate?.slice(0,10) || '?'} · </span>}
-              {m.countries?.map(c => `${c.country?.name}${c.startDate ? ` (${c.startDate.slice(0,10)}→${c.endDate?.slice(0,10) || '?'})` : ''}`).join(', ')}
+              <span className="font-bold">{m.startDate?.slice(0,10) || '?'} → {m.endDate?.slice(0,10) || '?'} · </span>
+              <span>{peopleCount} {peopleCount === 1 ? 'person' : 'people'}</span>
+              {m.countries?.length > 0 && ` · ${m.countries.map(c => `${c.country?.name}${c.startDate ? ` (${c.startDate.slice(0,10)}→${c.endDate?.slice(0,10) || '?'})` : ''}`).join(', ')}`}
               {m.schools?.length > 0 && ` · ${m.schools.length} schools`}
-              {m.people?.length > 0 && ` · ${m.people.length} people`}
               {m.anonymousCount > 0 && ` + ${m.anonymousCount} anonymous`}
               {m.medicalTeam?.length > 0 && ` · ${m.medicalTeam.length} medics`}
             </div>

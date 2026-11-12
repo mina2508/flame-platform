@@ -22,7 +22,7 @@ export default function Promotion() {
   const st = { borderColor: 'var(--line)' };
 
   useEffect(() => {
-    api.get('/schools', { params: { perPage: 200 } }).then((r) => {
+    api.get('/schools', { params: { paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items); if (items[0] && !schoolId) setSchoolId(items[0].id);
     }).catch(() => {});
@@ -80,7 +80,7 @@ export default function Promotion() {
       <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
         <div>
           <h3 className="font-serif text-ink text-lg">Year-end promotion</h3>
-          <p className="text-sm" style={{ color: 'var(--muted)' }}>A student is promoted only if they pass every <strong>promotion-stopper</strong> subject. Failed non-stoppers are shown but don't block. Held students get a manual decision.</p>
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>A student is promoted only if they pass every <strong>Required to pass</strong> subject. Failing one blocks promotion; failing other subjects is shown but doesn't block. Held students get a manual decision.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">School</span>
@@ -128,7 +128,7 @@ export default function Promotion() {
                   </div>
                   {s.blockers.length > 0 && (
                     <div className="text-xs mt-1" style={{ color: 'var(--danger)' }}>
-                      Blocked by (promotion-stopper fails): <strong>{s.blockers.join(', ')}</strong>
+                      Blocked by (required-to-pass fails): <strong>{s.blockers.join(', ')}</strong>
                     </div>
                   )}
                   {s.decision === 'hold' && (

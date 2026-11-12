@@ -15,9 +15,17 @@ const DAYS = [
 
 const emptyRow = () => ({ classId: '', day: 1, period: 1, subject: '', teacherId: '' });
 
-export default function TimetableBuilder({ onSaved } = {}) {
+// `institutionType` (optional) targets the Schools ⇄ Centers switch when the
+// builder is used standalone from the top nav — it filters the institution
+// dropdown to that kind (Requirement 3.3). `scopedSchoolId` (optional) pins the
+// builder to a single institution when hosted inside the InstitutionHub
+// (Requirements 2.5, 10.1): the dropdown is hidden and the center's own classes/
+// teachers load, so a center timetable builds against the right institution.
+export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '', institutionType = 'school' } = {}) {
+  const preScoped = !!scopedSchoolId;
+  const isCenter = institutionType === 'education_center';
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
   const [classes, setClasses] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [rows, setRows] = useState([emptyRow()]);
@@ -41,12 +49,19 @@ export default function TimetableBuilder({ onSaved } = {}) {
   }
 
   useEffect(() => {
-    api.get('/schools').then((r) => {
+    // Pre-scoped inside the hub: lock onto the given institution and skip the
+    // list fetch that only feeds the (now hidden) picker.
+    if (preScoped) { setSchoolId(scopedSchoolId); return; }
+    // Standalone: target the kind set by the Schools ⇄ Centers switch so the
+    // picker only offers institutions of that kind (Requirement 3.3).
+    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
-      if (items[0] && !schoolId) setSchoolId(items[0].id);
+      if (items[0]) setSchoolId(items[0].id);
+      else setSchoolId('');
     }).catch(() => {});
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [preScoped, scopedSchoolId, institutionType]);
 
   useEffect(() => {
     setClasses([]); setTeachers([]);
@@ -93,7 +108,10 @@ export default function TimetableBuilder({ onSaved } = {}) {
   // with confirm:true. Replaced rows are archived to history server-side.
   async function doPost(payloadRows, confirm) {
     try {
-      const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows, confirm });
+      // Tag the build with the institution kind (Requirement 10.1/10.2). The
+      // server treats the School row's own kind as authoritative and falls back
+      // to this when a row is legacy/untagged.
+      const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows, confirm, kind: institutionType });
       toast.success(`Saved ${data?.saved || 0} new, ${data?.updated || 0} updated`);
       setRows([emptyRow()]);
       onSaved?.(); // refresh the parent "Saved timetables" list immediately
@@ -113,12 +131,17 @@ export default function TimetableBuilder({ onSaved } = {}) {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center gap-2 flex-wrap">
-        <label className="text-sm font-bold text-ink">School</label>
-        <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-          {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-      </div>
+      {/* Pre-scoped inside the hub → the institution is fixed, so the picker is
+          hidden (the hub already targets one institution of one kind). */}
+      {!preScoped && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <label className="text-sm font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</label>
+          <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+            {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
+            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+          </select>
+        </div>
+      )}
 
       {schoolId && teachers.length === 0 && (
         <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
@@ -130,8 +153,8 @@ export default function TimetableBuilder({ onSaved } = {}) {
         {rows.map((r, i) => (
           <div key={i} className="flex items-end gap-2 flex-wrap p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
             <label className="flex flex-col gap-1">
-              <span className="text-xs font-bold text-ink">Class Grade</span>
-              <select className={inp} style={st} value={r.classId} onChange={(e) => { setRow(i, { classId: e.target.value, subject: '' }); ensureSubjects(e.target.value); }}>
+              <span className="text-xs font-bold text-ink">{isCenter ? 'Course' : 'Class Grade'}</span>
+              <select className={inp} style={st} value={r.classId} onChange={(e) => { setRow(i, { classId: e.target.value, subject: '' }); if (!isCenter) ensureSubjects(e.target.value); }}>
                 <option value="">Select…</option>
                 {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
               </select>
@@ -150,6 +173,17 @@ export default function TimetableBuilder({ onSaved } = {}) {
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">Subject</span>
               {(() => {
+                // Centers: courses are free-text with no subject catalog, so the
+                // subject is a plain text field (Requirement 10.1). The period +
+                // course + teacher are what the center timetable needs.
+                if (isCenter) {
+                  return (
+                    <input className={inp} style={{ ...st, minWidth: 150 }} value={r.subject}
+                      placeholder="Subject / topic"
+                      onChange={(e) => setRow(i, { subject: e.target.value })}
+                      disabled={!r.classId} />
+                  );
+                }
                 const subs = r.classId ? subjectsByClass[r.classId] : undefined;
                 // No class picked yet → disabled prompt.
                 if (!r.classId) {

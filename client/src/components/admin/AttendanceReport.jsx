@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
+import { thisWeekRange, thisMonthRange } from '../../lib/dateRanges.js';
 
 // Student Attendance — drill-down report (spec: student-attendance).
 // Levels: all → country → school → class → student. Each breakdown row is
@@ -62,6 +63,24 @@ export default function AttendanceReport() {
     setCrumbs((c) => c.slice(0, idx + 1));
   }
 
+  // Quick filters (§18.2–18.4): constrain the view to the current week/month.
+  // Both helpers always contain today, so the from/to pair is applied directly.
+  function applyThisWeek() {
+    const { from: f, to: t } = thisWeekRange();
+    setFrom(f);
+    setTo(t);
+  }
+  function applyThisMonth() {
+    const { from: f, to: t } = thisMonthRange();
+    setFrom(f);
+    setTo(t);
+  }
+  // Highlight a quick filter when the current range matches it exactly.
+  const week = thisWeekRange();
+  const month = thisMonthRange();
+  const weekActive = from === week.from && to === week.to;
+  const monthActive = from === month.from && to === month.to;
+
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
   const counts = data?.counts || { present: 0, absent: 0, late: 0, excused: 0 };
@@ -103,6 +122,24 @@ export default function AttendanceReport() {
             <span className="text-xs font-bold text-ink">To</span>
             <DateField value={to} onChange={setTo} min={from} max={todayISO()} />
           </label>
+
+          {/* Quick filters (§18.2): constrain to the current week/month */}
+          <div className="flex gap-2">
+            <button type="button" onClick={applyThisWeek}
+              className="px-3 py-2 rounded-xl text-sm font-bold"
+              style={weekActive
+                ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+                : { background: 'transparent', color: 'var(--ink)', border: '1px solid var(--line)', cursor: 'pointer' }}>
+              This week
+            </button>
+            <button type="button" onClick={applyThisMonth}
+              className="px-3 py-2 rounded-xl text-sm font-bold"
+              style={monthActive
+                ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+                : { background: 'transparent', color: 'var(--ink)', border: '1px solid var(--line)', cursor: 'pointer' }}>
+              This month
+            </button>
+          </div>
         </div>
 
         {/* Breadcrumb */}

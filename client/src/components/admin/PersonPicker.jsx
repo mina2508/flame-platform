@@ -13,8 +13,10 @@ export default function PersonPicker({ value, onSelect, label = 'Person', filter
   const today = new Date().toISOString().slice(0, 10); // for the birthdate max (no future dates)
 
   async function load() {
-    const params = new URLSearchParams(filter).toString();
-    setPeople((await api.get('/people' + (params ? `?${params}` : ''))).data);
+    // paged=0: this picker needs the full plain array, not a paginated envelope.
+    const sp = new URLSearchParams(filter); sp.set('paged', '0');
+    const data = (await api.get('/people?' + sp.toString())).data;
+    setPeople(Array.isArray(data) ? data : (data?.items || []));
   }
   useEffect(() => { load(); }, []);
 

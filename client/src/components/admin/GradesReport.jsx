@@ -24,7 +24,7 @@ export default function GradesReport() {
   const st = { borderColor: 'var(--line)' };
 
   useEffect(() => {
-    api.get('/schools', { params: { perPage: 200 } }).then((r) => {
+    api.get('/schools', { params: { paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items); if (items[0] && !schoolId) setSchoolId(items[0].id);
     }).catch(() => {});
@@ -122,7 +122,7 @@ export default function GradesReport() {
                 <th className="p-2" style={{ color: 'var(--muted)' }}>Avg %</th>
                 <th className="p-2" style={{ color: 'var(--muted)' }}>Pass %</th>
                 <th className="p-2" style={{ color: 'var(--muted)' }}>Graded</th>
-                <th className="p-2" style={{ color: 'var(--muted)' }}>Stopper</th>
+                <th className="p-2" style={{ color: 'var(--muted)' }} title="Failing blocks the student's promotion.">Required to pass</th>
               </tr></thead>
               <tbody>
                 {data.subjectSummary.map((su) => (
@@ -170,7 +170,7 @@ export default function GradesReport() {
               </tbody>
             </table>
             </div>
-            <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>* = promotion-stopper subject. Numbers are normalized %, letters shown for letter-scale subjects. "At risk" = failing a stopper subject.</p>
+            <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>* = required-to-pass subject (failing blocks promotion). Numbers are normalized %, letters shown for letter-scale subjects. "At risk" = failing a required-to-pass subject.</p>
           </div>
         </div>
       )}

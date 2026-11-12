@@ -59,6 +59,15 @@ api.interceptors.response.use((response) => {
   return Promise.reject(error);
 });
 
+// Explicitly broadcast a "data changed" signal. The response interceptor above
+// already fires this automatically after any successful write, but callers can
+// use this to signal a change from code paths that want to re-fetch open lists
+// or hubs in place (e.g. after creating a student) without a full page reload.
+export function emitDataChanged(detail = {}) {
+  if (typeof window === 'undefined') return;
+  window.dispatchEvent(new CustomEvent('flame-data-changed', { detail }));
+}
+
 // Subscribe to the "data changed" signal. Returns an unsubscribe fn.
 // Usage in a list component:
 //   useEffect(() => onDataChanged(() => reload()), []);
@@ -100,3 +109,37 @@ api.interceptors.request.use((config) => {
   if (m !== 'get') clearApiCache();
   return config;
 });
+
+// Invalidate the reference-data cache on every data-changed signal
+// (Requirement 17.3). The request interceptor above only clears on writes that
+// go through this client; an explicit `emitDataChanged()` (e.g. after an inline
+// Add-Student) would otherwise leave cached reference lists (countries, levels,
+// schools, …) stale. Clearing here guarantees the next cachedGet re-fetches.
+onDataChanged(() => { clearApiCache(); });
+
+// ──────────────────────────────────────────────────────────────
+// Global-search result cache (requirements §15.3).
+// GlobalSearch caches `/search` responses per query so repeated keystrokes
+// don't refetch. A newly created school (or any write) must be visible on the
+// next search, so the cache is invalidated on every data-changed event. This
+// prevents stale results (e.g. a just-created school missing) across creates.
+// ──────────────────────────────────────────────────────────────
+const _searchCache = new Map(); // key (normalized query) -> groups
+
+// Invalidate all cached search results so subsequent searches hit the API.
+export function invalidateSearchCache() { _searchCache.clear(); }
+
+// Fetch search results for a term, serving from cache when available.
+export async function searchQuery(term, { ttl = 30000 } = {}) {
+  const key = (term || '').trim().toLowerCase();
+  const hit = _searchCache.get(key);
+  if (hit && Date.now() - hit.at < ttl) return hit.groups;
+  const r = await api.get('/search', { params: { q: term }, __noLoader: true });
+  const groups = r.data?.groups || [];
+  _searchCache.set(key, { at: Date.now(), groups });
+  return groups;
+}
+
+// Clear stale search results after any successful write (create/update/delete),
+// so the next search reflects the latest data instead of a cached snapshot.
+onDataChanged(() => { invalidateSearchCache(); });

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { useClickOutside } from '../lib/useClickOutside.js';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WEEKDAYS = ['Su','Mo','Tu','We','Th','Fr','Sa'];
@@ -34,6 +35,11 @@ export default function DateField({ value = '', onChange, min, max, placeholder 
   const popRef = useRef(null);
 
   const POP_W = 280, POP_H = 330;
+
+  // Escape + outside-pointer dismissal, consistent with every other popup. The
+  // trigger (ref) and the portalled popover (popRef) are both "inside". The
+  // effect below still handles DateField-specific repositioning on scroll/resize.
+  useClickOutside(open, () => setOpen(false), [ref, popRef]);
 
   function reposition() {
     const b = btnRef.current?.getBoundingClientRect();

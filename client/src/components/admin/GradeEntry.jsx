@@ -7,7 +7,11 @@ import { toast } from '../Notify.jsx';
 // subject's scale (percent / points number, or a letter). Pass/fail shows live.
 // Teachers may only save subjects they're assigned to (server-enforced).
 
-export default function MarkEntry() {
+// `institutionType` comes from the Schools ⇄ Centers switch when used standalone
+// (Requirement 3.3). Subject mark entry is a school concept, so this defaults to
+// 'school'; the switch drives which institution kind the `/schools` fetch targets.
+export default function MarkEntry({ institutionType = 'school' }) {
+  const isCenter = institutionType === 'education_center';
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
   const [classes, setClasses] = useState([]);
@@ -23,11 +27,13 @@ export default function MarkEntry() {
   const st = { borderColor: 'var(--line)' };
 
   useEffect(() => {
-    api.get('/schools', { params: { perPage: 200 } }).then((r) => {
+    // Target the kind set by the switch; re-fetch when it flips (Req 3.3).
+    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
-      setSchools(items); if (items[0] && !schoolId) setSchoolId(items[0].id);
+      setSchools(items); if (items[0]) setSchoolId(items[0].id); else setSchoolId('');
     }).catch(() => {});
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutionType]);
 
   useEffect(() => {
     setClasses([]); setClassId(''); setYears([]); setSemesterId('');
@@ -97,9 +103,9 @@ export default function MarkEntry() {
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Pick a school, class grade, year and semester, then enter each student's mark per subject. Teachers can only enter subjects they teach.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">School</span>
+          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</span>
             <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              {schools.length === 0 && <option value="">No schools</option>}
+              {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
               {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select></label>
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
@@ -136,7 +142,7 @@ export default function MarkEntry() {
                         {su.name}
                         <span className="block text-xs font-normal" style={{ color: 'var(--muted)' }}>
                           {su.effective.scaleType === 'points' ? `/${su.effective.maxScore}` : su.effective.scaleType}
-                          {su.effective.affectsPromotion ? ' · stopper' : ''}
+                          {su.effective.affectsPromotion ? ' · Required to pass' : ''}
                         </span>
                       </th>
                     ))}

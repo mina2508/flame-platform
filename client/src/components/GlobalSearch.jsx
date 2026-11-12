@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { api } from '../api/client.js';
+import { searchQuery } from '../api/client.js';
 import { useAuth } from '../lib/auth.jsx';
 import { can } from '../lib/permissions.js';
+import { useClickOutside } from '../lib/useClickOutside.js';
 
 // Navigation targets (requirements §8 "navigation search"): pages/features by
 // name, filtered to what the user's role can open. English names for v1;
@@ -42,11 +43,9 @@ export default function GlobalSearch() {
 
   const roles = user?.roles || [];
 
-  useEffect(() => {
-    function onDoc(e) { if (!boxRef.current?.contains(e.target)) setOpen(false); }
-    document.addEventListener('mousedown', onDoc);
-    return () => document.removeEventListener('mousedown', onDoc);
-  }, []);
+  // Close the results dropdown on an outside pointer press (mouse/touch) or
+  // Escape, consistent with every other popup via the shared hook.
+  useClickOutside(open, () => setOpen(false), boxRef);
 
   useEffect(() => {
     clearTimeout(timer.current);
@@ -60,8 +59,8 @@ export default function GlobalSearch() {
     if (term.length >= 2 && user) {
       setLoading(true);
       timer.current = setTimeout(() => {
-        api.get('/search', { params: { q: term }, __noLoader: true })
-          .then((r) => setGroups(r.data?.groups || []))
+        searchQuery(term)
+          .then((g) => setGroups(g))
           .catch(() => setGroups([]))
           .finally(() => setLoading(false));
       }, 250);

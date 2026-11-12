@@ -10,9 +10,20 @@ import { toast } from '../Notify.jsx';
 const now = new Date();
 const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
 
-export default function CenterGrades() {
+// `institutionType` comes from the Schools ⇄ Centers switch when used standalone
+// (Requirement 3.3). Monthly grades are a center concept, so this screen
+// defaults to 'education_center'; when the switch targets schools the `/schools`
+// fetch follows suit so the institution list matches the selected kind.
+//
+// `schoolId` (optional) pre-scopes the screen to a single institution when it is
+// hosted inside the InstitutionHub (Requirement 2.5). When supplied, the screen
+// fixes on that institution and hides its own institution picker — the hub
+// already fixes one institution of one kind.
+export default function CenterGrades({ institutionType = 'education_center', schoolId: scopedSchoolId = '' }) {
+  const isCenter = institutionType === 'education_center';
+  const preScoped = !!scopedSchoolId;
   const [centers, setCenters] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
   const [classes, setClasses] = useState([]);
   const [classId, setClassId] = useState('');
   const [period, setPeriod] = useState(thisMonth);
@@ -24,14 +35,20 @@ export default function CenterGrades() {
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
-  // Only education centers have monthly grades.
+  // Pre-scoped inside the hub: lock onto the given institution and skip the
+  // institution-list fetch that only feeds the (now hidden) picker.
   useEffect(() => {
-    api.get('/schools', { params: { kind: 'education_center', perPage: 200 } }).then((r) => {
+    if (preScoped) { setSchoolId(scopedSchoolId); return; }
+    // Target the kind set by the switch (defaults to education centers, the only
+    // kind with monthly grades). Re-fetch whenever the switch flips (Req 3.3).
+    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setCenters(items);
-      if (items[0] && !schoolId) setSchoolId(items[0].id);
+      if (items[0]) setSchoolId(items[0].id);
+      else setSchoolId('');
     }).catch(() => {});
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutionType, preScoped, scopedSchoolId]);
 
   useEffect(() => {
     setClasses([]); setClassId('');
@@ -100,13 +117,15 @@ export default function CenterGrades() {
           </p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Education Center</span>
-            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              {centers.length === 0 && <option value="">No education centers</option>}
-              {centers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
-          </label>
+          {!preScoped && (
+            <label className="flex flex-col gap-1">
+              <span className="text-xs font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</span>
+              <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+                {centers.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
+                {centers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              </select>
+            </label>
+          )}
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">Course / Level</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>

@@ -142,7 +142,6 @@ export default function PriestsAdmin() {
           const roles = [];
           if (p.schoolId && p.position && p.position !== 'Priest') roles.push(`${p.position} @ ${p.school?.name || schoolName(p.schoolId)}`);
           else if (p.schoolId) roles.push(`At ${p.school?.name || schoolName(p.schoolId)}`);
-          if (p.residence) roles.push(`Resident @ ${p.residence.name}`);
           if (p.classesTaught?.length > 0) roles.push(`Teaches ${p.classesTaught.map(c => c.name).join(', ')}`);
           return (
             <div key={p.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>

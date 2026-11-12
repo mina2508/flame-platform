@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 
 // School Academics admin (SCHOOLS ONLY). Three sections:
-//   1. Subjects catalog (scale + pass + weight + promotion-stopper)
+//   1. Subjects catalog (scale + pass + weight + Required-to-pass)
 //   2. School Year + Semesters
 //   3. Attach subjects to a class grade (with per-class overrides)
 // Education centers are excluded — the school picker only lists real schools.
@@ -17,33 +17,50 @@ const DEFAULT_BANDS = [
   { label: 'A', min: 90 }, { label: 'B', min: 75 }, { label: 'C', min: 60 }, { label: 'D', min: 40 }, { label: 'F', min: 0 },
 ];
 
-export default function AcademicsAdmin() {
+// `institutionType` comes from the Schools ⇄ Centers switch when used standalone
+// (Requirement 3.3). Subjects/years/class-subjects are a school concept, so this
+// defaults to 'school'; the switch drives which institution kind the `/schools`
+// fetch targets.
+//
+// `schoolId` (optional) pre-scopes the screen to a single institution when it is
+// hosted inside the InstitutionHub (Requirement 2.5). When supplied, the screen
+// fixes on that institution and hides its own institution picker.
+export default function AcademicsAdmin({ institutionType = 'school', schoolId: scopedSchoolId = '' }) {
+  const isCenter = institutionType === 'education_center';
+  const preScoped = !!scopedSchoolId;
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
   useEffect(() => {
-    // kind defaults to school-only, so centers never appear here.
-    api.get('/schools', { params: { perPage: 200 } }).then((r) => {
+    // Pre-scoped inside the hub: lock onto the given institution and skip the
+    // list fetch that only feeds the (now hidden) picker.
+    if (preScoped) { setSchoolId(scopedSchoolId); return; }
+    // Target the kind set by the switch; re-fetch when it flips (Req 3.3).
+    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
-      if (items[0] && !schoolId) setSchoolId(items[0].id);
+      if (items[0]) setSchoolId(items[0].id);
+      else setSchoolId('');
     }).catch(() => {});
-  }, []);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutionType, preScoped, scopedSchoolId]);
 
   return (
     <div className="space-y-5">
-      <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-sm font-bold text-ink">School</label>
-          <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-            {schools.length === 0 && <option value="">No schools</option>}
-            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-          <span className="text-xs" style={{ color: 'var(--muted)' }}>Subjects, years &amp; semesters, and per-class subject setup. Education centers use monthly grades instead.</span>
+      {!preScoped && (
+        <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
+          <div className="flex items-center gap-2 flex-wrap">
+            <label className="text-sm font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</label>
+            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+              {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
+              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+            <span className="text-xs" style={{ color: 'var(--muted)' }}>Subjects, years &amp; semesters, and per-class subject setup. Education centers use monthly grades instead.</span>
+          </div>
         </div>
-      </div>
+      )}
 
       <LevelsSection />
       {schoolId && <YearsSection schoolId={schoolId} />}
@@ -59,7 +76,10 @@ function LevelsSection() {
   const [open, setOpen] = useState(false);
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
-  function load() { api.get('/levels').then((r) => setLevels(r.data || [])).catch(() => setLevels([])); }
+  // Serve the shared level catalog from the client cache (Requirement 17.3);
+  // writes below clear the cache (via the client's write interceptor), so the
+  // subsequent load() re-fetches fresh data.
+  function load() { cachedGet('/levels').then((d) => setLevels(Array.isArray(d) ? d : (d?.items || []))).catch(() => setLevels([])); }
   useEffect(() => { load(); }, []);
   async function add(e) {
     e.preventDefault();
@@ -164,7 +184,7 @@ function SubjectsSection({ schoolId }) {
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
       <h3 className="font-serif text-ink text-lg mb-1">📚 Subjects ({subjects.length})</h3>
       <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
-        This is just the subject <strong>name list</strong>. Scale, pass mark, weight, promotion-stopper,
+        This is just the subject <strong>name list</strong>. Scale, pass mark, weight, <strong>Required to pass</strong>,
         grade components and curriculum are all set <strong>per class/level</strong> below, when you attach a subject to a class.
       </p>
       <form onSubmit={save} className="flex gap-2 flex-wrap items-end p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -319,8 +339,9 @@ function ClassSubjectsSection({ schoolId }) {
       <h3 className="font-serif text-ink text-lg mb-1">📚 Subjects &amp; Grading — by Class / Level</h3>
       <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
         <strong>Step 1:</strong> pick a class/level. <strong>Step 2:</strong> add its subjects.
-        <strong> Step 3:</strong> set each subject's <strong>scale, pass mark, weight, promotion-stopper,
+        <strong> Step 3:</strong> set each subject's <strong>scale, pass mark, weight, Required to pass,
         grade components</strong> and link a <strong>📘 curriculum</strong> — everything is specific to the chosen class.
+        A subject marked <strong>Required to pass</strong> blocks promotion when a student fails it.
       </p>
 
       {/* No classes at this school → the picker would be empty, so guide the user. */}
@@ -372,7 +393,7 @@ function ClassSubjectsSection({ schoolId }) {
       ) : (
         <div className="grid gap-1.5">
           <div className="flex gap-2 text-xs font-bold px-2" style={{ color: 'var(--muted)' }}>
-            <span className="flex-1">Subject</span><span style={{ width: 90 }}>Pass</span><span style={{ width: 80 }}>Weight</span><span style={{ width: 110 }}>Stopper</span><span style={{ width: 24 }}></span>
+            <span className="flex-1">Subject</span><span style={{ width: 90 }}>Pass</span><span style={{ width: 80 }}>Weight</span><span style={{ width: 130 }}>Required to pass</span><span style={{ width: 24 }}></span>
           </div>
           {attached.map((cs) => (
             <div key={cs.id} className="rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
@@ -384,9 +405,9 @@ function ClassSubjectsSection({ schoolId }) {
                 <input type="number" step="0.5" className={inp} style={{ ...st, width: 80 }} defaultValue={cs.effective.weight}
                   title="Per-class weight"
                   onBlur={(e) => override(cs, { weight: e.target.value === '' ? null : Number(e.target.value) })} />
-                <label className="flex items-center gap-1 text-xs" style={{ width: 110 }}>
+                <label className="flex items-center gap-1 text-xs" style={{ width: 130 }} title="When checked, failing this subject blocks the student's promotion.">
                   <input type="checkbox" checked={cs.effective.affectsPromotion} onChange={(e) => override(cs, { affectsPromotion: e.target.checked })} />
-                  stopper
+                  Required to pass
                 </label>
                 <button onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
               </div>

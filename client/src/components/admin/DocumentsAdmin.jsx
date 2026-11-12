@@ -2,9 +2,31 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet, fileUrl } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 
-function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly = false, onUploaded }) {
+// Validate a curriculum link client-side (Req 1.2 / 1.5): accept a string iff
+// it parses as a well-formed URL whose scheme is http or https. Mirrors the
+// API's validateCurriculumUrl so invalid links are caught before submitting.
+function isValidHttpUrl(value) {
+  if (typeof value !== 'string' || !value.trim()) return false;
+  try {
+    const u = new URL(value.trim());
+    return u.protocol === 'http:' || u.protocol === 'https:';
+  } catch {
+    return false;
+  }
+}
+
+// Open a document in a new tab (Req 1.3 / 1.4). Link-based items already hold an
+// absolute http(s) URL; legacy file-based items hold a relative upload path that
+// must be resolved against the API origin via fileUrl().
+function openDoc(url) {
+  if (!url) return;
+  const href = isValidHttpUrl(url) ? url : fileUrl(url);
+  window.open(href, '_blank', 'noopener,noreferrer');
+}
+
+function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly = false, onUploaded, linkMode = false }) {
   const [items, setItems] = useState([]);
-  const [form, setForm] = useState({ title: '', description: '', language: 'en' });
+  const [form, setForm] = useState({ title: '', description: '', language: 'en', fileUrl: '' });
   const [file, setFile] = useState(null);
   const [schoolIds, setSchoolIds] = useState([]);
   const [classIds, setClassIds] = useState([]);
@@ -18,8 +40,31 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
 
   async function submit(e) {
     e.preventDefault();
-    if (file && file.size > maxMB * 1024 * 1024) return toast.error(`File must be ≤ ${maxMB}MB`);
     if (busy) return;
+    // Link mode (Req 1.1 / 1.2): submit an external http(s) URL as the document
+    // reference instead of uploading a file. Validate the link before saving.
+    if (linkMode) {
+      if (!isValidHttpUrl(form.fileUrl)) return toast.error('A valid link is required.');
+      setBusy(true);
+      try {
+        await api.post(endpoint, {
+          title: form.title,
+          description: form.description,
+          language: form.language,
+          fileUrl: form.fileUrl.trim(),
+          schoolIds,
+          classIds,
+        });
+        setForm({ title: '', description: '', language: 'en', fileUrl: '' }); setSchoolIds([]); setClassIds([]);
+        load();
+        toast.success(`${title} saved`);
+        if (onUploaded) onUploaded();
+      } catch (err) {
+        toast.error(err?.response?.data?.error || err?.message || 'Could not save. Please try again.');
+      } finally { setBusy(false); }
+      return;
+    }
+    if (file && file.size > maxMB * 1024 * 1024) return toast.error(`File must be ≤ ${maxMB}MB`);
     setBusy(true);
     try {
       const fd = new FormData();
@@ -30,7 +75,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
       fd.append('classIds', JSON.stringify(classIds));
       if (file) fd.append('file', file);
       await api.post(`${endpoint}/upload`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      setForm({ title: '', description: '', language: 'en' }); setFile(null); setSchoolIds([]); setClassIds([]);
+      setForm({ title: '', description: '', language: 'en', fileUrl: '' }); setFile(null); setSchoolIds([]); setClassIds([]);
       load();
       toast.success(`${title} uploaded`);
       if (onUploaded) onUploaded();
@@ -75,7 +120,11 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
         <h2 className="font-serif text-lg text-ink">{title}</h2>
         <span className="badge badge-info text-xs">{items.length} items</span>
       </div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>Upload a PDF (≤{maxMB}MB) and assign it to multiple classes and schools.</p>
+      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>
+        {linkMode
+          ? 'Paste an external link (http/https) and assign it to multiple classes and schools.'
+          : `Upload a PDF (≤${maxMB}MB) and assign it to multiple classes and schools.`}
+      </p>
 
       <form onSubmit={submit} className="grid gap-3 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
@@ -85,7 +134,11 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
           </select>
         </div>
         <input placeholder="Description" value={form.description} onChange={e => setForm({ ...form, description: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
-        <input type="file" accept="application/pdf" onChange={e => setFile(e.target.files[0])} className="text-sm" />
+        {linkMode ? (
+          <input type="url" inputMode="url" placeholder="Link (https://…) *" value={form.fileUrl} onChange={e => setForm({ ...form, fileUrl: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required />
+        ) : (
+          <input type="file" accept="application/pdf" onChange={e => setFile(e.target.files[0])} className="text-sm" />
+        )}
         <div>
           <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Assign to Schools</span>
           <div className="flex gap-2 flex-wrap">
@@ -108,7 +161,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
             ))}
           </div>
         </div>
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Uploading…' : '+ Upload & Assign'}</button>
+        <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? (linkMode ? 'Saving…' : 'Uploading…') : (linkMode ? '+ Add Link & Assign' : '+ Upload & Assign')}</button>
       </form>
 
       {!uploadOnly && (

@@ -5,6 +5,7 @@ import { capScope } from '../../lib/permissions.js';
 import DateField from '../../components/DateField.jsx';
 import { enqueue, OFFLINE_FORMS } from '../../lib/offlineQueue.js';
 import { toast, confirmDialog } from '../../components/Notify.jsx';
+import Field from '../../components/ui/Field.jsx';
 
 // The 8 forms (requirements §6). `roles` = who may fill (teachers also need the
 // matching flag, enforced by the server). `fields` drives the dynamic form.
@@ -50,7 +51,7 @@ export default function LogForms() {
   const [loadingRecent, setLoadingRecent] = useState(false);
 
   useEffect(() => {
-    api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => setSchools([]));
+    api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setSchools([]));
     loadRecent();
   }, []);
 
@@ -138,7 +139,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
   useEffect(() => {
     if (!schoolId) { setClasses([]); setPeople([]); return; }
     api.get(`/schools/${schoolId}`).then((r) => setClasses(r.data?.classes || [])).catch(() => setClasses([]));
-    if (needs('teacher')) api.get('/people', { params: { schoolId } }).then((r) => setPeople(r.data || [])).catch(() => setPeople([]));
+    if (needs('teacher')) api.get('/people', { params: { schoolId, paged: '0' } }).then((r) => setPeople(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setPeople([]));
   }, [schoolId]);
 
   // Morning assembly: check if already logged for this school+date.
@@ -216,7 +217,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
       </div>
 
       {/* School */}
-      <Field label="School">
+      <Field label="School" required>
         {accessibleSchools.length === 1 ? (
           <div className="text-sm px-3 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)' }}>{accessibleSchools[0].name}</div>
         ) : (
@@ -228,7 +229,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
       </Field>
 
       {/* Date */}
-      <Field label={def.type === 'values' || def.type === 'formation' || def.type === 'medical_awareness' ? 'Session date' : 'Date'}>
+      <Field required label={def.type === 'values' || def.type === 'formation' || def.type === 'medical_awareness' ? 'Session date' : 'Date'}>
         <DateField value={date} onChange={setDate} max={today()} />
       </Field>
 
@@ -241,7 +242,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
       {!maBlocked && (
         <>
           {needs('class') && (
-            <Field label="Class">
+            <Field label="Class" required>
               <select className={inp} style={stBorder} value={classId} onChange={(e) => setClassId(e.target.value)}>
                 <option value="">Select a class…</option>
                 {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
@@ -249,7 +250,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
             </Field>
           )}
           {needs('teacher') && (
-            <Field label="Teacher">
+            <Field label="Teacher" required>
               <select className={inp} style={stBorder} value={teacherId} onChange={(e) => setTeacherId(e.target.value)}>
                 <option value="">Select a teacher…</option>
                 {people.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
@@ -257,7 +258,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
             </Field>
           )}
           {needs('value') && (
-            <Field label="Value">
+            <Field label="Value" required>
               <select className={inp} style={stBorder} value={valueId} onChange={(e) => setValueId(e.target.value)}>
                 <option value="">Select a value…</option>
                 {values.map((v) => <option key={v.id} value={v.id}>{v.label}</option>)}
@@ -265,34 +266,34 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
             </Field>
           )}
           {(needs('presenter') || needs('presenterOpt')) && (
-            <Field label={`Presenter${needs('presenterOpt') ? ' (optional)' : ''}`}>
+            <Field label="Presenter" required={!needs('presenterOpt')}>
               <input className={inp} style={stBorder} value={presenter} onChange={(e) => setPresenter(e.target.value)} placeholder="Name of presenter" />
             </Field>
           )}
           {needs('topic') && (
-            <Field label="Topic">
+            <Field label="Topic" required>
               <input className={inp} style={stBorder} value={topic} onChange={(e) => setTopic(e.target.value)} placeholder="Session topic" />
             </Field>
           )}
           {needs('title') && (
-            <Field label="Title">
+            <Field label="Title" required>
               <input className={inp} style={stBorder} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="Activity title" />
             </Field>
           )}
           {needs('description') && (
-            <Field label="Description">
+            <Field label="Description" required>
               <textarea className={inp} style={stBorder} rows={3} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="What happened" />
             </Field>
           )}
           {needs('numAttended') && (
-            <Field label={label()}>
+            <Field label={label()} required>
               <input type="number" min="0" className={inp} style={stBorder} value={numAttended} onChange={(e) => setNumAttended(e.target.value)} />
             </Field>
           )}
 
           {/* Checklist (Yes/No per question) */}
           {def.checklist && (
-            <Field label="Checklist">
+            <Field label="Checklist" required>
               <div className="space-y-2">
                 {questions.filter((q) => q.active).map((q) => (
                   <div key={q.id} className="flex items-center justify-between gap-3 p-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
@@ -316,7 +317,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
 
           {/* Photos */}
           {(needs('photos') || needs('photosReq')) && (
-            <Field label={`Photos${needs('photosReq') ? ' (at least one required)' : ' (optional)'}`}>
+            <Field label={needs('photosReq') ? 'Photos (at least one required)' : 'Photos'} required={needs('photosReq')}>
               <input type="file" accept="image/*" multiple onChange={(e) => uploadPhotos([...e.target.files])} className="text-sm" />
               {photoUrls.length > 0 && (
                 <div className="flex gap-2 flex-wrap mt-2">
@@ -384,11 +385,4 @@ function RecentList({ recent, loading, schools, onChanged, roles }) {
   );
 }
 
-function Field({ label, children }) {
-  return (
-    <div>
-      <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{label}</label>
-      {children}
-    </div>
-  );
-}
+

@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { toast } from '../Notify.jsx';
 
@@ -25,8 +25,8 @@ export default function Subscriptions() {
   function loadStatus() { api.get('/account/email-status').then((r) => setStatus(r.data)).catch(() => setStatus(null)); }
   useEffect(() => {
     load(); loadStatus();
-    api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {});
-    api.get('/countries').then((r) => setCountries(r.data || [])).catch(() => {});
+    api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
+    cachedGet('/countries').then((d) => setCountries(Array.isArray(d) ? d : (d?.items || []))).catch(() => {});
   }, []);
 
   const hasEmail = status ? status.hasEmail : !!user?.email;

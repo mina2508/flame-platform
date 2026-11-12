@@ -27,14 +27,24 @@ function stripHeader(text) {
   return lines.join('\n');
 }
 
-export default function Timetables() {
+// `institutionType` is set by the Schools ⇄ Centers switch when the screen is
+// used standalone from the top nav (Requirement 3.3); inside the hub it is the
+// hub's fixed kind. It drives which institution kind the `/schools` fetch
+// targets and the center/school operating labels. Defaults to 'school'.
+//
+// `schoolId` (optional) pre-scopes the screen to a single institution when it is
+// hosted inside the InstitutionHub (Requirement 2.5). When supplied, the screen
+// fixes on that institution and hides its own institution picker.
+export default function Timetables({ institutionType = 'school', schoolId: scopedSchoolId = '' }) {
   const { user } = useAuth();
   const roles = user?.roles || [];
   const scope = capScope(roles, 'uploadTimetable'); // 'own' | true | 'view' | false
   const canUpload = scope === true || scope === 'own' || scope === 'all';
+  const isCenter = institutionType === 'education_center';
+  const preScoped = !!scopedSchoolId;
 
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
   const [csv, setCsv] = useState('');
   const [preview, setPreview] = useState(null);
   const [list, setList] = useState([]);
@@ -45,16 +55,23 @@ export default function Timetables() {
   const fileRef = useRef(null);
 
   useEffect(() => {
+    // Pre-scoped inside the hub: lock onto the given institution and skip the
+    // list fetch that only feeds the (now hidden) picker.
+    if (preScoped) { setSchoolId(scopedSchoolId); return; }
     // Optional deep-link: /admin?tab=timetables&school=<id> preselects a school
     // (used by the "Edit rows" action on the timetable detail page).
     const preselect = new URLSearchParams(window.location.search).get('school');
-    api.get('/schools').then((r) => {
+    // Target the kind set by the switch: centers vs schools (Requirement 3.3).
+    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       if (preselect && items.some((s) => s.id === preselect)) setSchoolId(preselect);
-      else if (items[0] && !schoolId) setSchoolId(items[0].id);
+      else if (items[0]) setSchoolId(items[0].id);
+      else setSchoolId('');
     }).catch(() => {});
-  }, []);
+    // Re-fetch whenever the switch flips the targeted institution kind.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [institutionType, preScoped, scopedSchoolId]);
 
   function loadList(sid) {
     if (!sid) { setList([]); return; }
@@ -125,7 +142,14 @@ export default function Timetables() {
             Add rows with dropdowns for class and teacher — no CSV needed.
           </p>
         </div>
-        <TimetableBuilder onSaved={() => loadList(schoolId)} />
+        {/* Pass the hub's pre-scope (schoolId) and the switch's kind through so
+            the builder targets the right institution and tags center builds
+            (Requirements 2.5, 3.3, 10.1). */}
+        <TimetableBuilder
+          onSaved={() => loadList(schoolId)}
+          schoolId={scopedSchoolId}
+          institutionType={institutionType}
+        />
       </div>
 
       {/* Holidays — per-country date ranges that block attendance. */}
@@ -147,12 +171,15 @@ export default function Timetables() {
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-sm font-bold text-ink">School</label>
-          <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </div>
+        {!preScoped && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <label className="text-sm font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</label>
+            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
+              {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
+              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+            </select>
+          </div>
+        )}
 
         {canUpload && (
           <div className="space-y-3 p-3 rounded-xl" style={{ background: '#fff6ef', border: '2px solid var(--flame)' }}>

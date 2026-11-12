@@ -1,7 +1,6 @@
 import { useState } from 'react';
 import CrudSection from './CrudSection.jsx';
 import Collapsible from './Collapsible.jsx';
-import ResidenceManager from './ResidenceManager.jsx';
 import SchoolManager from './SchoolManager.jsx';
 import StudentsAdmin from './StudentsAdmin.jsx';
 import TeachersAdmin from './TeachersAdmin.jsx';
@@ -33,7 +32,6 @@ export default function DatabaseAdmin({ section = 'people' }) {
           { key: 'defaultLanguage', label: 'Default language', type: 'select', options: [{ value: 'en', label: 'English' }, { value: 'fr', label: 'French' }] },
           { key: 'phoneCode', label: 'Phone code (+233)' },
         ]} />
-        <ResidenceManager {...sec('residences')} />
       </div>
     );
   }

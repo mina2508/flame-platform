@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api, fileUrl } from '../../api/client.js';
+import { api, cachedGet, fileUrl } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { hasRole } from '../../lib/permissions.js';
@@ -87,8 +87,8 @@ export default function ContentEditor({ kind, startInEditId = null, hideManage =
   // drafts review queue. The existing-items list is NOT loaded here.
   useEffect(() => {
     loadDrafts();
-    api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {});
-    api.get('/countries').then((r) => setCountries(r.data || [])).catch(() => {});
+    api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
+    cachedGet('/countries').then((d) => setCountries(Array.isArray(d) ? d : (d?.items || []))).catch(() => {});
     // eslint-disable-next-line
   }, [kind]);
 

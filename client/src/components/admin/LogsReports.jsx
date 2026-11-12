@@ -40,7 +40,7 @@ function LogsBrowser() {
   const [data, setData] = useState({ items: [], total: 0 });
   const [loading, setLoading] = useState(false);
 
-  useEffect(() => { api.get('/schools').then((r) => setSchools(r.data || [])).catch(() => {}); }, []);
+  useEffect(() => { api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {}); }, []);
   useEffect(() => { load(); }, [page, perPage]);
 
   function load() {

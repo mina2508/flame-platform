@@ -2,32 +2,37 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
-import { emailError } from '../../lib/validate.js';
+import { emailError, normalizePhone, validatePhone } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 
-// Residents (country-bound people). A resident may optionally live in a
-// Residence. If a residence is chosen, the country is taken from it and the
-// free-text address field is disabled (the address comes from the residence).
-// If no residence is chosen, the resident just belongs to a country.
+// Residents (country-bound people). A resident simply belongs to a country
+// (platform-enhancements-v2 §9/§10: the Residence concept has been removed, so
+// there is no residence link and no free-text address — a resident is a
+// country + a valid phone). The create form posts only real Person fields.
 export default function ResidentsAdmin() {
   const [residents, setResidents] = useState([]);
   const [countries, setCountries] = useState([]);
-  const [residences, setResidences] = useState([]);
   const [fCountry, setFCountry] = useState('');
   const [q, setQ] = useState('');
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(null);
-  const [f, setF] = useState({ fullName: '', birthdate: '', priestCountryId: '', residenceId: '', address: '', contact: '', email: '' });
+  const [f, setF] = useState({ fullName: '', birthdate: '', priestCountryId: '', contact: '', email: '' });
   const [busy, setBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
+  // Field the server (or client validation) flagged, so we can highlight it.
+  // Matches the error payload field names: 'priestCountryId' | 'contact'.
+  const [errField, setErrField] = useState(null);
   const today = new Date().toISOString().slice(0, 10);
 
+  // Dial code (e.g. "+233") for a given country id, from the loaded countries.
+  const dialCodeFor = (countryId) => countries.find(c => c.id === countryId)?.phoneCode || '';
+
   async function loadBase() {
-    const [c, r] = await Promise.all([cachedGet('/countries'), cachedGet('/residences')]);
-    setCountries(c); setResidences(r);
+    const c = await cachedGet('/countries');
+    setCountries(c);
   }
   useEffect(() => { loadBase(); }, []);
 
@@ -40,66 +45,91 @@ export default function ResidentsAdmin() {
     else { setResidents(data.items || []); setTotal(data.total ?? null); }
   }
   useEffect(() => { loadResidents(); }, [fCountry, page, perPage]);
-  useListRefresh(() => { loadResidents(); loadBase(); });
+  useListRefresh(() => { loadResidents(); });
   useEffect(() => {
     const t = setTimeout(() => { if (page !== 1) setPage(1); else loadResidents(fCountry, 1, perPage, q); }, 300);
     return () => clearTimeout(t);
     // eslint-disable-next-line
   }, [q]);
 
-  // When a residence is picked, inherit its country and disable the address.
-  const chosenResidence = residences.find(r => r.id === f.residenceId) || null;
-  const residenceLinked = !!f.residenceId;
+  // Prefill the phone with the country dial code when the field is empty or
+  // still holds a previous country's bare dial code. Never clobber a number the
+  // user has already typed past the dial code.
+  function prefillContact(prevContact, newCountryId) {
+    const code = dialCodeFor(newCountryId);
+    if (!code) return prevContact;
+    const norm = normalizePhone(prevContact);
+    // Empty, or exactly a (any) dial code with no subscriber digits → replace.
+    if (!norm || /^\+?\d{1,4}$/.test(norm)) return code;
+    return prevContact;
+  }
 
-  function onResidenceChange(residenceId) {
-    const res = residences.find(r => r.id === residenceId);
+  function onCountryChange(countryId) {
+    setErrField(null);
     setF(prev => ({
       ...prev,
-      residenceId,
-      // inherit country from the residence; clear the address (it comes from the residence)
-      priestCountryId: res ? (res.countryId || prev.priestCountryId) : prev.priestCountryId,
-      address: res ? '' : prev.address,
+      priestCountryId: countryId,
+      contact: prefillContact(prev.contact, countryId),
     }));
   }
 
   async function add(e) {
     e.preventDefault();
     if (busy) return;
-    if (!f.priestCountryId && !f.residenceId) { toast.error('Pick a country (or a residence, which sets the country).'); return; }
+    setErrField(null);
+    // Country is REQUIRED for residents (bound to priestCountryId).
+    if (!f.priestCountryId) {
+      setErrField('priestCountryId');
+      toast.error('Pick a country for this resident.');
+      return;
+    }
     const emErr = emailError(f.email);
     if (emErr) { toast.error(emErr); return; }
+    // Validate the phone against the resident phone rules (country dial code)
+    // BEFORE submission so we fail fast and normalize the value we send.
+    const dialCode = dialCodeFor(f.priestCountryId);
+    const ph = validatePhone(f.contact, dialCode, true);
+    if (!ph.ok) { setErrField('contact'); toast.error(ph.error); return; }
     setBusy(true);
     try {
+      // Post only real Person fields (platform-enhancements-v2 §9.3): no
+      // residenceId/address are sent, so creation can never fail on a stray
+      // non-Person column.
       const { data } = await api.post('/people', {
         fullName: f.fullName,
         birthdate: f.birthdate || null,
         position: 'Resident',
-        priestCountryId: f.priestCountryId || null, // server also derives from residence
-        residenceId: f.residenceId || null,
-        address: f.residenceId ? null : (f.address || null),
-        contact: f.contact,
+        priestCountryId: f.priestCountryId,
+        contact: ph.value,
         email: f.email,
       });
+      // Refresh the list without a full reload so the new resident appears
+      // immediately (platform-enhancements-v2 §9.4).
       setResidents(prev => [data, ...prev.filter(p => p.id !== data.id)]);
-      setF({ fullName: '', birthdate: '', priestCountryId: '', residenceId: '', address: '', contact: '', email: '' });
+      setF({ fullName: '', birthdate: '', priestCountryId: '', contact: '', email: '' });
       setFCountry('');
+      setErrField(null);
       loadResidents('', 1, perPage, q);
-      loadBase(); // refresh residence resident-counts
       toast.success('Resident added');
-    } catch (err) { toast.error(err.response?.data?.error || 'Could not add resident.'); }
+    } catch (err) {
+      const payload = err.response?.data || {};
+      // Highlight the field the server flagged (priestCountryId | contact).
+      if (payload.field) setErrField(payload.field);
+      toast.error(payload.error || 'Could not add resident.');
+    }
     finally { setBusy(false); }
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
-  const residencesForCountry = f.priestCountryId ? residences.filter(r => r.countryId === f.priestCountryId) : residences;
-  const residenceName = (id) => residences.find(r => r.id === id)?.name || null;
+  // Highlight style for the field flagged by validation / the error payload.
+  const errStyle = (field) => (errField === field ? { borderColor: '#dc2626', boxShadow: '0 0 0 1px #dc2626' } : { borderColor: 'var(--line)' });
   const countryName = (id) => countries.find(c => c.id === id)?.name || '—';
 
   return (
     <div>
       <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
         <p className="text-sm" style={{ color: 'var(--muted)' }}>
-          Residents belong to a country, optionally to a residence. Open any resident for full details, edit and delete.
+          Residents belong to a country. Open any resident for full details, edit and delete.
         </p>
         <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Resident'}</button>
       </div>
@@ -110,35 +140,21 @@ export default function ResidentsAdmin() {
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Resident name *" value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1 min-w-[140px]`} style={{ borderColor: 'var(--line)' }} required />
           <div>
-            <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Birthdate</span>
+            <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Birthdate <span className="font-normal" style={{ opacity: 0.8 }}>(optional)</span></span>
             <DateField value={f.birthdate} onChange={v => setF({ ...f, birthdate: v })} max={today} placeholder="Birthdate" />
           </div>
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          <select value={f.priestCountryId} onChange={e => setF({ ...f, priestCountryId: e.target.value, residenceId: '' })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} disabled={residenceLinked} title={residenceLinked ? 'Country is set by the chosen residence' : ''}>
-            <option value="">Country{residenceLinked ? ' (from residence)' : ' *'}...</option>
+          <select value={f.priestCountryId} onChange={e => onCountryChange(e.target.value)} className={`${inp} flex-1`} style={errStyle('priestCountryId')} required>
+            <option value="">Country *...</option>
             {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <select value={f.residenceId} onChange={e => onResidenceChange(e.target.value)} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }}>
-            <option value="">No residence (optional)</option>
-            {residencesForCountry.map(r => <option key={r.id} value={r.id}>{r.name}{r.city ? ` · ${r.city}` : ''}</option>)}
           </select>
         </div>
 
-        {/* Address only applies when NOT linked to a residence. */}
-        <input
-          placeholder={residenceLinked ? 'Address comes from the residence' : 'Address (optional)'}
-          value={residenceLinked ? (chosenResidence?.address || '') : f.address}
-          onChange={e => setF({ ...f, address: e.target.value })}
-          className={inp}
-          style={{ borderColor: 'var(--line)', opacity: residenceLinked ? 0.6 : 1 }}
-          disabled={residenceLinked}
-        />
-
         <div className="flex gap-2 flex-wrap">
-          <input placeholder="Phone * (e.g. +233…)" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
-          <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
+          <input placeholder={`Phone * (e.g. ${dialCodeFor(f.priestCountryId) || '+233'}…)`} value={f.contact} onChange={e => { if (errField === 'contact') setErrField(null); setF({ ...f, contact: e.target.value }); }} className={`${inp} flex-1`} style={errStyle('contact')} required />
+          <input type="email" placeholder="Email (optional)" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save resident'}</button>
       </form>
@@ -162,8 +178,7 @@ export default function ResidentsAdmin() {
               <strong className="text-ink text-sm">🏠 {p.fullName}</strong>
               <AccountBadge person={p} />
               <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                {p.residenceId ? `🏡 ${residenceName(p.residenceId) || 'Residence'}` : 'No residence'}
-                {` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId)}`}
+                {`🌍 ${p.priestCountry?.name || countryName(p.priestCountryId)}`}
               </span>
             </div>
             <a href={`/person/${p.id}`} className="text-xs font-bold shrink-0" style={{ color: 'var(--leaf)' }}>Details →</a>

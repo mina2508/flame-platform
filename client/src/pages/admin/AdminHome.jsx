@@ -1,35 +1,87 @@
-import { useState, useEffect, lazy, Suspense } from 'react';
+import { useState, useEffect, useMemo, lazy, Suspense, Component } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { useAuth } from '../../lib/auth.jsx';
-import { can, hasRole, roleLabel } from '../../lib/permissions.js';
-import { adminSectionsFor } from '../../lib/adminSections.js';
+import { hasRole, roleLabel } from '../../lib/permissions.js';
+import { adminAreasFor, resolveLegacyTabId, AREA_KIND } from '../../lib/adminSections.js';
 import SectionGuide from '../../components/SectionGuide.jsx';
-import UsersAdmin from '../../components/admin/UsersAdmin.jsx';
-import FormBuilder from '../../components/admin/FormBuilder.jsx';
-import ApplicationsAdmin from '../../components/admin/ApplicationsAdmin.jsx';
-import DatabaseAdmin from '../../components/admin/DatabaseAdmin.jsx';
-import LogForms from '../../components/admin/LogForms.jsx';
-import Subscriptions from '../../components/admin/Subscriptions.jsx';
 import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
-import Timetables from '../../components/admin/Timetables.jsx';
-import AttendanceAdmin from '../../components/admin/AttendanceAdmin.jsx';
-import AttendanceReport from '../../components/admin/AttendanceReport.jsx';
-import CenterGrades from '../../components/admin/CenterGrades.jsx';
-import AcademicsAdmin from '../../components/admin/AcademicsAdmin.jsx';
-import MarkEntry from '../../components/admin/MarkEntry.jsx';
-import GradesReport from '../../components/admin/GradesReport.jsx';
-import Promotion from '../../components/admin/Promotion.jsx';
+import InstitutionSwitch from '../../components/admin/InstitutionSwitch.jsx';
+
+// Shared operational screens that target an institution kind. When one is used
+// standalone from the top nav, the Schools ⇄ Centers switch picks the kind and
+// we pass it down as `institutionType` (Requirement 3.3). Inside the hub the
+// kind is fixed and these screens are driven by the hub instead.
+const SWITCHABLE_TABS = new Set(['timetables', 'grades', 'academics', 'marks']);
+
+// Route-level code splitting: every admin screen loads its own chunk on demand
+// instead of being bundled eagerly into the initial admin payload. Only one
+// screen renders at a time (the active tab / hub), so there is no benefit to
+// shipping them all up front. They render inside the <Suspense> boundary below.
+const UsersAdmin = lazy(() => import('../../components/admin/UsersAdmin.jsx'));
+const FormBuilder = lazy(() => import('../../components/admin/FormBuilder.jsx'));
+const ApplicationsAdmin = lazy(() => import('../../components/admin/ApplicationsAdmin.jsx'));
+const DatabaseAdmin = lazy(() => import('../../components/admin/DatabaseAdmin.jsx'));
+const LogForms = lazy(() => import('../../components/admin/LogForms.jsx'));
+const Subscriptions = lazy(() => import('../../components/admin/Subscriptions.jsx'));
+const Timetables = lazy(() => import('../../components/admin/Timetables.jsx'));
+const AttendanceAdmin = lazy(() => import('../../components/admin/AttendanceAdmin.jsx'));
+const AttendanceReport = lazy(() => import('../../components/admin/AttendanceReport.jsx'));
+const CenterGrades = lazy(() => import('../../components/admin/CenterGrades.jsx'));
+const AcademicsAdmin = lazy(() => import('../../components/admin/AcademicsAdmin.jsx'));
+const GradeEntry = lazy(() => import('../../components/admin/GradeEntry.jsx'));
+const GradesReport = lazy(() => import('../../components/admin/GradesReport.jsx'));
+const Promotion = lazy(() => import('../../components/admin/Promotion.jsx'));
+const TeamAttendance = lazy(() => import('../../components/admin/TeamAttendance.jsx'));
+const FollowUpBuilder = lazy(() => import('../../components/admin/FollowUpBuilder.jsx'));
+const CenterManager = lazy(() => import('../../components/admin/CenterManager.jsx'));
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
 // via the top navbar like any other logged-in user — not repeated here.
 const LogsView = lazy(() => import('../../components/admin/LogsReports.jsx'));
 
+// The single-institution management surface, loaded as its own chunk and
+// mounted via ?manage=<kind>:<id>.
+const InstitutionHub = lazy(() => import('./InstitutionHub.jsx'));
+
 const Fallback = () => (
   <div className="flex items-center justify-center py-16">
     <div className="w-7 h-7 border-3 border-flame border-t-transparent rounded-full animate-spin" />
   </div>
 );
+
+// Scoped error boundary for the InstitutionHub. Requirement 1.6: if opening the
+// hub fails (bad load, render throw), we must NOT leave the user on a broken
+// screen — we surface an error and let AdminHome fall back to the list. The
+// boundary reports the failure up via `onError` and renders nothing itself so
+// the parent decides what to show (the list + an error banner).
+class HubBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { failed: false };
+  }
+
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+
+  componentDidCatch(error, info) {
+    console.error('[FLAME] InstitutionHub failed to open:', error, info);
+    this.props.onError?.(error);
+  }
+
+  componentDidUpdate(prevProps) {
+    // Reset when the hub target changes so a fresh open can be attempted.
+    if (prevProps.resetKey !== this.props.resetKey && this.state.failed) {
+      this.setState({ failed: false });
+    }
+  }
+
+  render() {
+    if (this.state.failed) return null;
+    return this.props.children;
+  }
+}
 
 export default function AdminHome() {
   const { user } = useAuth();
@@ -38,12 +90,20 @@ export default function AdminHome() {
   const roles = user?.roles || [];
   const isAdmin = hasRole(roles, 'admin');
 
-  // Tab list comes from the shared source so the navbar and this bar agree.
-  const TABS = adminSectionsFor(roles);
+  // The admin surface is organized into two areas (School Management, Center
+  // Management) plus the global sections. The flat tab list is the union of all
+  // three so tab lookup/validation stays simple.
+  const { areas, global } = useMemo(() => adminAreasFor(roles), [roles]);
+  const TABS = useMemo(
+    () => [...areas.flatMap((a) => a.sections), ...global],
+    [areas, global],
+  );
 
-  // Honor ?tab=<id> from navigation search (only if that tab is visible).
+  // Honor ?tab=<id> from navigation search, resolving legacy ids to their new
+  // screen (Requirement 1.4), and only if that tab is actually visible.
   const tabFromUrl = () => {
-    const qp = new URLSearchParams(location.search).get('tab');
+    const raw = new URLSearchParams(location.search).get('tab');
+    const qp = resolveLegacyTabId(raw);
     return TABS.some((t) => t.id === qp) ? qp : TABS[0]?.id;
   };
   const [tab, setTab] = useState(tabFromUrl);
@@ -52,14 +112,74 @@ export default function AdminHome() {
   useEffect(() => { const q = tabFromUrl(); if (q) setTab(q); /* eslint-disable-next-line */ }, [location.search]);
   const active = TABS.find((t) => t.id === tab) || TABS[0];
 
-  // Switching a tab updates the URL (?tab=<id>) so the address bar reflects the
-  // current section, the page is shareable/bookmarkable, and back/forward work.
-  const selectTab = (id) => {
-    setTab(id);
+  // Schools ⇄ Centers switch value for the shared operational screens used
+  // standalone (Requirement 3). It seeds from the active tab's area kind so the
+  // switch starts on the kind the user navigated to, then the user can flip it.
+  const activeAreaKind = (active?.group && AREA_KIND[active.group]) || 'school';
+  const [switchKind, setSwitchKind] = useState(activeAreaKind);
+  // Keep the switch aligned with the area the active tab belongs to when the tab
+  // changes (e.g. navigating from a Center section to a School section).
+  useEffect(() => {
+    if (active?.group && AREA_KIND[active.group]) setSwitchKind(AREA_KIND[active.group]);
+    /* eslint-disable-next-line */
+  }, [active?.id]);
+  const showSwitch = !!active && SWITCHABLE_TABS.has(active.id);
+
+  // Requirement 1.6: when opening the hub fails we show an error and keep the
+  // user on the list. This holds the error message while `manage` is cleared.
+  const [hubError, setHubError] = useState(null);
+  const manageParam = new URLSearchParams(location.search).get('manage');
+
+  // Parse + validate the ?manage=<kind>:<id> target. A missing id or an unknown
+  // kind is itself an open failure, so we don't mount the hub in that case.
+  const [manageKind, manageId] = manageParam ? manageParam.split(':') : [];
+  const manageValid = !!manageParam
+    && Object.values(AREA_KIND).includes(manageKind)
+    && !!manageId;
+
+  // An invalid manage target is an open failure: strip ?manage, drop back to
+  // the list, and flag the error (Requirement 1.6). Done in an effect so we
+  // never navigate or set state during render.
+  useEffect(() => {
+    if (manageParam && !manageValid) {
+      setHubError("Couldn't open that institution — the link looks invalid.");
+      const params = new URLSearchParams(location.search);
+      params.delete('manage');
+      navigate({ pathname: '/admin', search: `?${params.toString()}` }, { replace: true });
+    } else if (!manageParam) {
+      // Clear any stale error once we're back on the list.
+      setHubError(null);
+    }
+    /* eslint-disable-next-line */
+  }, [manageParam, manageValid]);
+
+  // Strip ?manage from the URL and return to the list with an error. Called by
+  // the hub boundary when the hub throws while opening.
+  const closeHub = (message) => {
+    setHubError(message || null);
     const params = new URLSearchParams(location.search);
-    params.set('tab', id);
-    navigate({ pathname: '/admin', search: `?${params.toString()}` }, { replace: false });
+    params.delete('manage');
+    navigate({ pathname: '/admin', search: `?${params.toString()}` }, { replace: true });
   };
+
+  // ?manage=<kind>:<id> opens the single-institution management surface
+  // (InstitutionHub). Mount it only when the target is valid; a render/load
+  // failure is caught by HubBoundary which drops us back to the list.
+  if (manageValid) {
+    return (
+      <div className="space-y-6">
+        <Header user={user} roles={roles} />
+        <Suspense fallback={<Fallback />}>
+          <HubBoundary
+            resetKey={manageParam}
+            onError={() => closeHub("Couldn't open that institution. Please try again.")}
+          >
+            <InstitutionHub kind={manageKind} id={manageId} />
+          </HubBoundary>
+        </Suspense>
+      </div>
+    );
+  }
 
   // No tab at all would mean the account has no permissions — shouldn't happen
   // for the seven roles, but guard so we never render a blank screen.
@@ -74,29 +194,65 @@ export default function AdminHome() {
     );
   }
 
+  // Switching a tab updates the URL (?tab=<id>) so the address bar reflects the
+  // current section, the page is shareable/bookmarkable, and back/forward work.
+  const selectTab = (id) => {
+    setTab(id);
+    const params = new URLSearchParams(location.search);
+    params.set('tab', id);
+    params.delete('manage');
+    navigate({ pathname: '/admin', search: `?${params.toString()}` }, { replace: false });
+  };
+
   return (
     <div className="space-y-6">
       <Header user={user} roles={roles} />
 
       <NeedsAttention />
 
-      <div className="glass-card p-2 flex gap-2 flex-wrap fade-up" style={{ borderRadius: 16 }}>
-        {TABS.map((t) => (
+      {/* Requirement 1.6: open-failure keeps the user on the list with an error. */}
+      {hubError && (
+        <div
+          role="alert"
+          className="text-sm px-4 py-3 rounded-xl fade-up flex items-center justify-between gap-3"
+          style={{ background: '#fff2ec', color: 'var(--flame-deep)', border: '1px solid var(--flame)' }}
+        >
+          <span>{hubError}</span>
           <button
-            key={t.id}
-            onClick={() => selectTab(t.id)}
-            className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
-            style={active.id === t.id
-              ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
-              : { background: 'transparent', color: 'var(--ink)', border: 'none', cursor: 'pointer' }}
+            onClick={() => setHubError(null)}
+            className="pill-btn text-xs"
+            style={{ cursor: 'pointer' }}
           >
-            {t.label}
+            Dismiss
           </button>
+        </div>
+      )}
+
+      {/* Two distinct navigation groups (Requirements 1.1–1.3) plus the global
+          sections. Each area renders its own labelled tab row so School and
+          Center management read as separate areas. */}
+      <div className="space-y-3 fade-up">
+        {areas.map((area) => (
+          <TabRow
+            key={area.id}
+            label={area.label}
+            sections={area.sections}
+            activeId={active?.id}
+            onSelect={selectTab}
+          />
         ))}
+        {global.length > 0 && (
+          <TabRow
+            label="⚙️ Administration"
+            sections={global}
+            activeId={active?.id}
+            onSelect={selectTab}
+          />
+        )}
       </div>
 
       {/* Read-only roles get a gentle banner so the empty-action UI is clear. */}
-      {!active.manage && !isAdmin && (
+      {active && !active.manage && !isAdmin && (
         <div className="text-xs px-4 py-2 rounded-xl fade-up"
           style={{ background: 'rgba(31,45,61,0.04)', color: 'var(--muted)', border: '1px solid var(--line)' }}>
           You're viewing this section. Your role has read-only access here.
@@ -106,31 +262,70 @@ export default function AdminHome() {
       {/* Role-aware manual for the active section. */}
       {active && <SectionGuide section={active.id} />}
 
+      {/* Requirement 3.1/3.2: a shared operational screen used standalone shows
+          the Schools ⇄ Centers switch; changing it re-targets the screen's data
+          fetches and operating mode (Requirement 3.3). */}
+      {showSwitch && (
+        <div className="flex items-center gap-2 fade-up">
+          <span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>Targeting</span>
+          <InstitutionSwitch value={switchKind} onChange={setSwitchKind} />
+        </div>
+      )}
+
       <Suspense fallback={<Fallback />}>
         {/* ── Management (admin) ── */}
-        {active.id === 'people' && <DatabaseAdmin section="people" />}
-        {active.id === 'countries' && <DatabaseAdmin section="countries" />}
-        {active.id === 'schools' && <DatabaseAdmin section="schools" />}
-        {active.id === 'centers' && <DatabaseAdmin section="centers" />}
-        {active.id === 'grades' && <CenterGrades />}
-        {active.id === 'academics' && <AcademicsAdmin />}
-        {active.id === 'marks' && <MarkEntry />}
-        {active.id === 'gradereport' && <GradesReport />}
-        {active.id === 'promotion' && <Promotion />}
+        {active?.id === 'people' && <DatabaseAdmin section="people" />}
+        {active?.id === 'countries' && <DatabaseAdmin section="countries" />}
+        {active?.id === 'schools' && <DatabaseAdmin section="schools" />}
+        {active?.id === 'centers' && <DatabaseAdmin section="centers" />}
+        {active?.id === 'centerstruct' && <CenterManager />}
+        {active?.id === 'grades' && <CenterGrades institutionType={switchKind} />}
+        {active?.id === 'academics' && <AcademicsAdmin institutionType={switchKind} />}
+        {active?.id === 'marks' && <GradeEntry institutionType={switchKind} />}
+        {active?.id === 'gradereport' && <GradesReport />}
+        {active?.id === 'promotion' && <Promotion />}
         {/* Legacy: old ?tab=database still lands on People. */}
-        {active.id === 'database' && <DatabaseAdmin section="people" />}
-        {active.id === 'users' && <UsersAdmin />}
-        {active.id === 'form' && <FormBuilder />}
-        {active.id === 'applications' && <ApplicationsAdmin />}
-        {active.id === 'logforms' && <LogForms />}
-        {active.id === 'timetables' && <Timetables />}
-        {active.id === 'attendance' && <AttendanceAdmin />}
-        {active.id === 'attreport' && <AttendanceReport />}
+        {active?.id === 'database' && <DatabaseAdmin section="people" />}
+        {active?.id === 'users' && <UsersAdmin />}
+        {active?.id === 'form' && <FormBuilder />}
+        {active?.id === 'applications' && <ApplicationsAdmin />}
+        {active?.id === 'logforms' && <LogForms />}
+        {active?.id === 'followup' && <FollowUpBuilder />}
+        {active?.id === 'timetables' && <Timetables institutionType={switchKind} />}
+        {active?.id === 'attendance' && <AttendanceAdmin />}
+
+        {/* ── Reports area (platform-enhancements-v2 §17/§20.4) ── */}
+        {active?.id === 'attreport' && <AttendanceReport />}
+        {active?.id === 'teamattreport' && <TeamAttendance />}
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
-        {active.id === 'logs' && <LogsView />}
-        {active.id === 'subs' && <Subscriptions />}
+        {active?.id === 'logs' && <LogsView />}
+        {active?.id === 'subs' && <Subscriptions />}
       </Suspense>
+    </div>
+  );
+}
+
+// One labelled row of pill tabs for an area (or the global group).
+function TabRow({ label, sections, activeId, onSelect }) {
+  if (!sections.length) return null;
+  return (
+    <div>
+      <p className="eyebrow mb-1" style={{ color: 'var(--muted)' }}>{label}</p>
+      <div className="glass-card p-2 flex gap-2 flex-wrap" style={{ borderRadius: 16 }}>
+        {sections.map((t) => (
+          <button
+            key={t.id}
+            onClick={() => onSelect(t.id)}
+            className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
+            style={activeId === t.id
+              ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+              : { background: 'transparent', color: 'var(--ink)', border: 'none', cursor: 'pointer' }}
+          >
+            {t.label}
+          </button>
+        ))}
+      </div>
     </div>
   );
 }
