@@ -34,6 +34,8 @@ const Promotion = lazy(() => import('../../components/admin/Promotion.jsx'));
 const TeamAttendance = lazy(() => import('../../components/admin/TeamAttendance.jsx'));
 const FollowUpBuilder = lazy(() => import('../../components/admin/FollowUpBuilder.jsx'));
 const CenterManager = lazy(() => import('../../components/admin/CenterManager.jsx'));
+const PromotionsFlow = lazy(() => import('../../components/admin/PromotionsFlow.jsx'));
+const CenterAttendance = lazy(() => import('../../components/admin/CenterAttendance.jsx'));
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
 // export. News/Activities/Birthdays/Curriculum/Missions/Dashboard are browsed
@@ -279,11 +281,13 @@ export default function AdminHome() {
         {active?.id === 'schools' && <DatabaseAdmin section="schools" />}
         {active?.id === 'centers' && <DatabaseAdmin section="centers" />}
         {active?.id === 'centerstruct' && <CenterManager />}
+        {active?.id === 'centerattendance' && <CenterAttendance />}
         {active?.id === 'grades' && <CenterGrades institutionType={switchKind} />}
         {active?.id === 'academics' && <AcademicsAdmin institutionType={switchKind} />}
         {active?.id === 'marks' && <GradeEntry institutionType={switchKind} />}
         {active?.id === 'gradereport' && <GradesReport />}
         {active?.id === 'promotion' && <Promotion />}
+        {active?.id === 'promotions2' && <PromotionsFlow />}
         {/* Legacy: old ?tab=database still lands on People. */}
         {active?.id === 'database' && <DatabaseAdmin section="people" />}
         {active?.id === 'users' && <UsersAdmin />}

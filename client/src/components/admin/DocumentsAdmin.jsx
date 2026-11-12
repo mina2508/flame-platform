@@ -238,7 +238,7 @@ export default function DocumentsAdmin({ uploadOnly = false, onUploaded }) {
   }, []);
   return (
     <div className="space-y-4">
-      <DocManager title="Curriculum" endpoint="/curriculum-docs" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
+      <DocManager title="Curriculum" endpoint="/curriculum-docs" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} linkMode />
       <DocManager title="Values Classes" endpoint="/values-classes" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
       <DocManager title="Formation" endpoint="/formation" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
     </div>
