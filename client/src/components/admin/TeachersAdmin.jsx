@@ -101,6 +101,19 @@ export default function TeachersAdmin() {
 
   const [showAdd, setShowAdd] = useState(false);
 
+  // Remove a layered school role from a Resident/Priest, reverting them to
+  // their pure base identity (the server preserves `position`, clears
+  // `assignedRole` + schoolId). Admin-only on the server (403 otherwise).
+  async function unassign(t) {
+    try {
+      await api.post(`/people/${t.id}/unassign-role`);
+      toast.success(`${t.fullName} reverted to ${t.position}`);
+      loadTeachers();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not unassign the role.');
+    }
+  }
+
   const inp = "border rounded-xl px-3 py-2 text-sm";
   const schoolsForCountry = fCountry ? schools.filter(s => s.countryId === fCountry) : schools;
 
@@ -176,6 +189,13 @@ export default function TeachersAdmin() {
               <div>
                 <strong className="text-ink text-sm">👩‍🏫 {t.fullName}</strong>
                 <AccountBadge person={t} />
+                {/* Dual-role: when a Resident/Priest also holds a school role,
+                    show their base identity so it's clear they keep it. */}
+                {t.assignedRole && ['Resident', 'Priest'].includes(t.position) && (
+                  <span className="badge text-xs ml-2" style={{ background: 'rgba(31,45,61,0.08)', color: 'var(--ink)' }}>
+                    {t.position} · also {t.assignedRole}
+                  </span>
+                )}
                 <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                   {t.school?.name ? `🏫 ${t.school.name}` : 'Unassigned'}
                   {t.school?.countryRef?.name ? ` · 🌍 ${t.school.countryRef.name}` : ''}
@@ -190,7 +210,16 @@ export default function TeachersAdmin() {
                   </span>
                 )}
               </div>
-              <a href={`/person/${t.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
+              <div className="flex items-center gap-2">
+                {/* Un-assign the school role from a Resident/Priest, reverting
+                    them to their pure base identity. Admin-gated server-side. */}
+                {t.assignedRole && ['Resident', 'Priest'].includes(t.position) && (
+                  <button onClick={() => unassign(t)} className="text-xs font-bold" style={{ color: 'var(--flame)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                    Unassign role
+                  </button>
+                )}
+                <a href={`/person/${t.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
+              </div>
             </div>
           </div>
         ))}
