@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import LocationPicker from './LocationPicker.jsx';
@@ -141,22 +141,35 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
           </form>
           )}
 
-          {/* Search + filter */}
+          {/* Search + searchable country filter (scales to hundreds of countries) */}
           <div className="flex items-center gap-3 flex-wrap">
             <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name, city, region…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
-            <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-              <option value="">All countries</option>
-              {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
+            <CountrySelect countries={countries} value={fCountry} onChange={(id) => { setFCountry(id); setPage(1); }} />
             <span className="badge badge-info text-xs">{total != null ? total : filteredSchools.length} {LBL.count}</span>
           </div>
 
+          {/* No-principal summary: count schools missing a principal so the gap
+              is visible at a glance (role-based-views). Schools only. */}
+          {!isCenter && (() => {
+            const missing = filteredSchools.filter(s => s.hasPrincipal === false).length;
+            return missing > 0 ? (
+              <div className="text-xs px-3 py-2 rounded-xl" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784' }}>
+                ⚠ {missing} {missing === 1 ? 'school has' : 'schools have'} no principal assigned.
+              </div>
+            ) : null;
+          })()}
+
           {/* School list */}
-          {filteredSchools.map(s => (
-            <div key={s.id} className="rounded-xl border bg-white" style={{ borderColor: 'var(--line)' }}>
-              <div className="flex items-center justify-between p-3">
-                <button onClick={() => setExpanded(expanded === s.id ? null : s.id)} className="text-left flex-1" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+          {filteredSchools.map(s => {
+            const noPrincipal = s.hasPrincipal === false; // schools only; centers are null
+            return (
+            <div key={s.id} className="rounded-xl border bg-white" style={{ borderColor: noPrincipal ? '#f3c7a0' : 'var(--line)', background: noPrincipal ? 'linear-gradient(180deg,#fff8ef,#fff)' : '#fff' }}>
+              <div className="flex items-center justify-between p-3 gap-2 flex-wrap">
+                <button onClick={() => setExpanded(expanded === s.id ? null : s.id)} className="text-left flex-1 min-w-[140px]" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
                   <strong className="text-ink">{s.name}</strong>
+                  {noPrincipal && (
+                    <span className="ml-2 text-xs font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '2px 8px' }}>⚠ No principal</span>
+                  )}
                   <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                     {s.city} · {s.classes?.length || 0} {LBL.sub}
                     {s.latitude != null && s.longitude != null ? ' · 📍 located' : ' · 📍 no location'}
@@ -164,6 +177,12 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
                   </span>
                 </button>
                 <div className="flex items-center gap-3 shrink-0">
+                  {/* Quick-fix entry: jump into the hub's Principal module. */}
+                  {noPrincipal && (
+                    <a href={`/admin?tab=schools&manage=${kind}:${s.id}`} className="text-xs font-bold" style={{ color: 'var(--flame-deep)', border: '1px solid var(--flame)', borderRadius: 999, padding: '5px 11px' }}>
+                      Assign principal
+                    </a>
+                  )}
                   {/* Open the single-institution management surface (InstitutionHub)
                       via ?manage=<kind>:<id> (Requirement 1.5). AdminHome reads
                       this param on mount and mounts the hub for this institution.
@@ -179,7 +198,7 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
               </div>
               {expanded === s.id && <SchoolDetail school={s} onChange={load} isCenter={isCenter} />}
             </div>
-          ))}
+          );})}
           {filteredSchools.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>{LBL.empty}</p>}
 
           <Pagination page={page} perPage={perPage} total={total}
@@ -606,5 +625,63 @@ function StudentForm({ classId, onDone, isCenter = false }) {
       )}
       <button className="pill-btn pill-btn-primary text-sm justify-self-start">{isCenter ? '+ Add Learner' : '+ Add Student'}</button>
     </form>
+  );
+}
+
+// Searchable, FLAME-styled country filter. A native <select> is unstyleable and
+// painful at hundreds of countries, so this is a type-ahead popover: a flame-
+// tinted trigger (active state when a country is chosen) + a searchable list.
+function CountrySelect({ countries, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const selected = countries.find((c) => c.id === value) || null;
+  const f = q.trim().toLowerCase();
+  const list = countries.filter((c) => !f || String(c.name).toLowerCase().includes(f));
+
+  const trigStyle = value
+    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: '2px solid transparent' }
+    : { background: '#eaf3fb', color: 'var(--ink)', border: '2px solid var(--sky)' };
+
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => { setOpen((o) => !o); setQ(''); }}
+        className="inline-flex items-center gap-2 font-bold text-sm"
+        style={{ borderRadius: 12, padding: '8px 14px', cursor: 'pointer', ...trigStyle }}>
+        <span style={{ fontSize: '1.05rem' }}>🌍</span>
+        <span className="text-xs font-black uppercase" style={{ letterSpacing: '0.06em', opacity: value ? 0.85 : 1, color: value ? 'rgba(255,255,255,.85)' : 'var(--sky)' }}>Country</span>
+        <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected ? selected.name : 'All countries'}</span>
+        <span style={{ fontSize: '.7em', opacity: .7 }}>▾</span>
+      </button>
+      {open && (
+        <div className="absolute z-30" style={{ top: 'calc(100% + 8px)', left: 0, minWidth: 260, background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.2)', overflow: 'hidden' }}>
+          <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--line)', background: '#faf7f3' }}>
+            <span>🔍</span>
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a country…" className="flex-1 text-sm" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
+          </div>
+          <div style={{ maxHeight: 260, overflowY: 'auto', padding: 6 }}>
+            <button type="button" onClick={() => { onChange(''); setOpen(false); }}
+              className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: value ? 'transparent' : '#fff2ec', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: value ? 600 : 800, color: value ? 'var(--ink)' : 'var(--flame-deep)' }}>
+              🌍 All countries
+            </button>
+            {list.map((c) => (
+              <button key={c.id} type="button" onClick={() => { onChange(c.id); setOpen(false); }}
+                className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: c.id === value ? '#fff2ec' : 'transparent', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: c.id === value ? 800 : 600, color: c.id === value ? 'var(--flame-deep)' : 'var(--ink)' }}>
+                <span style={{ flex: 1 }}>{c.name}</span>
+                {c.id === value && <span style={{ color: 'var(--flame-deep)', fontWeight: 900 }}>✓</span>}
+              </button>
+            ))}
+            {!list.length && <div className="text-sm text-center" style={{ color: 'var(--muted)', padding: 16 }}>No match</div>}
+          </div>
+        </div>
+      )}
+    </div>
   );
 }

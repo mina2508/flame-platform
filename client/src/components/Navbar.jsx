@@ -4,7 +4,7 @@ import { useAuth } from '../lib/auth.jsx';
 import { useI18n } from '../lib/i18n.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import GlobalSearch from './GlobalSearch.jsx';
-import { adminSectionsFor } from '../lib/adminSections.js';
+import { adminAreasFor } from '../lib/adminSections.js';
 import { useClickOutside } from '../lib/useClickOutside.js';
 
 // Everyday browse destinations (former public pages). Capability-gated.
@@ -30,17 +30,17 @@ export default function Navbar() {
   const navigate = useNavigate();
   const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);      // mobile drawer
-  const [moreOpen, setMoreOpen] = useState(false); // desktop overflow
+  const [moreOpen, setMoreOpen] = useState(null); // open area-menu id (desktop)
   const moreRef = useRef(null);                 // dropdown container (button + panel)
   const currentTab = new URLSearchParams(search).get('tab');
 
   // Close the "More ▾" dropdown on an outside pointer press (mouse/touch) or
   // Escape via the shared hook (Req 14.1, 14.2). `moreRef` wraps both the
   // toggle button and the panel, so clicks on either are treated as "inside".
-  useClickOutside(moreOpen, () => setMoreOpen(false), moreRef);
+  useClickOutside(!!moreOpen, () => setMoreOpen(null), moreRef);
 
   // Close the dropdown whenever the route (path or query) changes (Req 14.3).
-  useEffect(() => { setMoreOpen(false); }, [pathname, search]);
+  useEffect(() => { setMoreOpen(null); }, [pathname, search]);
 
   // "My Timetable" — a teacher's own calendar. Shown to teachers/principals
   // (who teach) but not admins (they use the Timetables admin tab).
@@ -72,34 +72,33 @@ export default function Navbar() {
   const hasPanelRole = PANEL_ROLES.some((r) => hasRole(roles, r));
   const isPersonalOnly = !hasPanelRole && (hasRole(roles, 'teacher') || hasRole(roles, 'principal'));
 
-  // One flat, equal list of destinations: browse links + personal tabs + admin.
-  // Personal-only roles omit the admin tab shortcuts entirely.
-  const items = [
+  // Browse + personal "My…" destinations always render inline.
+  const browseItems = [
     ...PUBLIC_LINKS
       .filter((l) => !l.cap || can(roles, l.cap))
       .map((l) => ({ id: l.to, label: t(l.key, l.label), to: l.to, kind: 'link' })),
     ...myLinks.map((l) => ({ ...l, kind: 'link' })),
-    ...(isPersonalOnly
-      ? []
-      : adminSectionsFor(roles, { coordinator: !!user?.coordinator })
-          .map((s) => ({ id: s.id, label: s.label, to: `/admin?tab=${s.id}`, kind: 'tab' }))),
   ];
+
+  // role-based-views: admin-type roles get GROUPED AREA MENUS (School ▾ /
+  // Center ▾ / FLAME Servants ▾ / Administration ▾) instead of a flat "More".
+  // Personal-only roles (teacher/principal) get no admin menus at all.
+  const { areas: adminAreas } = isPersonalOnly
+    ? { areas: [] }
+    : adminAreasFor(roles, { coordinator: !!user?.coordinator });
 
   const isActive = (it) => it.kind === 'link'
     ? pathname === it.to
     : (pathname.startsWith('/admin') && currentTab === it.id);
 
+  const areaActive = (area) => pathname.startsWith('/admin')
+    && area.sections.some((s) => s.id === currentTab);
+
   const linkStyle = (active) => active
     ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff' }
     : { color: 'var(--ink)' };
 
-  // role-based-views Req 3.3 / 4.3 / 5.*: personal-only roles keep every
-  // destination inline (no "More" overflow); all other roles are unchanged.
-  const inlineCap = isPersonalOnly ? items.length : INLINE_MAX;
-  const inline = items.slice(0, inlineCap);
-  const overflow = items.slice(inlineCap);
-
-  function go(to) { setMoreOpen(false); setOpen(false); navigate(to); }
+  function go(to) { setMoreOpen(null); setOpen(false); navigate(to); }
 
   const LangToggle = () => (
     <button onClick={() => setLang(lang === 'en' ? 'fr' : 'en')} className="px-2 py-1.5 rounded-full text-xs font-bold" style={{ color: 'var(--ink)', border: '1px solid var(--line)', background: 'transparent', cursor: 'pointer' }} title="Language">
@@ -120,34 +119,42 @@ export default function Navbar() {
         <span className="font-serif font-bold hidden sm:inline" style={{ background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', letterSpacing: '0.02em' }}>FLAME</span>
       </Link>
 
-      {/* Desktop: flat equal items + overflow */}
-      <nav className="glass-card hidden lg:flex items-center gap-1 px-2 py-1.5" style={{ borderRadius: 999 }}>
-        {inline.map((it) => (
+      {/* Desktop: browse/personal links inline + grouped area dropdown menus */}
+      <nav className="glass-card hidden lg:flex items-center gap-1 px-2 py-1.5" style={{ borderRadius: 999 }} ref={moreRef}>
+        {browseItems.map((it) => (
           <button key={it.id} onClick={() => go(it.to)} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap"
             style={{ border: 'none', cursor: 'pointer', ...linkStyle(isActive(it)) }}>
             {it.label}
           </button>
         ))}
 
-        {overflow.length > 0 && (
-          <div className="relative" ref={moreRef}>
-            <button onClick={() => setMoreOpen((o) => !o)} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap"
-              style={{ border: 'none', cursor: 'pointer', ...linkStyle(overflow.some(isActive)) }}>
-              {t('More ▾')}
+        {adminAreas.map((area) => (
+          <div key={area.id} className="relative">
+            <button onClick={() => setMoreOpen((o) => (o === area.id ? null : area.id))}
+              className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap inline-flex items-center gap-1"
+              style={{ border: 'none', cursor: 'pointer', ...linkStyle(areaActive(area)) }}>
+              {area.label} <span style={{ fontSize: '.7em' }}>▾</span>
             </button>
-            {moreOpen && (
-              <div className="glass-card absolute right-0 mt-2 p-2 w-60 z-50 flex flex-col gap-0.5" style={{ borderRadius: 16, maxHeight: '72vh', overflowY: 'auto' }}>
-                {overflow.map((it) => (
-                  <button key={it.id} onClick={() => go(it.to)}
-                    className="px-3 py-2 rounded-xl text-sm font-bold text-left transition-all"
-                    style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
-                    {it.label}
-                  </button>
+            {moreOpen === area.id && (
+              <div className="glass-card absolute right-0 mt-2 p-2 w-64 z-50 flex flex-col gap-0.5" style={{ borderRadius: 16, maxHeight: '72vh', overflowY: 'auto' }}>
+                {area.groups.map((g) => (
+                  <div key={g.name || '_'}>
+                    {area.groups.length > 1 && g.name && (
+                      <p className="px-3 pt-2 pb-1 text-xs font-black uppercase" style={{ color: 'var(--muted)', letterSpacing: '0.05em' }}>{g.name}</p>
+                    )}
+                    {g.sections.map((s) => (
+                      <button key={s.id} onClick={() => go(`/admin?tab=${s.id}`)}
+                        className="px-3 py-2 rounded-xl text-sm font-bold text-left transition-all w-full"
+                        style={(pathname.startsWith('/admin') && currentTab === s.id) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                        {s.label}
+                      </button>
+                    ))}
+                  </div>
                 ))}
               </div>
             )}
           </div>
-        )}
+        ))}
 
         <GlobalSearch />
         <button onClick={() => { logout(); navigate('/login'); }} className="px-3 py-1.5 rounded-full text-sm font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>{t('nav.logout', 'Logout')}</button>
@@ -160,15 +167,37 @@ export default function Navbar() {
         <span className="text-xl">{open ? '✕' : '☰'}</span>
       </button>
 
-      {/* Mobile drawer: the same flat list */}
+      {/* Mobile drawer: browse links + expandable area groups */}
       {open && (
-        <nav className="glass-card lg:hidden absolute top-16 right-0 flex flex-col gap-1 p-3 w-64 z-50" style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
-          {items.map((it) => (
+        <nav className="glass-card lg:hidden absolute top-16 right-0 flex flex-col gap-1 p-3 w-72 z-50" style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
+          {browseItems.map((it) => (
             <button key={it.id} onClick={() => go(it.to)} className="px-3 py-2 rounded-xl text-sm font-bold text-left"
               style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
               {it.label}
             </button>
           ))}
+
+          {adminAreas.map((area) => (
+            <div key={area.id}>
+              <button onClick={() => setMoreOpen((o) => (o === area.id ? null : area.id))}
+                className="px-3 py-2 rounded-xl text-sm font-bold text-left w-full flex items-center justify-between"
+                style={areaActive(area) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                <span>{area.label}</span><span style={{ fontSize: '.7em' }}>{moreOpen === area.id ? '▲' : '▼'}</span>
+              </button>
+              {moreOpen === area.id && (
+                <div className="flex flex-col gap-0.5 mt-1 mb-1" style={{ marginLeft: 10, paddingLeft: 8, borderLeft: '2px solid var(--line)' }}>
+                  {area.sections.map((s) => (
+                    <button key={s.id} onClick={() => go(`/admin?tab=${s.id}`)}
+                      className="px-3 py-2 rounded-xl text-sm font-semibold text-left"
+                      style={(pathname.startsWith('/admin') && currentTab === s.id) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
+                      {s.label}
+                    </button>
+                  ))}
+                </div>
+              )}
+            </div>
+          ))}
+
           <div className="h-px my-1" style={{ background: 'var(--line)' }} />
           <button onClick={() => { logout(); navigate('/login'); setOpen(false); }} className="px-3 py-2 rounded-xl text-sm font-bold text-left" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>{t('nav.logout', 'Logout')}</button>
           <button onClick={() => setLang(lang === 'en' ? 'fr' : 'en')} className="px-3 py-2 rounded-xl text-sm font-bold text-left" style={{ color: 'var(--ink)', border: 'none', background: 'none', cursor: 'pointer' }}>{lang === 'en' ? 'Français' : 'English'}</button>
