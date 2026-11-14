@@ -68,7 +68,12 @@ export default function UsersAdmin() {
     // Support both shapes (paginated object or plain array for back-compat).
     if (Array.isArray(u)) { setUsers(u); setTotal(null); }
     else { setUsers(u.items || []); setTotal(u.total ?? null); }
-    setSchools(s); setCountries(co);
+    // /schools (and occasionally /countries) may return a paginated object
+    // `{items,...}` rather than a bare array; normalize so the later
+    // `schools.find(...)` / `countries.find(...)` never run on a non-array
+    // (the "R.find is not a function" crash).
+    setSchools(Array.isArray(s) ? s : (s?.items || []));
+    setCountries(Array.isArray(co) ? co : (co?.items || []));
   }
   useEffect(() => { load(); }, [page, perPage, fRole]);
   useListRefresh(() => load());
