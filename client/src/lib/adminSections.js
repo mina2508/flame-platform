@@ -91,8 +91,10 @@ export function adminSectionsFor(roles, opts) {
   // role-based-views Req 9: recording team-member attendance needs admin or the
   // Coordinator flag (passed via opts); viewing the report follows the capability.
   const coordinator = !!(opts && opts.coordinator);
+  // Recording AND viewing the team-member report are both restricted to Admin
+  // and a Coordinator-flagged Team Member — no one else (updated rule).
   const canRecordTeamAtt = isAdmin || (hasRole(roles, 'team_member') && coordinator);
-  const canViewTeamAtt = can(roles, 'viewTeamAttendance');
+  const canViewTeamAtt = canRecordTeamAtt;
 
   return [
     // ── 🏫 School area ── (Manage then Reports; labels are short since the area implies context)

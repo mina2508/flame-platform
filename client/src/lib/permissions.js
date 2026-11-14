@@ -67,11 +67,11 @@ const CAPS = {
   markAttendance: { admin: true, viewer: false, team_member: false, resident: 'own', priest: 'own', principal: 'own', teacher: 'own' },
   viewAttendance: { admin: 'all', viewer: false, team_member: 'all', resident: 'own', priest: 'own', principal: 'own', teacher: 'own' },
 
-  // ── Team-member attendance (role-based-views Req 9) ──
-  // Viewing the report: admin + team_member + resident/priest. Recording is
-  // gated by the Coordinator flag — see canRecordTeamAttendance() below; the
-  // 'coordinator' sentinel here means "only with the flag".
-  viewTeamAttendance:   { admin: 'all', viewer: false, team_member: 'all', resident: 'own', priest: 'own', principal: false, teacher: false },
+  // ── Team-member attendance (role-based-views, updated) ──
+  // BOTH recording and viewing the report are restricted to Admin and a Team
+  // Member with the Coordinator flag — no one else. The 'coordinator' sentinel
+  // means "only with the flag"; refine with canRecordTeamAttendance().
+  viewTeamAttendance:   { admin: true, viewer: false, team_member: 'coordinator', resident: false, priest: false, principal: false, teacher: false },
   recordTeamAttendance: { admin: true, viewer: false, team_member: 'coordinator', resident: false, priest: false, principal: false, teacher: false },
 
   // ── Admin-only management ──
