@@ -1,13 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
 
 // Grades report & analysis (SCHOOLS). Class × subjects grid of pass/fail +
 // per-subject averages & pass %, each student's weighted accumulative % and
-// at-risk flag, with PDF export.
+// at-risk flag, with PDF export. A Country filter scopes the school picker so
+// you report on one school at a time rather than all schools at once.
 const colour = (p) => (p == null ? 'var(--muted)' : p >= 75 ? '#1a7f4b' : p >= 50 ? '#b26a00' : '#b4231e');
 
 export default function GradesReport() {
+  const [countries, setCountries] = useState([]);
+  const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
   const [classes, setClasses] = useState([]);
@@ -24,11 +27,18 @@ export default function GradesReport() {
   const st = { borderColor: 'var(--line)' };
 
   useEffect(() => {
-    api.get('/schools', { params: { paged: 0 } }).then((r) => {
-      const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
-      setSchools(items); if (items[0] && !schoolId) setSchoolId(items[0].id);
-    }).catch(() => {});
+    cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => setCountries([]));
   }, []);
+
+  useEffect(() => {
+    const params = { paged: 0 };
+    if (countryId) params.countryId = countryId;
+    api.get('/schools', { params }).then((r) => {
+      const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
+      setSchools(items);
+      setSchoolId(items[0] ? items[0].id : '');
+    }).catch(() => { setSchools([]); setSchoolId(''); });
+  }, [countryId]);
 
   useEffect(() => {
     setClasses([]); setClassId(''); setYears([]); setYearId(''); setSemesterId(''); setData(null);
@@ -75,6 +85,11 @@ export default function GradesReport() {
       <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
         <h3 className="font-serif text-ink text-lg">Grades report &amp; analysis</h3>
         <div className="flex items-end gap-3 flex-wrap">
+          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Country</span>
+            <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
+              <option value="">All countries</option>
+              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></label>
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">School</span>
             <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
               {schools.length === 0 && <option value="">No schools</option>}

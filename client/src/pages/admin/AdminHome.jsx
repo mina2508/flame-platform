@@ -32,7 +32,9 @@ const AcademicsAdmin = lazy(() => import('../../components/admin/AcademicsAdmin.
 const GradeEntry = lazy(() => import('../../components/admin/GradeEntry.jsx'));
 const GradesReport = lazy(() => import('../../components/admin/GradesReport.jsx'));
 const Promotion = lazy(() => import('../../components/admin/Promotion.jsx'));
-const TeamAttendance = lazy(() => import('../../components/admin/TeamAttendance.jsx'));
+const ServantsAdmin = lazy(() => import('../../components/admin/ServantsAdmin.jsx'));
+const ServantAttendance = lazy(() => import('../../components/admin/ServantAttendance.jsx'));
+const ServantAttendanceReport = lazy(() => import('../../components/admin/ServantAttendanceReport.jsx'));
 const FollowUpBuilder = lazy(() => import('../../components/admin/FollowUpBuilder.jsx'));
 const CenterManager = lazy(() => import('../../components/admin/CenterManager.jsx'));
 const CenterAttendance = lazy(() => import('../../components/admin/CenterAttendance.jsx'));
@@ -298,9 +300,15 @@ export default function AdminHome() {
         {active?.id === 'centertimetables' && <Timetables institutionType="education_center" />}
         {active?.id === 'attendance' && <AttendanceAdmin />}
 
+        {/* ── FLAME Servants Management area: list + attendance + report (servants only) ── */}
+        {active?.id === 'servants' && <ServantsAdmin />}
+        {active?.id === 'servantattendance' && <ServantAttendance />}
+        {active?.id === 'servantreport' && <ServantAttendanceReport />}
+
         {/* ── Reports area (platform-enhancements-v2 §17/§20.4) ── */}
         {active?.id === 'attreport' && <AttendanceReport />}
-        {active?.id === 'teamattreport' && <TeamAttendance />}
+        {/* Legacy id kept: the old Team Member report now resolves to the servant report. */}
+        {active?.id === 'teamattreport' && <ServantAttendanceReport />}
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
         {active?.id === 'logs' && <LogsView />}

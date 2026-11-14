@@ -20,6 +20,10 @@ export const AREA_CENTER = 'centerMgmt';
 // it has no target `kind`; each entry is gated by its own report-view
 // permission and the area hides entirely when none are permitted (Req 17.3/17.4).
 export const AREA_REPORTS = 'reports';
+// FLAME Servants Management: a dedicated admin area for the Servant people
+// (added in the Servants list). Holds the servants list, daily attendance
+// recording, and the servant-only attendance report. Not institution-specific.
+export const AREA_SERVANTS = 'servants';
 
 // The institution kind each area targets for its list + shared screens. The
 // Reports area is cross-institution and intentionally has no kind.
@@ -36,7 +40,8 @@ export const AREA_KIND = {
 export const REPORT_ENTRIES = [
   { id: 'gradereport',   label: '📈 Grades Report',          cap: 'viewAttendance' },
   { id: 'attreport',     label: '🧮 Attendance Report',      cap: 'viewAttendance' },
-  { id: 'teamattreport', label: '🧑\u200d🤝\u200d🧑 Team Member Report', cap: 'seeReports' },
+  // The servant (team-member) attendance report now lives in the FLAME Servants
+  // Management area, scoped to servants only — not under generic Reports.
 ];
 
 // Legacy `?tab=` ids that used to exist before the School/Center restructure.
@@ -70,9 +75,12 @@ const LEGACY_TAB_IDS = {
   attendancereports: 'attreport',
   'attendance-report': 'attreport',
   reports: 'gradereport',
-  teamattendance: 'teamattreport',
-  'team-attendance': 'teamattreport',
-  teamattendancereport: 'teamattreport',
+  // The team-member report moved into the FLAME Servants area and was renamed.
+  teamattendance: 'servantattreport',
+  'team-attendance': 'servantattreport',
+  teamattendancereport: 'servantattreport',
+  teamattreport: 'servantattreport',
+  servants: 'servantslist',
 };
 
 // Resolve a (possibly legacy) tab id to the canonical screen id in use today.
@@ -107,10 +115,16 @@ export function adminSectionsFor(roles) {
     { id: 'centerattendance', label: '🧮 Center Attendance',   group: AREA_CENTER, show: can(roles, 'markAttendance'),     manage: true },
     { id: 'grades',         label: '🏅 Center Grades',         group: AREA_CENTER, show: can(roles, 'markAttendance'),     manage: true },
 
+    // ── FLAME Servants Management area: servant list + attendance + reports ──
+    { id: 'servants',          label: '🙏 Servants',            group: AREA_SERVANTS, show: isAdmin,                        manage: true },
+    { id: 'servantattendance', label: '🧮 Take Attendance',     group: AREA_SERVANTS, show: can(roles, 'markAttendance'),   manage: true },
+    { id: 'servantreport',     label: '📊 Attendance Reports',  group: AREA_SERVANTS, show: can(roles, 'seeReports') || can(roles, 'viewAttendance'), manage: false },
+
     // ── Reports area (platform-enhancements-v2 §17/§20.4) ──
-    // Grades, Attendance, and Team Member reports grouped together. Each entry
-    // is shown iff its own report-view permission passes; the area as a whole
-    // is hidden when none are permitted (handled by adminAreasFor).
+    // Grades and Attendance reports grouped together. Each entry is shown iff
+    // its own report-view permission passes; the area as a whole is hidden when
+    // none are permitted (handled by adminAreasFor). The servant/team report
+    // moved into the FLAME Servants area above.
     ...REPORT_ENTRIES.map((e) => ({ id: e.id, label: e.label, group: AREA_REPORTS, show: can(roles, e.cap) })),
 
     // ── Global sections (not institution-specific) ──
@@ -142,6 +156,9 @@ export function adminAreasFor(roles) {
     areas: [
       { id: AREA_SCHOOL,  label: '🏫 School Management',    kind: AREA_KIND[AREA_SCHOOL], sections: inArea(AREA_SCHOOL) },
       { id: AREA_CENTER,  label: '🎓 Center Management',    kind: AREA_KIND[AREA_CENTER], sections: inArea(AREA_CENTER) },
+      // FLAME Servants Management: servant list + attendance + reports, servants
+      // only. Cross-institution (no `kind`). Dropped by the filter when empty.
+      { id: AREA_SERVANTS, label: '🙏 FLAME Servants',      sections: inArea(AREA_SERVANTS) },
       // Reports is cross-institution (no `kind`). It only appears when at least
       // one report entry is permitted; `.filter` below drops it otherwise, which
       // is exactly the "hide the area when none permitted" rule (Req 17.3/17.4).

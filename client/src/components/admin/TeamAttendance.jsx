@@ -13,15 +13,21 @@ import { can } from '../../lib/permissions.js';
 const TEAM_STATUSES = ['present', 'absent', 'excused'];
 const today = () => new Date().toISOString().slice(0, 10);
 
-export default function TeamAttendance() {
+// `view` selects which part of the FLAME Servants screen to render:
+//   'record'  → the daily take-attendance panel only
+//   'report'  → the date-range report only
+//   'both'    → both (default)
+export default function TeamAttendance({ view = 'both' }) {
   const { user } = useAuth();
   const roles = user?.roles || [];
   // Req 20.5: only show the record action when the role may record team
   // attendance. 'markAttendance' is the capability that backs CAN_MARK_TEAM_ATTENDANCE.
   const canRecord = can(roles, 'markAttendance');
+  const showRecord = view === 'record' || view === 'both';
+  const showReport = view === 'report' || view === 'both';
 
   const [date, setDate] = useState(today());
-  const [people, setPeople] = useState([]);       // team members (residents/priests/servants/workers)
+  const [people, setPeople] = useState([]);       // servants (position = 'Servant')
   const [status, setStatus] = useState({});        // personId -> status
   const [note, setNote] = useState({});            // personId -> note
   const [existing, setExisting] = useState({});     // personId -> record (already recorded for the date)
@@ -35,14 +41,13 @@ export default function TeamAttendance() {
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
-  // Load team members once. Team members are the non-student, non-teacher staff
-  // the platform tracks (residents/priests/servants/workers). We list all
-  // People and keep those with a team-ish position.
+  // FLAME Servants only: this area tracks attendance for the Servant people
+  // added in the People tab (position = 'Servant'). Fetch servants directly so
+  // the list never includes other staff.
   useEffect(() => {
-    api.get('/people', { params: { perPage: 500 } }).then((r) => {
+    api.get('/people', { params: { type: 'Servant', perPage: 500 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
-      const team = items.filter((p) => ['Resident', 'Priest', 'Servant', 'Worker'].includes(p.position));
-      setPeople(team);
+      setPeople(items);
     }).catch(() => setPeople([]));
   }, []);
 
@@ -97,13 +102,13 @@ export default function TeamAttendance() {
   return (
     <div className="space-y-4">
       {/* Daily recording — hidden entirely when the role can't record (Req 20.5). */}
-      {canRecord && (
+      {showRecord && canRecord && (
         <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div>
-              <h3 className="font-serif text-ink text-lg">Record team attendance</h3>
+              <h3 className="font-serif text-ink text-lg">Record servant attendance</h3>
               <p className="text-sm" style={{ color: 'var(--muted)' }}>
-                One record per team member per day. Already-recorded members are locked for the day.
+                One record per servant per day. Already-recorded servants are locked for the day.
               </p>
             </div>
             <label className="flex flex-col gap-1">
@@ -113,7 +118,7 @@ export default function TeamAttendance() {
           </div>
 
           {people.length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>No team members found.</p>
+            <p className="text-sm" style={{ color: 'var(--muted)' }}>No servants found. Add them in the People tab (position = Servant).</p>
           ) : (
             <div className="space-y-2">
               {people.map((p) => {
@@ -160,9 +165,10 @@ export default function TeamAttendance() {
       )}
 
       {/* Range report — available to viewers. */}
+      {showReport && (
       <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 20 }}>
         <div className="flex items-end gap-3 flex-wrap">
-          <h3 className="font-serif text-ink text-lg flex-1">Team attendance report</h3>
+          <h3 className="font-serif text-ink text-lg flex-1">Servant attendance report</h3>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">From</span>
             <input type="date" className={inp} style={st} value={from} onChange={(e) => setFrom(e.target.value)} />
@@ -180,7 +186,7 @@ export default function TeamAttendance() {
             <table style={{ borderCollapse: 'collapse', width: '100%' }}>
               <thead>
                 <tr>
-                  {['Date', 'Member', 'Status', 'Note', 'Corrected'].map((h) => (
+                  {['Date', 'Servant', 'Status', 'Note', 'Corrected'].map((h) => (
                     <th key={h} style={{ textAlign: 'left', padding: '8px 10px', fontSize: '0.72rem', textTransform: 'uppercase', color: 'var(--muted)', borderBottom: '1px solid var(--line)' }}>{h}</th>
                   ))}
                 </tr>
@@ -200,6 +206,7 @@ export default function TeamAttendance() {
           </div>
         )}
       </div>
+      )}
     </div>
   );
 }
