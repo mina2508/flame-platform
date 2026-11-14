@@ -92,7 +92,6 @@ export function adminSectionsFor(roles) {
     { id: 'academics',    label: '📚 School Academics',        group: AREA_SCHOOL, show: isAdmin,                          manage: true },
     { id: 'marks',        label: '✏️ Grade Entry',             group: AREA_SCHOOL, show: can(roles, 'markAttendance'),     manage: true },
     { id: 'promotion',    label: '⬆️ Promotion',               group: AREA_SCHOOL, show: isAdmin,                          manage: true },
-    { id: 'promotions2',  label: '⬆️ Promotions (new)',        group: AREA_SCHOOL, show: isAdmin,                          manage: true },
 
     // ── Center Management area: centers list + center-scoped shared screens ──
     { id: 'centers',      label: '🎓 Education Centers',       group: AREA_CENTER, show: isAdmin,                          manage: true },
