@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 
 // Timetable UI builder (spec: student-attendance). A dropdown-driven
@@ -24,6 +24,8 @@ const emptyRow = () => ({ classId: '', day: 1, period: 1, subject: '', teacherId
 export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '', institutionType = 'school' } = {}) {
   const preScoped = !!scopedSchoolId;
   const isCenter = institutionType === 'education_center';
+  const [countries, setCountries] = useState([]);
+  const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
   const [classes, setClasses] = useState([]);
@@ -52,16 +54,24 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
     // Pre-scoped inside the hub: lock onto the given institution and skip the
     // list fetch that only feeds the (now hidden) picker.
     if (preScoped) { setSchoolId(scopedSchoolId); return; }
-    // Standalone: target the kind set by the Schools ⇄ Centers switch so the
-    // picker only offers institutions of that kind (Requirement 3.3).
-    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
+    // Standalone: target the institution kind, scoped to the chosen country so
+    // the picker isn't flooded with every school/center at once.
+    const params = { kind: institutionType, paged: 0 };
+    if (countryId) params.countryId = countryId;
+    api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       if (items[0]) setSchoolId(items[0].id);
       else setSchoolId('');
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preScoped, scopedSchoolId, institutionType]);
+  }, [preScoped, scopedSchoolId, institutionType, countryId]);
+
+  // Load the country list once for the filter (skipped when pre-scoped).
+  useEffect(() => {
+    if (preScoped) return;
+    cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => setCountries([]));
+  }, [preScoped]);
 
   useEffect(() => {
     setClasses([]); setTeachers([]);
@@ -135,6 +145,12 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
           hidden (the hub already targets one institution of one kind). */}
       {!preScoped && (
         <div className="flex items-center gap-2 flex-wrap">
+          {/* Country filter scopes the institution picker to one country. */}
+          <label className="text-sm font-bold text-ink">Country</label>
+          <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
+            <option value="">All countries</option>
+            {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
           <label className="text-sm font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</label>
           <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
             {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { capScope } from '../../lib/permissions.js';
 import { toast, confirmDialog } from '../Notify.jsx';
@@ -43,6 +43,8 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
   const isCenter = institutionType === 'education_center';
   const preScoped = !!scopedSchoolId;
 
+  const [countries, setCountries] = useState([]);
+  const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
   const [csv, setCsv] = useState('');
@@ -54,6 +56,12 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
   const [err, setErr] = useState('');
   const fileRef = useRef(null);
 
+  // Load the country list once for the filter (skipped when pre-scoped in the hub).
+  useEffect(() => {
+    if (preScoped) return;
+    cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => setCountries([]));
+  }, [preScoped]);
+
   useEffect(() => {
     // Pre-scoped inside the hub: lock onto the given institution and skip the
     // list fetch that only feeds the (now hidden) picker.
@@ -61,17 +69,20 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
     // Optional deep-link: /admin?tab=timetables&school=<id> preselects a school
     // (used by the "Edit rows" action on the timetable detail page).
     const preselect = new URLSearchParams(window.location.search).get('school');
-    // Target the kind set by the switch: centers vs schools (Requirement 3.3).
-    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
+    // Fetch the institutions of this kind, scoped to the selected country when
+    // one is chosen so the picker isn't flooded with every school/center.
+    const params = { kind: institutionType, paged: 0 };
+    if (countryId) params.countryId = countryId;
+    api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       if (preselect && items.some((s) => s.id === preselect)) setSchoolId(preselect);
       else if (items[0]) setSchoolId(items[0].id);
       else setSchoolId('');
     }).catch(() => {});
-    // Re-fetch whenever the switch flips the targeted institution kind.
+    // Re-fetch whenever the institution kind or the country filter changes.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [institutionType, preScoped, scopedSchoolId]);
+  }, [institutionType, countryId, preScoped, scopedSchoolId]);
 
   function loadList(sid) {
     if (!sid) { setList([]); return; }
@@ -173,6 +184,13 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
 
         {!preScoped && (
           <div className="flex items-center gap-2 flex-wrap">
+            {/* Country filter: scope the institution picker to one country so
+                it isn't flooded with every school/center at once. */}
+            <label className="text-sm font-bold text-ink">Country</label>
+            <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
+              <option value="">All countries</option>
+              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select>
             <label className="text-sm font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</label>
             <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
               {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
