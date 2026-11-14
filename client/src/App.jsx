@@ -23,6 +23,7 @@ const WorldMap = lazy(() => import('./pages/public/WorldMap.jsx'));
 const Missions = lazy(() => import('./pages/public/Missions.jsx'));
 const MyTimetable = lazy(() => import('./pages/public/MyTimetable.jsx'));
 const MySchools = lazy(() => import('./pages/public/MySchools.jsx'));
+const MySchool = lazy(() => import('./pages/public/MySchool.jsx'));
 const MyClasses = lazy(() => import('./pages/public/MyClasses.jsx'));
 const MyStudents = lazy(() => import('./pages/public/MyStudents.jsx'));
 const MySubjects = lazy(() => import('./pages/public/MySubjects.jsx'));
@@ -87,9 +88,11 @@ function GatedApp() {
               <Route path="/missions" element={<Missions />} />
               <Route path="/my-timetable" element={<MyTimetable />} />
               <Route path="/my-schools" element={<MySchools />} />
+              <Route path="/my-school/:id" element={<MySchool />} />
               <Route path="/my-classes" element={<MyClasses />} />
               <Route path="/my-students" element={<MyStudents />} />
               <Route path="/my-subjects" element={<MySubjects />} />
+              <Route path="/my-curriculum" element={<Curriculum />} />
               {/* Already signed in — login/reset just send you home. */}
               <Route path="/login" element={<Navigate to="/" replace />} />
               <Route path="/admin/reset" element={<ResetPassword />} />

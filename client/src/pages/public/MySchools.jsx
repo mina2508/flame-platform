@@ -38,7 +38,7 @@ export default function MySchools() {
       ) : (
         <div className="grid gap-3" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))' }}>
           {schools.map((s) => (
-            <a key={s.id} href={`/school/${s.id}`} className="glass-card p-5 fade-up block" style={{ borderRadius: 18, textDecoration: 'none' }}>
+            <a key={s.id} href={`/my-school/${s.id}`} className="glass-card p-5 fade-up block" style={{ borderRadius: 18, textDecoration: 'none' }}>
               <div className="flex items-center gap-2 mb-1">
                 <span style={{ fontSize: '1.3rem' }}>{s.isCenter ? '🎓' : '🏫'}</span>
                 <h3 className="font-serif text-ink text-lg">{s.name}</h3>

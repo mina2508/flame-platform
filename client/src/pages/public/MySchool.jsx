@@ -1,0 +1,296 @@
+// MySchool — the focused, role-scoped single-school workspace for non-admin
+// staff (teacher, principal, resident, priest). Reached from "My Schools"
+// (/my-school/:id). It reuses the shared operational screens pre-scoped to this
+// school, with the tab set and edit rights decided per role (role-based-views
+// Req 3–6). Admins never see this — they use the full admin hub.
+//
+// Responsive (Req 10): mobile-first. Header/stats stack; the tab strip scrolls
+// horizontally on narrow screens; embedded screens keep their own responsive
+// behavior (no fixed-width wrappers).
+import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { useParams, useNavigate } from 'react-router-dom';
+import { api } from '../../api/client.js';
+import { useAuth } from '../../lib/auth.jsx';
+import { useI18n } from '../../lib/i18n.jsx';
+import { hasRole } from '../../lib/permissions.js';
+import BackButton from '../../components/ui/BackButton.jsx';
+
+const Timetables = lazy(() => import('../../components/admin/Timetables.jsx'));
+const AttendanceAdmin = lazy(() => import('../../components/admin/AttendanceAdmin.jsx'));
+const GradeEntry = lazy(() => import('../../components/admin/GradeEntry.jsx'));
+const CenterGrades = lazy(() => import('../../components/admin/CenterGrades.jsx'));
+const AcademicsAdmin = lazy(() => import('../../components/admin/AcademicsAdmin.jsx'));
+const LogForms = lazy(() => import('../../components/admin/LogForms.jsx'));
+
+const isCenterKind = (k) => k === 'education_center';
+
+// Per-role tab set with an `edit` hint (edit hint is informational; the embedded
+// screens enforce permissions themselves). role-based-views Req 3.5–3.8 (teacher),
+// Req 4.5–4.7 (principal), Req 5.5–5.6 (resident/priest), Req 6.3 (dual principal).
+function tabsForRole({ base, layer }) {
+  if (base === 'teacher') {
+    return [
+      { id: 'overview', label: '📋 Details', edit: false },
+      { id: 'classes', label: '🏫 Classes', edit: false },
+      { id: 'timetable', label: '📅 Timetable', edit: false },
+      { id: 'attendance', label: '🧮 Attendance', edit: true },
+      { id: 'grades', label: '🏅 Grades / Marks', edit: true },
+      { id: 'curriculum', label: '📚 My Curriculum', edit: false },
+    ];
+  }
+  if (base === 'principal') {
+    return [
+      { id: 'overview', label: '📋 Details', edit: false },
+      { id: 'classes', label: '🏫 Classes', edit: false },
+      { id: 'students', label: '🎒 Students', edit: false },
+      { id: 'timetable', label: '📅 Timetable', edit: false },
+      { id: 'attendance', label: '🧮 Attendance', edit: true },
+      { id: 'grades', label: '🏅 Grades', edit: false },
+      { id: 'visitation', label: '🔎 Classroom Visitation', edit: true },
+    ];
+  }
+  // resident / priest — full operational workspace (union with a principal
+  // layer appends Classroom Visitation).
+  const tabs = [
+    { id: 'overview', label: '📋 Details', edit: false },
+    { id: 'classes', label: '🏫 Classes', edit: false },
+    { id: 'students', label: '🎒 Students', edit: true },
+    { id: 'timetable', label: '📅 Timetable', edit: true },
+    { id: 'attendance', label: '🧮 Attendance', edit: true },
+    { id: 'grades', label: '🏅 Grades', edit: true },
+    { id: 'curriculum', label: '📚 Curriculum', edit: true },
+  ];
+  if (layer === 'principal') tabs.push({ id: 'visitation', label: '🔎 Classroom Visitation', edit: true });
+  return tabs;
+}
+
+// Resolve the user's base role (for the tab set) and any layered school role.
+function resolveRoles(roles, person) {
+  const base = hasRole(roles, 'resident') ? 'resident'
+    : hasRole(roles, 'priest') ? 'priest'
+    : hasRole(roles, 'principal') ? 'principal'
+    : 'teacher';
+  // assignedRole (dual-role layer) comes from the person record when present.
+  const assigned = String(person?.assignedRole || '').toLowerCase();
+  const layer = (assigned === 'principal' || assigned === 'teacher') ? assigned : null;
+  return { base, layer };
+}
+
+export default function MySchool() {
+  const { id } = useParams();
+  const navigate = useNavigate();
+  const { t } = useI18n();
+  const { user } = useAuth();
+  const roles = user?.roles || [];
+
+  const [inst, setInst] = useState(null);
+  const [error, setError] = useState('');
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState('overview');
+
+  useEffect(() => {
+    let active = true;
+    setLoading(true); setError('');
+    api.get(`/schools/${id}`)
+      .then((r) => { if (active) setInst(r.data); })
+      .catch((e) => {
+        if (!active) return;
+        setError(e.response?.status === 404 ? t('This school no longer exists.') : t("Couldn't load this school."));
+      })
+      .finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
+  }, [id, t]);
+
+  const kind = inst?.kind || 'school';
+  const center = isCenterKind(kind);
+  const { base, layer } = useMemo(() => resolveRoles(roles, user?.person), [roles, user]);
+  const tabs = useMemo(() => tabsForRole({ base, layer }), [base, layer]);
+
+  useEffect(() => {
+    if (!tabs.some((m) => m.id === tab)) setTab('overview');
+    /* eslint-disable-next-line */
+  }, [tabs]);
+
+  if (loading) return <div className="flex items-center justify-center py-16"><span className="flame-spinner" /></div>;
+  if (error) return (
+    <div className="max-w-4xl mx-auto">
+      <BackButton onClick={() => navigate('/my-schools')} label={t('Back to my schools')} />
+      <div className="glass-card p-6 text-center mt-4" style={{ borderRadius: 20, color: 'var(--danger)' }}>{error}</div>
+    </div>
+  );
+  if (!inst) return null;
+
+  return (
+    <div className="max-w-5xl mx-auto space-y-4 fade-up">
+      <BackButton onClick={() => navigate('/my-schools')} label={t('Back to my schools')} />
+      <Header inst={inst} center={center} />
+
+      {/* Tab strip — wraps on desktop, scrolls horizontally on mobile. */}
+      <div className="glass-card p-2 flex gap-2 overflow-x-auto sm:flex-wrap" style={{ borderRadius: 16 }}>
+        {tabs.map((m) => (
+          <button
+            key={m.id}
+            onClick={() => setTab(m.id)}
+            className="px-4 py-2 rounded-xl text-sm font-bold transition-all whitespace-nowrap shrink-0"
+            style={tab === m.id
+              ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+              : { background: 'transparent', color: 'var(--ink)', border: '1px solid var(--line)', cursor: 'pointer' }}
+          >
+            {m.label}
+          </button>
+        ))}
+      </div>
+
+      <Suspense fallback={<div className="flex items-center justify-center py-10"><span className="flame-spinner" /></div>}>
+        <TabBody tab={tab} inst={inst} kind={kind} center={center} base={base} setTab={setTab} />
+      </Suspense>
+    </div>
+  );
+}
+
+function Header({ inst, center }) {
+  const classes = inst.classes || [];
+  const people = inst.people || [];
+  const studentCount = classes.reduce((n, cls) => n + (cls.students?.length || 0), 0);
+  const location = [inst.city, inst.region, inst.countryRef?.name].filter(Boolean).join(', ');
+  const stats = [
+    { label: center ? 'Courses' : 'Classes', value: classes.length },
+    { label: center ? 'Learners' : 'Students', value: studentCount },
+    { label: 'People', value: people.length },
+  ];
+  return (
+    <div className="glass-card p-5" style={{ borderRadius: 20 }}>
+      <div className="flex items-start gap-3 flex-wrap">
+        <div className="flex items-center justify-center shrink-0"
+          style={{ width: 46, height: 46, borderRadius: 12, background: '#fff2ec', border: '1px solid var(--flame)', fontSize: '1.3rem' }}>
+          {center ? '🎓' : '🏫'}
+        </div>
+        <div className="min-w-0">
+          <h2 className="font-serif text-ink" style={{ fontSize: 'clamp(1.2rem, 3vw, 1.7rem)' }}>{inst.name}</h2>
+          {location && <p className="text-sm" style={{ color: 'var(--muted)' }}>{location}</p>}
+        </div>
+      </div>
+      <div className="mt-4 flex gap-2 flex-wrap">
+        {stats.map((s) => (
+          <div key={s.label} className="px-4 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)', flex: '1 1 auto', minWidth: 90 }}>
+            <div className="font-bold text-ink" style={{ fontSize: '1.2rem', lineHeight: 1 }}>{s.value}</div>
+            <div className="text-xs" style={{ color: 'var(--muted)' }}>{s.label}</div>
+          </div>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+function Card({ title, children }) {
+  return (
+    <div className="glass-card p-5" style={{ borderRadius: 18 }}>
+      {title && <h3 className="font-serif text-ink text-lg mb-3">{title}</h3>}
+      {children}
+    </div>
+  );
+}
+
+function Empty({ children }) {
+  return <p className="text-sm" style={{ color: 'var(--muted)' }}>{children}</p>;
+}
+
+// Router for the active tab. Operational screens are mounted pre-scoped to this
+// school; they enforce their own permissions so view-only roles simply can't
+// save (role-based-views Req 10.1/10.2).
+function TabBody({ tab, inst, kind, center, base, setTab }) {
+  const classes = inst.classes || [];
+  const people = inst.people || [];
+
+  switch (tab) {
+    case 'overview': {
+      const rows = [
+        ['Kind', center ? 'Education Center' : 'School'],
+        ['City', inst.city],
+        ['Region', inst.region],
+        ['Country', inst.countryRef?.name],
+        ['Phone', inst.phone],
+        ['Email', inst.email],
+        ['Status', inst.active ? 'Active' : 'Inactive'],
+      ].filter(([, v]) => v !== null && v !== undefined && v !== '');
+      return (
+        <Card title="Details">
+          <dl className="grid gap-2" style={{ gridTemplateColumns: 'minmax(90px, max-content) 1fr' }}>
+            {rows.map(([label, value]) => (
+              <div key={label} className="contents">
+                <dt className="text-xs font-bold" style={{ color: 'var(--muted)', alignSelf: 'center' }}>{label}</dt>
+                <dd className="text-sm text-ink">{value}</dd>
+              </div>
+            ))}
+          </dl>
+        </Card>
+      );
+    }
+
+    case 'classes':
+      return (
+        <Card title={center ? 'Courses' : 'Classes'}>
+          {!classes.length ? <Empty>{`No ${center ? 'courses' : 'classes'} yet.`}</Empty> : (
+            <ul className="flex flex-col gap-2">
+              {classes.map((cls) => (
+                <li key={cls.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl"
+                  style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+                  <a href={`/class/${cls.id}`} className="text-ink font-semibold" style={{ textDecoration: 'none' }}>{cls.name}</a>
+                  <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.students?.length || 0} {center ? 'learners' : 'students'}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </Card>
+      );
+
+    case 'students': {
+      const hasAny = classes.some((c) => (c.students?.length || 0) > 0);
+      return (
+        <Card title={center ? 'Learners' : 'Students'}>
+          {!hasAny && <Empty>{`No ${center ? 'learners' : 'students'} enrolled yet.`}</Empty>}
+          {classes.map((cls) => ((cls.students?.length || 0) > 0 && (
+            <div key={cls.id} className="mb-3">
+              <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{cls.name}</p>
+              <ul className="flex flex-col gap-1">
+                {cls.students.map((st) => (
+                  <li key={st.id} className="text-sm"><a href={`/student/${st.id}`} className="text-ink" style={{ textDecoration: 'none' }}>{st.fullName || st.name}</a></li>
+                ))}
+              </ul>
+            </div>
+          )))}
+        </Card>
+      );
+    }
+
+    case 'timetable':
+      return <div className="glass-card p-4" style={{ borderRadius: 18 }}><Timetables schoolId={inst.id} institutionType={kind} /></div>;
+
+    case 'attendance':
+      return <div className="glass-card p-4" style={{ borderRadius: 18 }}><AttendanceAdmin schoolId={inst.id} institutionType={kind} onGotoTimetable={() => setTab('timetable')} /></div>;
+
+    case 'grades':
+      return (
+        <div className="glass-card p-4" style={{ borderRadius: 18 }}>
+          {center ? <CenterGrades schoolId={inst.id} institutionType={kind} /> : <GradeEntry schoolId={inst.id} institutionType={kind} />}
+        </div>
+      );
+
+    case 'curriculum':
+      // role-based-views Req 3.8: teachers get a subject-filtered curriculum;
+      // residents/priests get the full academics/curriculum view. AcademicsAdmin
+      // is pre-scoped; the subject filter applies for teachers via subjectScope.
+      return (
+        <div className="glass-card p-4" style={{ borderRadius: 18 }}>
+          <AcademicsAdmin schoolId={inst.id} institutionType={kind} subjectScope={base === 'teacher' ? 'own' : 'all'} />
+        </div>
+      );
+
+    case 'visitation':
+      // Classroom Visitation — principal (and dual-principal) fill the form here.
+      return <div className="glass-card p-4" style={{ borderRadius: 18 }}><LogForms schoolId={inst.id} only="classroom_visitation" /></div>;
+
+    default:
+      return null;
+  }
+}

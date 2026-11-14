@@ -61,12 +61,11 @@ const LEGACY_TAB_IDS = {
   attendancereports: 'attreport',
   'attendance-report': 'attreport',
   reports: 'gradereport',
-  // The team-member report moved into the FLAME Servants area as the servant
-  // attendance report; old ids (and earlier draft ids) resolve to it.
-  teamattendance: 'servantreport',
-  'team-attendance': 'servantreport',
+  // Servant-area aliases. NOTE: `teamattendance`/`teamattreport` are now REAL
+  // section ids for the team-member attendance screens (role-based-views Req 9),
+  // so they are intentionally NOT aliased here. Only the older servant-specific
+  // spellings resolve to the servant report.
   teamattendancereport: 'servantreport',
-  teamattreport: 'servantreport',
   servantattreport: 'servantreport',
   servantslist: 'servants',
   servantatt: 'servantattendance',
@@ -82,13 +81,18 @@ export function resolveLegacyTabId(id) {
 // A tab lets the user create/edit when `manage` is true; otherwise it's read-only.
 // `group` tags institution-specific sections with their area; sections without a
 // group are global (shown outside the two management areas).
-export function adminSectionsFor(roles) {
+export function adminSectionsFor(roles, opts) {
   const isAdmin = hasRole(roles, 'admin');
   const canFillAnyForm = ['fillAssemblyValuesActivities', 'fillFormation', 'fillFollowUpMedical', 'fillVisitation']
     .some((cap) => can(roles, cap));
   const scopeIsManage = capScope(roles, 'uploadTimetable') !== 'view';
 
   const canViewReports = can(roles, 'viewAttendance') || can(roles, 'seeReports');
+  // role-based-views Req 9: recording team-member attendance needs admin or the
+  // Coordinator flag (passed via opts); viewing the report follows the capability.
+  const coordinator = !!(opts && opts.coordinator);
+  const canRecordTeamAtt = isAdmin || (hasRole(roles, 'team_member') && coordinator);
+  const canViewTeamAtt = can(roles, 'viewTeamAttendance');
 
   return [
     // ── 🏫 School area ── (Manage then Reports; labels are short since the area implies context)
@@ -110,10 +114,10 @@ export function adminSectionsFor(roles) {
     { id: 'centergradereport', label: '📈 Grades Report',    group: AREA_CENTER, sub: 'Reports', show: canViewReports,                 manage: false },
     { id: 'centerattreport',   label: '📊 Attendance Report', group: AREA_CENTER, sub: 'Reports', show: canViewReports,                manage: false },
 
-    // ── 🙏 FLAME Servants area ──
-    { id: 'servants',          label: '🙏 Servants',           group: AREA_SERVANTS, sub: 'Manage',  show: isAdmin,                      manage: true },
-    { id: 'servantattendance', label: '🧮 Take Attendance',    group: AREA_SERVANTS, sub: 'Manage',  show: can(roles, 'markAttendance'), manage: true },
-    { id: 'servantreport',     label: '📊 Attendance Report',  group: AREA_SERVANTS, sub: 'Reports', show: canViewReports,               manage: false },
+    // ── 🙏 FLAME Servants area ── (role-based-views Req 2: Admin ONLY)
+    { id: 'servants',          label: '🙏 Servants',           group: AREA_SERVANTS, sub: 'Manage',  show: isAdmin, manage: true },
+    { id: 'servantattendance', label: '🧮 Take Attendance',    group: AREA_SERVANTS, sub: 'Manage',  show: isAdmin, manage: true },
+    { id: 'servantreport',     label: '📊 Attendance Report',  group: AREA_SERVANTS, sub: 'Reports', show: isAdmin, manage: false },
 
     // ── ⚙️ Administration area ── (muted, far right; sub-grouped by intent)
     { id: 'people',       label: '👥 People',               group: AREA_ADMIN, sub: 'Directory',   show: isAdmin,                          manage: true },
@@ -124,6 +128,10 @@ export function adminSectionsFor(roles) {
     { id: 'logforms',     label: '📝 Log a Form',           group: AREA_ADMIN, sub: 'Logging',     show: canFillAnyForm,                   manage: true },
     { id: 'followup',     label: '🔁 Follow-up Questions',  group: AREA_ADMIN, sub: 'Logging',     show: isAdmin,                          manage: true },
     { id: 'logs',         label: '📊 Logs & Reports',       group: AREA_ADMIN, sub: 'Logging',     show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
+    // Team-member attendance (role-based-views Req 9). Recording is gated by the
+    // Coordinator flag; the report is visible to team members / residents / priests.
+    { id: 'teamattendance', label: '🧮 Team Attendance',     group: AREA_ADMIN, sub: 'Team',       show: canRecordTeamAtt, manage: true },
+    { id: 'teamattreport',  label: '📊 Team Att. Report',    group: AREA_ADMIN, sub: 'Team',       show: canViewTeamAtt,   manage: false },
     { id: 'subs',         label: '✉️ Subscriptions',         group: AREA_ADMIN, sub: 'System',      show: true },
   ].filter((t) => t.show);
 }
@@ -155,8 +163,8 @@ function groupSections(sections) {
   return order.map((name) => ({ name, sections: map.get(name) }));
 }
 
-export function adminAreasFor(roles) {
-  const sections = adminSectionsFor(roles);
+export function adminAreasFor(roles, opts) {
+  const sections = adminSectionsFor(roles, opts);
   const areas = AREA_META
     .map((a) => {
       const own = sections.filter((s) => s.group === a.id);

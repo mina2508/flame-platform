@@ -51,6 +51,9 @@ export default function Navbar() {
   // teacher-only. Admins don't get these (they have the full admin tabs).
   const isPersonalStaff = !isAdmin && ['teacher', 'principal', 'priest', 'resident'].some((r) => hasRole(roles, r));
   const showMySubjects = !isAdmin && hasRole(roles, 'teacher');
+  // role-based-views Req 3.8 / 5.6 / 6.5: curriculum entry point for teachers
+  // (filtered to assigned subjects) and residents/priests (full access).
+  const showMyCurriculum = !isAdmin && ['teacher', 'resident', 'priest'].some((r) => hasRole(roles, r));
   const myLinks = [
     ...(showMyTimetable ? [{ id: '/my-timetable', label: t('My Timetable'), to: '/my-timetable' }] : []),
     ...(isPersonalStaff ? [
@@ -59,15 +62,27 @@ export default function Navbar() {
       { id: '/my-students', label: t('My Students'), to: '/my-students' },
     ] : []),
     ...(showMySubjects ? [{ id: '/my-subjects', label: t('My Subjects'), to: '/my-subjects' }] : []),
+    ...(showMyCurriculum ? [{ id: '/my-curriculum', label: t('My Curriculum'), to: '/my-curriculum' }] : []),
   ];
 
+  // role-based-views Req 3/4: a "personal-only" user (teacher and/or principal
+  // with NO admin-panel role) gets the focused personal workspace — browse links
+  // + "My…" destinations only, no admin tab shortcuts, and no "More" overflow.
+  const PANEL_ROLES = ['admin', 'viewer', 'team_member', 'resident', 'priest'];
+  const hasPanelRole = PANEL_ROLES.some((r) => hasRole(roles, r));
+  const isPersonalOnly = !hasPanelRole && (hasRole(roles, 'teacher') || hasRole(roles, 'principal'));
+
   // One flat, equal list of destinations: browse links + personal tabs + admin.
+  // Personal-only roles omit the admin tab shortcuts entirely.
   const items = [
     ...PUBLIC_LINKS
       .filter((l) => !l.cap || can(roles, l.cap))
       .map((l) => ({ id: l.to, label: t(l.key, l.label), to: l.to, kind: 'link' })),
     ...myLinks.map((l) => ({ ...l, kind: 'link' })),
-    ...adminSectionsFor(roles).map((s) => ({ id: s.id, label: s.label, to: `/admin?tab=${s.id}`, kind: 'tab' })),
+    ...(isPersonalOnly
+      ? []
+      : adminSectionsFor(roles, { coordinator: !!user?.coordinator })
+          .map((s) => ({ id: s.id, label: s.label, to: `/admin?tab=${s.id}`, kind: 'tab' }))),
   ];
 
   const isActive = (it) => it.kind === 'link'
@@ -78,8 +93,11 @@ export default function Navbar() {
     ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff' }
     : { color: 'var(--ink)' };
 
-  const inline = items.slice(0, INLINE_MAX);
-  const overflow = items.slice(INLINE_MAX);
+  // role-based-views Req 3.3 / 4.3 / 5.*: personal-only roles keep every
+  // destination inline (no "More" overflow); all other roles are unchanged.
+  const inlineCap = isPersonalOnly ? items.length : INLINE_MAX;
+  const inline = items.slice(0, inlineCap);
+  const overflow = items.slice(inlineCap);
 
   function go(to) { setMoreOpen(false); setOpen(false); navigate(to); }
 

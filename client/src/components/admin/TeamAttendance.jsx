@@ -2,7 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
 import { useAuth } from '../../lib/auth.jsx';
-import { can } from '../../lib/permissions.js';
+import { canRecordTeamAttendance } from '../../lib/permissions.js';
 
 // Team Member attendance (platform-enhancements-v2 §20). Daily recording of
 // team-member attendance keyed on (personId, date). One submission per member
@@ -20,9 +20,9 @@ const today = () => new Date().toISOString().slice(0, 10);
 export default function TeamAttendance({ view = 'both' }) {
   const { user } = useAuth();
   const roles = user?.roles || [];
-  // Req 20.5: only show the record action when the role may record team
-  // attendance. 'markAttendance' is the capability that backs CAN_MARK_TEAM_ATTENDANCE.
-  const canRecord = can(roles, 'markAttendance');
+  // role-based-views Req 9: only show the record action for an admin or a team
+  // member carrying the Coordinator flag (user.coordinator).
+  const canRecord = canRecordTeamAttendance(roles, user);
   const showRecord = view === 'record' || view === 'both';
   const showReport = view === 'report' || view === 'both';
 

@@ -35,6 +35,7 @@ const Promotion = lazy(() => import('../../components/admin/Promotion.jsx'));
 const ServantsAdmin = lazy(() => import('../../components/admin/ServantsAdmin.jsx'));
 const ServantAttendance = lazy(() => import('../../components/admin/ServantAttendance.jsx'));
 const ServantAttendanceReport = lazy(() => import('../../components/admin/ServantAttendanceReport.jsx'));
+const TeamAttendance = lazy(() => import('../../components/admin/TeamAttendance.jsx'));
 const FollowUpBuilder = lazy(() => import('../../components/admin/FollowUpBuilder.jsx'));
 const CenterManager = lazy(() => import('../../components/admin/CenterManager.jsx'));
 const CenterAttendance = lazy(() => import('../../components/admin/CenterAttendance.jsx'));
@@ -97,7 +98,10 @@ export default function AdminHome() {
   // The admin surface is organized into two areas (School Management, Center
   // Management) plus the global sections. The flat tab list is the union of all
   // three so tab lookup/validation stays simple.
-  const { areas, global } = useMemo(() => adminAreasFor(roles), [roles]);
+  const { areas, global } = useMemo(
+    () => adminAreasFor(roles, { coordinator: !!user?.coordinator }),
+    [roles, user?.coordinator],
+  );
   const TABS = useMemo(
     () => [...areas.flatMap((a) => a.sections), ...global],
     [areas, global],
@@ -303,10 +307,12 @@ export default function AdminHome() {
         {active?.id === 'servantattendance' && <ServantAttendance />}
         {active?.id === 'servantreport' && <ServantAttendanceReport />}
 
+        {/* ── Team-member attendance (role-based-views Req 9) ── */}
+        {active?.id === 'teamattendance' && <TeamAttendance view="record" />}
+        {active?.id === 'teamattreport' && <TeamAttendance view="report" />}
+
         {/* ── Reports area (platform-enhancements-v2 §17/§20.4) ── */}
         {active?.id === 'attreport' && <AttendanceReport />}
-        {/* Legacy id kept: the old Team Member report now resolves to the servant report. */}
-        {active?.id === 'teamattreport' && <ServantAttendanceReport />}
 
         {/* ── Read-only: Logs & Reports (only auth-gated, non-navbar view) ── */}
         {active?.id === 'logs' && <LogsView />}

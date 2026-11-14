@@ -145,6 +145,15 @@ export default function UsersAdmin() {
     await api.patch(`/users/${user.id}`, { roles }); load(); toast.success('Roles updated');
   }
   async function toggleActive(user) { await api.patch(`/users/${user.id}`, { active: !user.active }); load(); toast.success(user.active ? 'User deactivated' : 'User reactivated'); }
+
+  // role-based-views Req 9.5: set/clear the Coordinator flag on a team-member
+  // user. Only coordinators may record team-member attendance.
+  async function toggleCoordinator(user) {
+    const next = !user.coordinator;
+    await api.patch(`/users/${user.id}`, { coordinator: next });
+    load();
+    toast.success(next ? 'Marked as Coordinator' : 'Coordinator flag removed');
+  }
   // Admin kill-switch: allow/block this user from opting in to (and receiving) subscription emails.
   async function toggleSubscriptions(user) {
     const nextAllowed = !!user.subscriptionsBlocked; // if currently blocked → allow
@@ -331,6 +340,9 @@ export default function UsersAdmin() {
                   <button onClick={() => resetPw(u)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Reset password</button>
                   <button onClick={() => toggleActive(u)} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>{u.active ? 'Deactivate' : 'Reactivate'}</button>
                   <button onClick={() => toggleSubscriptions(u)} className="text-xs font-bold" style={{ color: u.subscriptionsBlocked ? 'var(--leaf)' : '#9a6a00', border: 'none', background: 'none', cursor: 'pointer' }} title="Allow or block this user from email subscriptions">{u.subscriptionsBlocked ? '🔔 Enable subs' : '🔕 Disable subs'}</button>
+                  {u.roles.includes('team_member') && (
+                    <button onClick={() => toggleCoordinator(u)} className="text-xs font-bold" style={{ color: u.coordinator ? 'var(--flame-deep)' : 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }} title="Coordinator can record team-member attendance">{u.coordinator ? '⭐ Coordinator' : '☆ Make coordinator'}</button>
+                  )}
                   <button onClick={() => remove(u.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                 </div>
               </div>
