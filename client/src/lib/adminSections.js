@@ -54,6 +54,11 @@ const LEGACY_TAB_IDS = {
   markentry: 'marks',
   'mark-entry': 'marks',
   'grade-entry': 'marks',
+  // Center academics was previously "Center Structure" (id centerstruct, kept).
+  centerstructure: 'centerstruct',
+  'center-structure': 'centerstruct',
+  centeracademics: 'centerstruct',
+  'center-academics': 'centerstruct',
   // platform-enhancements-v2 §17.2: prior links to the Grades and Attendance
   // reports must keep resolving now that both live under the Reports area. The
   // canonical screen ids (`gradereport`, `attreport`) are unchanged; only their
@@ -87,21 +92,20 @@ export function adminSectionsFor(roles) {
   const scopeIsManage = capScope(roles, 'uploadTimetable') !== 'view';
 
   return [
-    // ── School Management area: schools list + school-scoped shared screens ──
+    // ── School Management area: everything school-related, pre-scoped to schools ──
     { id: 'schools',      label: '🏫 Schools',                group: AREA_SCHOOL, show: isAdmin,                          manage: true },
     { id: 'academics',    label: '📚 School Academics',        group: AREA_SCHOOL, show: isAdmin,                          manage: true },
     { id: 'marks',        label: '✏️ Grade Entry',             group: AREA_SCHOOL, show: can(roles, 'markAttendance'),     manage: true },
+    { id: 'timetables',   label: '📅 School Timetables',      group: AREA_SCHOOL, show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
+    { id: 'attendance',   label: '🧮 School Attendance',      group: AREA_SCHOOL, show: can(roles, 'markAttendance'),     manage: true },
     { id: 'promotion',    label: '⬆️ Promotion',               group: AREA_SCHOOL, show: isAdmin,                          manage: true },
 
-    // ── Center Management area: centers list + center-scoped shared screens ──
-    { id: 'centers',      label: '🎓 Education Centers',       group: AREA_CENTER, show: isAdmin,                          manage: true },
-    { id: 'centerstruct', label: '🗂️ Center Structure',        group: AREA_CENTER, show: isAdmin,                          manage: true },
+    // ── Center Management area: everything center-related, pre-scoped to centers ──
+    { id: 'centers',        label: '🎓 Education Centers',     group: AREA_CENTER, show: isAdmin,                          manage: true },
+    { id: 'centerstruct',   label: '🗂️ Center Academics',       group: AREA_CENTER, show: isAdmin,                          manage: true },
+    { id: 'centertimetables', label: '📅 Center Timetables',   group: AREA_CENTER, show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
     { id: 'centerattendance', label: '🧮 Center Attendance',   group: AREA_CENTER, show: can(roles, 'markAttendance'),     manage: true },
-    { id: 'grades',       label: '🏅 Center Grades',           group: AREA_CENTER, show: can(roles, 'markAttendance'),     manage: true },
-
-    // ── Shared operational screens (used by both areas via the switch) ──
-    { id: 'timetables',   label: '📅 Timetables',             group: AREA_SCHOOL, show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
-    { id: 'attendance',   label: '🧮 Attendance',             group: AREA_SCHOOL, show: can(roles, 'markAttendance'),     manage: true },
+    { id: 'grades',         label: '🏅 Center Grades',         group: AREA_CENTER, show: can(roles, 'markAttendance'),     manage: true },
 
     // ── Reports area (platform-enhancements-v2 §17/§20.4) ──
     // Grades, Attendance, and Team Member reports grouped together. Each entry

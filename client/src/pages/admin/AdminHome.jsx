@@ -7,11 +7,12 @@ import SectionGuide from '../../components/SectionGuide.jsx';
 import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
 import InstitutionSwitch from '../../components/admin/InstitutionSwitch.jsx';
 
-// Shared operational screens that target an institution kind. When one is used
-// standalone from the top nav, the Schools ⇄ Centers switch picks the kind and
-// we pass it down as `institutionType` (Requirement 3.3). Inside the hub the
-// kind is fixed and these screens are driven by the hub instead.
-const SWITCHABLE_TABS = new Set(['timetables', 'grades', 'academics', 'marks']);
+// Every admin screen now lives in exactly one management area (School or
+// Center) and is pre-scoped to that area's institution kind, so there is no
+// longer a Schools ⇄ Centers switch straddling shared screens. Kept as an empty
+// set so the (now always-false) switch guard below stays valid without a wider
+// refactor.
+const SWITCHABLE_TABS = new Set();
 
 // Route-level code splitting: every admin screen loads its own chunk on demand
 // instead of being bundled eagerly into the initial admin payload. Only one
@@ -281,9 +282,9 @@ export default function AdminHome() {
         {active?.id === 'centers' && <DatabaseAdmin section="centers" />}
         {active?.id === 'centerstruct' && <CenterManager />}
         {active?.id === 'centerattendance' && <CenterAttendance />}
-        {active?.id === 'grades' && <CenterGrades institutionType={switchKind} />}
-        {active?.id === 'academics' && <AcademicsAdmin institutionType={switchKind} />}
-        {active?.id === 'marks' && <GradeEntry institutionType={switchKind} />}
+        {active?.id === 'grades' && <CenterGrades institutionType="education_center" />}
+        {active?.id === 'academics' && <AcademicsAdmin institutionType="school" />}
+        {active?.id === 'marks' && <GradeEntry institutionType="school" />}
         {active?.id === 'gradereport' && <GradesReport />}
         {active?.id === 'promotion' && <Promotion />}
         {/* Legacy: old ?tab=database still lands on People. */}
@@ -293,7 +294,8 @@ export default function AdminHome() {
         {active?.id === 'applications' && <ApplicationsAdmin />}
         {active?.id === 'logforms' && <LogForms />}
         {active?.id === 'followup' && <FollowUpBuilder />}
-        {active?.id === 'timetables' && <Timetables institutionType={switchKind} />}
+        {active?.id === 'timetables' && <Timetables institutionType="school" />}
+        {active?.id === 'centertimetables' && <Timetables institutionType="education_center" />}
         {active?.id === 'attendance' && <AttendanceAdmin />}
 
         {/* ── Reports area (platform-enhancements-v2 §17/§20.4) ── */}
