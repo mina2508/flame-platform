@@ -78,13 +78,20 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
   // list fetch that only feeds the (now hidden) picker.
   useEffect(() => {
     if (preScoped) { setSchoolId(scopedSchoolId); return; }
-    api.get('/schools', { params: { kind: 'all', paged: 0 } }).then((r) => {
+    // Filter the picker by the institution kind this screen is for. The School
+    // Attendance tab passes institutionType="school" so centers don't leak in
+    // (centers use the separate Center Attendance screen); only fall back to
+    // 'all' when no kind is specified.
+    const kind = institutionType === 'education_center' ? 'education_center'
+      : institutionType === 'school' ? 'school'
+      : 'all';
+    api.get('/schools', { params: { kind, paged: 0 } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       if (items[0] && !schoolId) setSchoolId(items[0].id);
     }).catch(() => {});
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [preScoped, scopedSchoolId]);
+  }, [preScoped, scopedSchoolId, institutionType]);
 
   // Is the currently selected institution an education center? Inverted model:
   // CENTERS record per period (need a timetable/period); SCHOOLS record once per

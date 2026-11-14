@@ -7,7 +7,7 @@
 // Responsive (Req 10): mobile-first. Header/stats stack; the tab strip scrolls
 // horizontally on narrow screens; embedded screens keep their own responsive
 // behavior (no fixed-width wrappers).
-import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -89,7 +89,13 @@ export default function MySchool() {
   const [inst, setInst] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
-  const [tab, setTab] = useState('overview');
+  // Preserve the active tab across institution switches via ?tab=.
+  const initialTab = new URLSearchParams(window.location.search).get('tab') || 'overview';
+  const [tab, setTab] = useState(initialTab);
+  // The user's institutions (for the header switcher). Only meaningful when
+  // they belong to more than one (resident/priest); single-institution users
+  // get no switcher.
+  const [myList, setMyList] = useState([]);
 
   useEffect(() => {
     let active = true;
@@ -103,6 +109,13 @@ export default function MySchool() {
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
   }, [id, t]);
+
+  // Load the switcher list once.
+  useEffect(() => {
+    let active = true;
+    api.get('/my/schools').then((r) => { if (active) setMyList(r.data?.schools || []); }).catch(() => {});
+    return () => { active = false; };
+  }, []);
 
   const kind = inst?.kind || 'school';
   const center = isCenterKind(kind);
@@ -125,8 +138,9 @@ export default function MySchool() {
 
   return (
     <div className="max-w-5xl mx-auto space-y-4 fade-up">
-      <BackButton onClick={() => navigate('/my-schools')} label={t('Back to my schools')} />
-      <Header inst={inst} center={center} />
+      {myList.length > 1 && <BackButton onClick={() => navigate('/my-schools')} label={t('Back to my schools')} />}
+      <Header inst={inst} center={center} list={myList} currentId={id}
+        onSwitch={(nid) => navigate(`/my-school/${nid}?tab=${tab}`)} />
 
       {/* Tab strip — wraps on desktop, scrolls horizontally on mobile. */}
       <div className="glass-card p-2 flex gap-2 overflow-x-auto sm:flex-wrap" style={{ borderRadius: 16 }}>
@@ -151,7 +165,7 @@ export default function MySchool() {
   );
 }
 
-function Header({ inst, center }) {
+function Header({ inst, center, list = [], currentId, onSwitch }) {
   const classes = inst.classes || [];
   const people = inst.people || [];
   const studentCount = classes.reduce((n, cls) => n + (cls.students?.length || 0), 0);
@@ -165,12 +179,15 @@ function Header({ inst, center }) {
     <div className="glass-card p-5" style={{ borderRadius: 20 }}>
       <div className="flex items-start gap-3 flex-wrap">
         <div className="flex items-center justify-center shrink-0"
-          style={{ width: 46, height: 46, borderRadius: 12, background: '#fff2ec', border: '1px solid var(--flame)', fontSize: '1.3rem' }}>
+          style={{ width: 46, height: 46, borderRadius: 12, background: center ? '#eaf3fb' : '#fff2ec', border: `1px solid ${center ? '#c9e0f3' : 'var(--flame)'}`, fontSize: '1.3rem' }}>
           {center ? '🎓' : '🏫'}
         </div>
-        <div className="min-w-0">
+        <div className="min-w-0 flex-1">
           <h2 className="font-serif text-ink" style={{ fontSize: 'clamp(1.2rem, 3vw, 1.7rem)' }}>{inst.name}</h2>
-          {location && <p className="text-sm" style={{ color: 'var(--muted)' }}>{location}</p>}
+          <div className="flex items-center gap-2 flex-wrap mt-0.5">
+            {location && <p className="text-sm" style={{ color: 'var(--muted)' }}>{location}</p>}
+            {list.length > 1 && <InstitutionSwitcher list={list} currentId={currentId} onSwitch={onSwitch} />}
+          </div>
         </div>
       </div>
       <div className="mt-4 flex gap-2 flex-wrap">
@@ -181,6 +198,51 @@ function Header({ inst, center }) {
           </div>
         ))}
       </div>
+    </div>
+  );
+}
+
+// 🔀 Switch chip + grouped dropdown to hop between the user's institutions
+// without returning to the picker. Keeps the active tab (passed via onSwitch).
+function InstitutionSwitcher({ list, currentId, onSwitch }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const schools = list.filter((s) => !s.isCenter);
+  const centers = list.filter((s) => s.isCenter);
+  const renderGroup = (label, items) => items.length ? (
+    <>
+      <div className="px-2.5 pt-2 pb-1 text-xs font-black uppercase" style={{ color: 'var(--muted)', letterSpacing: '0.06em' }}>{label}</div>
+      {items.map((s) => (
+        <button key={s.id} onClick={() => { setOpen(false); if (s.id !== currentId) onSwitch(s.id); }}
+          className="flex w-full items-center gap-2.5 px-2.5 py-2 rounded-lg text-sm text-left"
+          style={{ border: 'none', cursor: 'pointer', background: s.id === currentId ? '#fff2ec' : 'transparent', color: 'var(--ink)' }}>
+          <span className="flex items-center justify-center shrink-0" style={{ width: 24, height: 24, borderRadius: 7, fontSize: '.9rem', background: s.isCenter ? '#eaf3fb' : '#fff2ec', border: `1px solid ${s.isCenter ? '#c9e0f3' : '#f3d6c9'}` }}>{s.isCenter ? '🎓' : '🏫'}</span>
+          <span className="flex-1 min-w-0 truncate">{s.name}</span>
+          {s.id === currentId && <span style={{ color: 'var(--flame-deep)', fontWeight: 900 }}>✓</span>}
+        </button>
+      ))}
+    </>
+  ) : null;
+
+  return (
+    <div className="relative" ref={ref}>
+      <button onClick={() => setOpen((o) => !o)} className="inline-flex items-center gap-1.5 font-bold"
+        style={{ fontSize: '.78rem', padding: '4px 10px', borderRadius: 999, background: '#fff2ec', border: '1px solid #f3d6c9', color: 'var(--flame-deep)', cursor: 'pointer' }}>
+        🔀 Switch <span style={{ fontSize: '.7em' }}>▾</span>
+      </button>
+      {open && (
+        <div className="absolute z-30 p-2" style={{ top: 'calc(100% + 8px)', left: 0, minWidth: 250, background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.18)' }}>
+          {renderGroup('🏫 Schools', schools)}
+          {renderGroup('🎓 Education Centers', centers)}
+        </div>
+      )}
     </div>
   );
 }

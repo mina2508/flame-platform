@@ -300,7 +300,7 @@ export default function AdminHome() {
         {active?.id === 'followup' && <FollowUpBuilder />}
         {active?.id === 'timetables' && <Timetables institutionType="school" />}
         {active?.id === 'centertimetables' && <Timetables institutionType="education_center" />}
-        {active?.id === 'attendance' && <AttendanceAdmin />}
+        {active?.id === 'attendance' && <AttendanceAdmin institutionType="school" />}
 
         {/* ── FLAME Servants Management area: list + attendance + report (servants only) ── */}
         {active?.id === 'servants' && <ServantsAdmin />}
