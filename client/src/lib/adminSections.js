@@ -75,12 +75,15 @@ const LEGACY_TAB_IDS = {
   attendancereports: 'attreport',
   'attendance-report': 'attreport',
   reports: 'gradereport',
-  // The team-member report moved into the FLAME Servants area and was renamed.
-  teamattendance: 'servantattreport',
-  'team-attendance': 'servantattreport',
-  teamattendancereport: 'servantattreport',
-  teamattreport: 'servantattreport',
-  servants: 'servantslist',
+  // The team-member report moved into the FLAME Servants area as the servant
+  // attendance report; old ids (and earlier draft ids) resolve to it.
+  teamattendance: 'servantreport',
+  'team-attendance': 'servantreport',
+  teamattendancereport: 'servantreport',
+  teamattreport: 'servantreport',
+  servantattreport: 'servantreport',
+  servantslist: 'servants',
+  servantatt: 'servantattendance',
 };
 
 // Resolve a (possibly legacy) tab id to the canonical screen id in use today.
