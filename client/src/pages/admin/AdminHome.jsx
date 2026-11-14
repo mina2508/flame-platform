@@ -186,7 +186,7 @@ export default function AdminHome() {
             resetKey={manageParam}
             onError={() => closeHub("Couldn't open that institution. Please try again.")}
           >
-            <InstitutionHub kind={manageKind} id={manageId} />
+            <InstitutionHub kind={manageKind} id={manageId} onBack={() => closeHub()} />
           </HubBoundary>
         </Suspense>
       </div>

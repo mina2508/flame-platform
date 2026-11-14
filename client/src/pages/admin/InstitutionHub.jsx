@@ -20,6 +20,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../../components/Notify.jsx';
 import { EntityLink } from '../detail/DetailShared.jsx';
+import BackButton from '../../components/ui/BackButton.jsx';
 
 // Shared operational screens hosted pre-scoped inside the hub (Requirement 2.5).
 // They are lazy-loaded so the hub shell stays light and only pulls a screen's
@@ -54,7 +55,7 @@ function modulesFor(kind) {
   return mods;
 }
 
-export default function InstitutionHub({ kind, id }) {
+export default function InstitutionHub({ kind, id, onBack }) {
   const [inst, setInst] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
@@ -125,6 +126,7 @@ export default function InstitutionHub({ kind, id }) {
 
   return (
     <div className="space-y-5 fade-up">
+      {onBack && <BackButton onClick={onBack} label={center ? 'Back to centers' : 'Back to schools'} />}
       <HubHeader inst={inst} center={center} />
 
       {/* Module tabs (Requirement 2.2–2.4). */}

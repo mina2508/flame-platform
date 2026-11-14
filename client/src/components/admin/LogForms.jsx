@@ -6,6 +6,7 @@ import DateField from '../../components/DateField.jsx';
 import { enqueue, OFFLINE_FORMS } from '../../lib/offlineQueue.js';
 import { toast, confirmDialog } from '../../components/Notify.jsx';
 import Field from '../../components/ui/Field.jsx';
+import BackButton from '../../components/ui/BackButton.jsx';
 
 // The 8 forms (requirements §6). `roles` = who may fill (teachers also need the
 // matching flag, enforced by the server). `fields` drives the dynamic form.
@@ -213,7 +214,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
     <form onSubmit={submit} className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
       <div className="flex items-center justify-between">
         <h3 className="font-serif text-ink text-lg">{def.icon} {def.label}</h3>
-        <button type="button" onClick={onClose} className="text-sm" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>← Back</button>
+        <BackButton onClick={onClose} label="Back to forms" />
       </div>
 
       {/* School */}

@@ -6,6 +6,7 @@ import { can, hasRole } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
 import { Rows, EntityLink, RelatedList } from './detail/DetailShared.jsx';
 import { useListRefresh } from '../lib/useListRefresh.js';
+import BackButton from '../components/ui/BackButton.jsx';
 
 // Heaviest detail sub-views are code-split into their own chunks so they load
 // on demand (under the <Suspense> boundary below) instead of bloating the
@@ -65,7 +66,7 @@ export default function DetailPage({ type }) {
 
   return (
     <div className="max-w-3xl mx-auto space-y-5">
-      <button onClick={() => navigate(-1)} className="text-sm" style={{ color: 'var(--muted)', background: 'none', border: 'none', cursor: 'pointer' }}>← Back</button>
+      <BackButton onClick={() => navigate(-1)} />
 
       <Suspense fallback={<Center><Spinner /></Center>}>
         {type === 'person' && <PersonView d={data} />}
