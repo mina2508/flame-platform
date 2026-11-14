@@ -37,9 +37,11 @@ export default function DatabaseAdmin({ section = 'people' }) {
   }
 
   if (section === 'schools') {
+    // Standalone: this IS the Schools screen, so skip the redundant collapsible
+    // "Schools ▼" header and render the list directly.
     return (
       <div className="space-y-5">
-        <SchoolManager {...sec('schools')} kind="school" />
+        <SchoolManager kind="school" standalone />
       </div>
     );
   }
@@ -47,7 +49,7 @@ export default function DatabaseAdmin({ section = 'people' }) {
   if (section === 'centers') {
     return (
       <div className="space-y-5">
-        <SchoolManager {...sec('centers')} kind="education_center" />
+        <SchoolManager kind="education_center" standalone />
       </div>
     );
   }

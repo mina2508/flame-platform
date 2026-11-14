@@ -28,14 +28,15 @@ const KIND_LABELS = {
   education_center: { one: 'Education Center', add: '+ Add Education Center', nameph: 'Education center name *', save: 'Save education center', empty: 'No education centers found.', count: 'centers', sub: 'courses' },
 };
 
-export default function SchoolManager({ open: openProp, onToggle, kind = 'school' }) {
+export default function SchoolManager({ open: openProp, onToggle, kind = 'school', standalone = false }) {
   const LBL = KIND_LABELS[kind] || KIND_LABELS.school;
   const isCenter = kind === 'education_center';
   const [schools, setSchools] = useState([]);
   const [countries, setCountries] = useState([]);
   const [openState, setOpenState] = useState(false);
   const isControlled = openProp !== undefined;
-  const open = isControlled ? openProp : openState;
+  // Standalone (dedicated Schools/Centers screen) is always expanded — no toggle.
+  const open = standalone ? true : (isControlled ? openProp : openState);
   const toggleOpen = () => { if (isControlled) onToggle?.(); else setOpenState(o => !o); };
   const [expanded, setExpanded] = useState(null);
   const [form, setForm] = useState({ name: '', city: '', address: '', phone: '', email: '', countryId: '', latitude: null, longitude: null });
@@ -95,13 +96,17 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-      <button onClick={toggleOpen} className="w-full text-left font-serif text-lg text-ink flex justify-between items-center" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
-        <span>{isCenter ? 'Education Centers' : 'Schools'}</span>
-        <span className="text-sm" style={{ color: 'var(--muted)' }}>{total ?? schools.length} items {open ? '▲' : '▼'}</span>
-      </button>
+      {/* Collapsible header only when embedded (accordion). Standalone = the
+          dedicated Schools/Centers screen, so no redundant toggle. */}
+      {!standalone && (
+        <button onClick={toggleOpen} className="w-full text-left font-serif text-lg text-ink flex justify-between items-center" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+          <span>{isCenter ? 'Education Centers' : 'Schools'}</span>
+          <span className="text-sm" style={{ color: 'var(--muted)' }}>{total ?? schools.length} items {open ? '▲' : '▼'}</span>
+        </button>
+      )}
 
       {open && (
-        <div className="mt-4 space-y-4">
+        <div className={`${standalone ? '' : 'mt-4 '}space-y-4`}>
           <div className="flex items-center justify-end">
             <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : LBL.add}</button>
           </div>
