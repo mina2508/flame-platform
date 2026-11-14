@@ -115,6 +115,14 @@ export default function AdminHome() {
   // keep the active tab in sync with the URL.
   useEffect(() => { const q = tabFromUrl(); if (q) setTab(q); /* eslint-disable-next-line */ }, [location.search]);
   const active = TABS.find((t) => t.id === tab) || TABS[0];
+  // The area the active section belongs to drives the two-level nav's top row.
+  const activeArea = active?.group || areas[0]?.id;
+  // Switching areas jumps to that area's first section.
+  const selectArea = (areaId) => {
+    const area = areas.find((a) => a.id === areaId);
+    const first = area?.sections?.[0];
+    if (first) selectTab(first.id);
+  };
 
   // Schools ⇄ Centers switch value for the shared operational screens used
   // standalone (Requirement 3). It seeds from the active tab's area kind so the
@@ -232,28 +240,16 @@ export default function AdminHome() {
         </div>
       )}
 
-      {/* Two distinct navigation groups (Requirements 1.1–1.3) plus the global
-          sections. Each area renders its own labelled tab row so School and
-          Center management read as separate areas. */}
-      <div className="space-y-3 fade-up">
-        {areas.map((area) => (
-          <TabRow
-            key={area.id}
-            label={area.label}
-            sections={area.sections}
-            activeId={active?.id}
-            onSelect={selectTab}
-          />
-        ))}
-        {global.length > 0 && (
-          <TabRow
-            label="⚙️ Administration"
-            sections={global}
-            activeId={active?.id}
-            onSelect={selectTab}
-          />
-        )}
-      </div>
+      {/* Two-level navigation: pick an AREA (top row), then a SECTION inside it.
+          Only the active area's sections show, so the whole admin surface is one
+          area-row + a handful of section pills instead of ~25 tabs at once. */}
+      <AdminNav
+        areas={areas}
+        activeArea={activeArea}
+        activeId={active?.id}
+        onSelectArea={selectArea}
+        onSelect={selectTab}
+      />
 
       {/* Read-only roles get a gentle banner so the empty-action UI is clear. */}
       {active && !active.manage && !isAdmin && (
@@ -287,7 +283,9 @@ export default function AdminHome() {
         {active?.id === 'grades' && <CenterGrades institutionType="education_center" />}
         {active?.id === 'academics' && <AcademicsAdmin institutionType="school" />}
         {active?.id === 'marks' && <GradeEntry institutionType="school" />}
-        {active?.id === 'gradereport' && <GradesReport />}
+        {active?.id === 'gradereport' && <GradesReport institutionType="school" />}
+        {active?.id === 'centergradereport' && <GradesReport institutionType="education_center" />}
+        {active?.id === 'centerattreport' && <AttendanceReport institutionType="education_center" />}
         {active?.id === 'promotion' && <Promotion />}
         {/* Legacy: old ?tab=database still lands on People. */}
         {active?.id === 'database' && <DatabaseAdmin section="people" />}
@@ -318,24 +316,66 @@ export default function AdminHome() {
   );
 }
 
-// One labelled row of pill tabs for an area (or the global group).
-function TabRow({ label, sections, activeId, onSelect }) {
-  if (!sections.length) return null;
+// Two-level admin navigation: a top row of AREAS, then only the active area's
+// SECTION pills (grouped by sub-group). The muted gear area (Administration) is
+// pushed to the far right and styled quietly to read as "settings".
+function AdminNav({ areas, activeArea, activeId, onSelectArea, onSelect }) {
+  const current = areas.find((a) => a.id === activeArea) || areas[0];
+  if (!current) return null;
+  const gearIdx = areas.findIndex((a) => a.gear);
+
   return (
-    <div>
-      <p className="eyebrow mb-1" style={{ color: 'var(--muted)' }}>{label}</p>
-      <div className="glass-card p-2 flex gap-2 flex-wrap" style={{ borderRadius: 16 }}>
-        {sections.map((t) => (
-          <button
-            key={t.id}
-            onClick={() => onSelect(t.id)}
-            className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
-            style={activeId === t.id
-              ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
-              : { background: 'transparent', color: 'var(--ink)', border: 'none', cursor: 'pointer' }}
-          >
-            {t.label}
-          </button>
+    <div className="space-y-3 fade-up">
+      {/* Level 1 — areas */}
+      <div className="flex gap-2 flex-wrap items-center">
+        {areas.map((a, i) => {
+          const isActive = a.id === activeArea;
+          const base = { display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', fontWeight: 800 };
+          const style = a.gear
+            ? (isActive
+                ? { ...base, background: 'var(--ink)', color: '#fff', border: 'none' }
+                : { ...base, background: 'transparent', color: 'var(--muted)', border: '1px solid var(--line)' })
+            : (isActive
+                ? { ...base, background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none' }
+                : { ...base, background: 'var(--card, #fff)', color: 'var(--ink)', border: '1px solid var(--line)' });
+          return (
+            <span key={a.id} style={{ display: 'contents' }}>
+              {/* push the gear area to the far right */}
+              {i === gearIdx && gearIdx > 0 && <span style={{ flex: 1 }} />}
+              <button onClick={() => onSelectArea(a.id)} className="px-4 py-2.5 rounded-2xl text-sm transition-all" style={style}>
+                <span>{a.label}</span>
+                <span className="text-xs" style={{ background: isActive ? 'rgba(255,255,255,.22)' : 'rgba(31,45,61,.06)', color: isActive ? '#fff' : 'var(--muted)', borderRadius: 999, padding: '1px 8px', fontWeight: 700 }}>
+                  {a.sections.length}
+                </span>
+              </button>
+            </span>
+          );
+        })}
+      </div>
+
+      {/* Level 2 — the active area's sections, grouped by sub-group */}
+      <div className="glass-card p-3" style={{ borderRadius: 16 }}>
+        <p className="eyebrow mb-2" style={{ color: 'var(--muted)' }}>{current.label}</p>
+        {current.groups.map((g) => (
+          <div key={g.name || '_'} className="mb-1.5 last:mb-0">
+            {current.groups.length > 1 && g.name && (
+              <p className="text-xs font-black uppercase mb-1" style={{ color: 'var(--muted)', letterSpacing: '0.05em', opacity: 0.8 }}>{g.name}</p>
+            )}
+            <div className="flex gap-2 flex-wrap">
+              {g.sections.map((t) => (
+                <button
+                  key={t.id}
+                  onClick={() => onSelect(t.id)}
+                  className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
+                  style={activeId === t.id
+                    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
+                    : { background: 'transparent', color: 'var(--ink)', border: '1px solid var(--line)', cursor: 'pointer' }}
+                >
+                  {t.label}
+                </button>
+              ))}
+            </div>
+          </div>
         ))}
       </div>
     </div>

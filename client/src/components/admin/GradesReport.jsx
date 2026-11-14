@@ -8,7 +8,8 @@ import { toast } from '../Notify.jsx';
 // you report on one school at a time rather than all schools at once.
 const colour = (p) => (p == null ? 'var(--muted)' : p >= 75 ? '#1a7f4b' : p >= 50 ? '#b26a00' : '#b4231e');
 
-export default function GradesReport() {
+export default function GradesReport({ institutionType = 'school' }) {
+  const isCenter = institutionType === 'education_center';
   const [countries, setCountries] = useState([]);
   const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
@@ -31,14 +32,14 @@ export default function GradesReport() {
   }, []);
 
   useEffect(() => {
-    const params = { paged: 0 };
+    const params = { paged: 0, kind: institutionType };
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       setSchoolId(items[0] ? items[0].id : '');
     }).catch(() => { setSchools([]); setSchoolId(''); });
-  }, [countryId]);
+  }, [countryId, institutionType]);
 
   useEffect(() => {
     setClasses([]); setClassId(''); setYears([]); setYearId(''); setSemesterId(''); setData(null);

@@ -13,17 +13,15 @@
 import { can, capScope, hasRole } from './permissions.js';
 
 // Area identifiers used to group institution-specific sections.
+// Two-level admin nav: pick an AREA (top row), then a SECTION inside it.
+// Reports live WITH their data (School/Center/Servants each own their reports);
+// Administration is a muted settings area, sub-grouped by intent.
 export const AREA_SCHOOL = 'schoolMgmt';
 export const AREA_CENTER = 'centerMgmt';
-// platform-enhancements-v2 §17: Grades, Attendance, and Team Member reports are
-// grouped under a single Reports area. The area is not institution-specific, so
-// it has no target `kind`; each entry is gated by its own report-view
-// permission and the area hides entirely when none are permitted (Req 17.3/17.4).
-export const AREA_REPORTS = 'reports';
-// FLAME Servants Management: a dedicated admin area for the Servant people
-// (added in the Servants list). Holds the servants list, daily attendance
-// recording, and the servant-only attendance report. Not institution-specific.
+// FLAME Servants Management: the Servant people — list, attendance, report.
 export const AREA_SERVANTS = 'servants';
+// Administration: cross-cutting system settings (muted gear area).
+export const AREA_ADMIN = 'admin';
 
 // The institution kind each area targets for its list + shared screens. The
 // Reports area is cross-institution and intentionally has no kind.
@@ -31,18 +29,6 @@ export const AREA_KIND = {
   [AREA_SCHOOL]: 'school',
   [AREA_CENTER]: 'education_center',
 };
-
-// platform-enhancements-v2 §17/§20.4: the report entries grouped under the
-// Reports area, each gated by its own report-view permission. The area is
-// shown iff at least one entry is permitted and is hidden entirely otherwise
-// (Req 17.3/17.4). Centralizing the ids here keeps AdminHome's render switch,
-// the legacy-alias table, and the visibility predicate in agreement.
-export const REPORT_ENTRIES = [
-  { id: 'gradereport',   label: '📈 Grades Report',          cap: 'viewAttendance' },
-  { id: 'attreport',     label: '🧮 Attendance Report',      cap: 'viewAttendance' },
-  // The servant (team-member) attendance report now lives in the FLAME Servants
-  // Management area, scoped to servants only — not under generic Reports.
-];
 
 // Legacy `?tab=` ids that used to exist before the School/Center restructure.
 // They must keep resolving to the new screen ids so old links/bookmarks and the
@@ -102,71 +88,82 @@ export function adminSectionsFor(roles) {
     .some((cap) => can(roles, cap));
   const scopeIsManage = capScope(roles, 'uploadTimetable') !== 'view';
 
+  const canViewReports = can(roles, 'viewAttendance') || can(roles, 'seeReports');
+
   return [
-    // ── School Management area: everything school-related, pre-scoped to schools ──
-    { id: 'schools',      label: '🏫 Schools',                group: AREA_SCHOOL, show: isAdmin,                          manage: true },
-    { id: 'academics',    label: '📚 School Academics',        group: AREA_SCHOOL, show: isAdmin,                          manage: true },
-    { id: 'marks',        label: '✏️ Grade Entry',             group: AREA_SCHOOL, show: can(roles, 'markAttendance'),     manage: true },
-    { id: 'timetables',   label: '📅 School Timetables',      group: AREA_SCHOOL, show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
-    { id: 'attendance',   label: '🧮 School Attendance',      group: AREA_SCHOOL, show: can(roles, 'markAttendance'),     manage: true },
-    { id: 'promotion',    label: '⬆️ Promotion',               group: AREA_SCHOOL, show: isAdmin,                          manage: true },
+    // ── 🏫 School area ── (Manage then Reports; labels are short since the area implies context)
+    { id: 'schools',      label: '🏫 Schools',          group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin,                          manage: true },
+    { id: 'academics',    label: '📚 Academics',        group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin,                          manage: true },
+    { id: 'marks',        label: '✏️ Grade Entry',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'markAttendance'),     manage: true },
+    { id: 'timetables',   label: '📅 Timetables',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
+    { id: 'attendance',   label: '🧮 Attendance',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'markAttendance'),     manage: true },
+    { id: 'promotion',    label: '⬆️ Promotion',         group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin,                          manage: true },
+    { id: 'gradereport',  label: '📈 Grades Report',    group: AREA_SCHOOL, sub: 'Reports', show: canViewReports,                   manage: false },
+    { id: 'attreport',    label: '📊 Attendance Report', group: AREA_SCHOOL, sub: 'Reports', show: canViewReports,                  manage: false },
 
-    // ── Center Management area: everything center-related, pre-scoped to centers ──
-    { id: 'centers',        label: '🎓 Education Centers',     group: AREA_CENTER, show: isAdmin,                          manage: true },
-    { id: 'centerstruct',   label: '🗂️ Center Academics',       group: AREA_CENTER, show: isAdmin,                          manage: true },
-    { id: 'centertimetables', label: '📅 Center Timetables',   group: AREA_CENTER, show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
-    { id: 'centerattendance', label: '🧮 Center Attendance',   group: AREA_CENTER, show: can(roles, 'markAttendance'),     manage: true },
-    { id: 'grades',         label: '🏅 Center Grades',         group: AREA_CENTER, show: can(roles, 'markAttendance'),     manage: true },
+    // ── 🎓 Center area ──
+    { id: 'centers',          label: '🎓 Education Centers', group: AREA_CENTER, sub: 'Manage',  show: isAdmin,                        manage: true },
+    { id: 'centerstruct',     label: '🗂️ Academics',          group: AREA_CENTER, sub: 'Manage',  show: isAdmin,                        manage: true },
+    { id: 'centertimetables', label: '📅 Timetables',        group: AREA_CENTER, sub: 'Manage',  show: can(roles, 'uploadTimetable'),  manage: scopeIsManage },
+    { id: 'centerattendance', label: '🧮 Attendance',        group: AREA_CENTER, sub: 'Manage',  show: can(roles, 'markAttendance'),   manage: true },
+    { id: 'grades',           label: '🏅 Grades',            group: AREA_CENTER, sub: 'Manage',  show: can(roles, 'markAttendance'),   manage: true },
+    { id: 'centergradereport', label: '📈 Grades Report',    group: AREA_CENTER, sub: 'Reports', show: canViewReports,                 manage: false },
+    { id: 'centerattreport',   label: '📊 Attendance Report', group: AREA_CENTER, sub: 'Reports', show: canViewReports,                manage: false },
 
-    // ── FLAME Servants Management area: servant list + attendance + reports ──
-    { id: 'servants',          label: '🙏 Servants',            group: AREA_SERVANTS, show: isAdmin,                        manage: true },
-    { id: 'servantattendance', label: '🧮 Take Attendance',     group: AREA_SERVANTS, show: can(roles, 'markAttendance'),   manage: true },
-    { id: 'servantreport',     label: '📊 Attendance Reports',  group: AREA_SERVANTS, show: can(roles, 'seeReports') || can(roles, 'viewAttendance'), manage: false },
+    // ── 🙏 FLAME Servants area ──
+    { id: 'servants',          label: '🙏 Servants',           group: AREA_SERVANTS, sub: 'Manage',  show: isAdmin,                      manage: true },
+    { id: 'servantattendance', label: '🧮 Take Attendance',    group: AREA_SERVANTS, sub: 'Manage',  show: can(roles, 'markAttendance'), manage: true },
+    { id: 'servantreport',     label: '📊 Attendance Report',  group: AREA_SERVANTS, sub: 'Reports', show: canViewReports,               manage: false },
 
-    // ── Reports area (platform-enhancements-v2 §17/§20.4) ──
-    // Grades and Attendance reports grouped together. Each entry is shown iff
-    // its own report-view permission passes; the area as a whole is hidden when
-    // none are permitted (handled by adminAreasFor). The servant/team report
-    // moved into the FLAME Servants area above.
-    ...REPORT_ENTRIES.map((e) => ({ id: e.id, label: e.label, group: AREA_REPORTS, show: can(roles, e.cap) })),
-
-    // ── Global sections (not institution-specific) ──
-    { id: 'people',       label: '👥 People',                 show: isAdmin,                          manage: true },
-    { id: 'countries',    label: '🌍 Countries',              show: isAdmin,                          manage: true },
-    { id: 'users',        label: '🔑 Users',                  show: can(roles, 'manageUsers'),        manage: true },
-    // News & Activities are managed in-place on their own pages now (no separate tab).
-    { id: 'form',         label: '📝 Application Form',       show: can(roles, 'manageForm'),         manage: true },
-    { id: 'applications', label: '📨 Applications',           show: can(roles, 'manageApplications'), manage: true },
-    { id: 'logforms',     label: '📝 Log a Form',             show: canFillAnyForm,                   manage: true },
-    { id: 'followup',     label: '🔁 Follow-up Questions',    show: isAdmin,                          manage: true },
-    // Missions is a top-nav destination now (role-aware inside the page); it is
-    // no longer repeated as an admin tab.
-    { id: 'logs',         label: '📊 Logs & Reports',         show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
-    { id: 'subs',         label: '✉️ Subscriptions',          show: true },
+    // ── ⚙️ Administration area ── (muted, far right; sub-grouped by intent)
+    { id: 'people',       label: '👥 People',               group: AREA_ADMIN, sub: 'Directory',   show: isAdmin,                          manage: true },
+    { id: 'countries',    label: '🌍 Countries',            group: AREA_ADMIN, sub: 'Directory',   show: isAdmin,                          manage: true },
+    { id: 'users',        label: '🔑 Users',                group: AREA_ADMIN, sub: 'Access',      show: can(roles, 'manageUsers'),        manage: true },
+    { id: 'form',         label: '📝 Application Form',     group: AREA_ADMIN, sub: 'Recruitment', show: can(roles, 'manageForm'),         manage: true },
+    { id: 'applications', label: '📨 Applications',         group: AREA_ADMIN, sub: 'Recruitment', show: can(roles, 'manageApplications'), manage: true },
+    { id: 'logforms',     label: '📝 Log a Form',           group: AREA_ADMIN, sub: 'Logging',     show: canFillAnyForm,                   manage: true },
+    { id: 'followup',     label: '🔁 Follow-up Questions',  group: AREA_ADMIN, sub: 'Logging',     show: isAdmin,                          manage: true },
+    { id: 'logs',         label: '📊 Logs & Reports',       group: AREA_ADMIN, sub: 'Logging',     show: can(roles, 'seeLogs') || can(roles, 'seeReports') },
+    { id: 'subs',         label: '✉️ Subscriptions',         group: AREA_ADMIN, sub: 'System',      show: true },
   ].filter((t) => t.show);
 }
 
-// Group the visible sections into the two management areas plus the global
-// sections. Each area carries its target institution `kind` and the ordered
-// list of sections (its list screen first, then the shared screens). AdminHome
-// renders School Management and Center Management from this (Requirements
-// 1.1–1.3); sections with no group fall into `global`.
+// Two-level nav model. Returns the ordered AREAS; each area carries its visible
+// sections, further split into ordered SUB-GROUPS (by each section's `sub`).
+// AdminHome shows one area at a time: the area row on top, then only the active
+// area's grouped section pills. Empty areas (no permitted sections) are dropped.
+//
+// Area order: the three operational areas (School, Center, Servants), then the
+// muted Administration (gear:true) pinned to the far right.
+const AREA_META = [
+  { id: AREA_SCHOOL,   label: '🏫 School',        kind: AREA_KIND[AREA_SCHOOL] },
+  { id: AREA_CENTER,   label: '🎓 Center',        kind: AREA_KIND[AREA_CENTER] },
+  { id: AREA_SERVANTS, label: '🙏 FLAME Servants' },
+  { id: AREA_ADMIN,    label: '⚙️ Administration', gear: true },
+];
+
+// Build an area's ordered sub-groups: [{ name, sections:[...] }, ...], keeping
+// the first-seen order of both the groups and the sections within them.
+function groupSections(sections) {
+  const order = [];
+  const map = new Map();
+  for (const s of sections) {
+    const name = s.sub || '';
+    if (!map.has(name)) { map.set(name, []); order.push(name); }
+    map.get(name).push(s);
+  }
+  return order.map((name) => ({ name, sections: map.get(name) }));
+}
+
 export function adminAreasFor(roles) {
   const sections = adminSectionsFor(roles);
-  const inArea = (area) => sections.filter((s) => s.group === area);
-
-  return {
-    areas: [
-      { id: AREA_SCHOOL,  label: '🏫 School Management',    kind: AREA_KIND[AREA_SCHOOL], sections: inArea(AREA_SCHOOL) },
-      { id: AREA_CENTER,  label: '🎓 Center Management',    kind: AREA_KIND[AREA_CENTER], sections: inArea(AREA_CENTER) },
-      // FLAME Servants Management: servant list + attendance + reports, servants
-      // only. Cross-institution (no `kind`). Dropped by the filter when empty.
-      { id: AREA_SERVANTS, label: '🙏 FLAME Servants',      sections: inArea(AREA_SERVANTS) },
-      // Reports is cross-institution (no `kind`). It only appears when at least
-      // one report entry is permitted; `.filter` below drops it otherwise, which
-      // is exactly the "hide the area when none permitted" rule (Req 17.3/17.4).
-      { id: AREA_REPORTS, label: '📊 Reports',              sections: inArea(AREA_REPORTS) },
-    ].filter((a) => a.sections.length),
-    global: sections.filter((s) => !s.group),
-  };
+  const areas = AREA_META
+    .map((a) => {
+      const own = sections.filter((s) => s.group === a.id);
+      return { ...a, sections: own, groups: groupSections(own) };
+    })
+    .filter((a) => a.sections.length);
+  // `global` kept for backward-compat (now always empty — every section has an
+  // area). AdminHome reads `areas`; the flat union is still handy for tab lookup.
+  return { areas, global: sections.filter((s) => !s.group) };
 }
