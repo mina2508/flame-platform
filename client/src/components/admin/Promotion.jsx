@@ -1,13 +1,22 @@
 import { useEffect, useMemo, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
+import { useAuth } from '../../lib/auth.jsx';
+import { hasRole } from '../../lib/permissions.js';
 
-// Year-end promotion (SCHOOLS). Pick school → class grade → school year, then
-// preview each student's weighted accumulative % and decision (promote / hold).
-// A failed promotion-stopper subject blocks auto-promotion; non-stoppers don't.
-// "Run" writes the outcomes; held students get a manual decision (promote/repeat).
+// Year-end promotion (SCHOOLS). Filter by country, pick school → class grade →
+// school year, then preview each student's weighted accumulative % and decision
+// (promote / hold). A failed promotion-stopper subject blocks auto-promotion;
+// non-stoppers don't. "Run" writes the outcomes; held students get a manual
+// decision (promote/repeat). "Promote anyway" (overriding a failed/held student)
+// is restricted to admins.
 
 export default function Promotion() {
+  const { user } = useAuth();
+  const isAdmin = hasRole(user?.roles || [], 'admin');
+
+  const [countries, setCountries] = useState([]);
+  const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
   const [classes, setClasses] = useState([]);
@@ -21,12 +30,22 @@ export default function Promotion() {
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
+  // Load the country list once for the filter.
   useEffect(() => {
-    api.get('/schools', { params: { paged: 0 } }).then((r) => {
-      const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
-      setSchools(items); if (items[0] && !schoolId) setSchoolId(items[0].id);
-    }).catch(() => {});
+    cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => setCountries([]));
   }, []);
+
+  // Load schools, optionally scoped to the selected country. Reset the picked
+  // school when the country filter changes so it never points outside the list.
+  useEffect(() => {
+    const params = { paged: 0 };
+    if (countryId) params.countryId = countryId;
+    api.get('/schools', { params }).then((r) => {
+      const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
+      setSchools(items);
+      setSchoolId(items[0] ? items[0].id : '');
+    }).catch(() => { setSchools([]); setSchoolId(''); });
+  }, [countryId]);
 
   useEffect(() => {
     setClasses([]); setClassId(''); setYears([]); setYearId(''); setData(null);
@@ -83,6 +102,11 @@ export default function Promotion() {
           <p className="text-sm" style={{ color: 'var(--muted)' }}>A student is promoted only if they pass every <strong>Required to pass</strong> subject. Failing one blocks promotion; failing other subjects is shown but doesn't block. Held students get a manual decision.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
+          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Country</span>
+            <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
+              <option value="">All countries</option>
+              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+            </select></label>
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">School</span>
             <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
               {schools.length === 0 && <option value="">No schools</option>}
@@ -132,8 +156,13 @@ export default function Promotion() {
                     </div>
                   )}
                   {s.decision === 'hold' && (
-                    <div className="flex gap-2 mt-1.5">
-                      <button onClick={() => decide(s.studentId, 'promote')} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Promote anyway</button>
+                    <div className="flex gap-2 mt-1.5 items-center">
+                      {/* "Promote anyway" overrides a failed/held student — admin only. */}
+                      {isAdmin ? (
+                        <button onClick={() => decide(s.studentId, 'promote')} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Promote anyway</button>
+                      ) : (
+                        <span className="text-xs" style={{ color: 'var(--muted)' }} title="Only an admin can override a failed student">Promote anyway (admin only)</span>
+                      )}
                       <button onClick={() => decide(s.studentId, 'repeat')} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>Keep to repeat</button>
                     </div>
                   )}
