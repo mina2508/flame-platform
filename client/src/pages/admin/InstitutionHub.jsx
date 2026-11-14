@@ -38,14 +38,12 @@ const isCenterKind = (k) => k === 'education_center';
 // adapt the people wording to the institution kind where it reads better.
 function modulesFor(kind) {
   const center = isCenterKind(kind);
+  // People tabs are merged into one "People" view (grouped by role) so you
+  // manage everyone from one place. Priests/Residents are country-level — the
+  // People view only ASSIGNS them a school role, never creates them here.
   const mods = [
     { id: 'overview',   label: '📋 Overview' },
-    { id: 'students',   label: center ? '🎒 Learners' : '🎒 Students' },
-    { id: 'teachers',   label: '👩‍🏫 Teachers' },
-    // Principal module — schools only.
-    ...(center ? [] : [{ id: 'principal', label: '🎓 Principal' }]),
-    { id: 'workers',    label: '🙏 Workers' },
-    { id: 'priests',    label: '⛪ Priests' },
+    { id: 'people',     label: '👥 People' },
     { id: 'classes',    label: center ? '📘 Courses' : '🏫 Classes' },
     { id: 'academics',  label: '📚 Academics' },
     { id: 'grades',     label: '🏅 Grades' },
@@ -215,47 +213,19 @@ function HubModule({ tab, inst, kind, center, onChanged, setTab }) {
     case 'overview':
       return <OverviewModule inst={inst} center={center} />;
 
-    case 'students':
+    case 'people':
       return (
-        <ClassStudentList classes={classes} center={center} />
-      );
-
-    case 'teachers':
-      return <PeopleList title="Teachers" people={people.filter(isTeacher)} empty="No teachers linked yet." />;
-
-    case 'principal': {
-      const principal = people.find(isPrincipal) || null;
-      return (
-        <ModuleCard title="Principal">
-          {principal
-            ? <PersonRow p={principal} />
-            : <Empty>No principal assigned yet.</Empty>}
-          {/* Principal assignment entry point (Requirements 11.1–11.3). School
-              only — centers hide this module. Assign an existing person from the
-              school's eligible pool or create a new one; on success the hub
-              re-fetches in place via onChanged. */}
-          <PrincipalAssign
-            schoolId={inst.id}
-            hasPrincipal={!!principal}
-            onChanged={onChanged}
-          />
-        </ModuleCard>
-      );
-    }
-
-    case 'workers':
-      return <PeopleList title="Workers" people={people.filter(isWorker)} empty="No workers linked yet." />;
-
-    case 'priests':
-      return (
-        <ModuleCard title="Priests">
-          <PeopleRows people={people.filter(isPriest)} empty="No priests linked yet." />
-          {/* Country-scoped priest assignment entry point (Requirements 11.4,
-              11.5). Assign an existing unlinked priest from the school's country
-              or create a new one; the server forces the priest shape + country.
-              On success the hub re-fetches in place via onChanged. */}
-          <PriestAssign schoolId={inst.id} onChanged={onChanged} />
-        </ModuleCard>
+        <PeopleModule
+          inst={inst}
+          classes={classes}
+          people={people}
+          center={center}
+          isTeacher={isTeacher}
+          isPrincipal={isPrincipal}
+          isWorker={isWorker}
+          isPriest={isPriest}
+          onChanged={onChanged}
+        />
       );
 
     case 'classes':
@@ -306,6 +276,73 @@ function HubModule({ tab, inst, kind, center, onChanged, setTab }) {
     default:
       return null;
   }
+}
+
+// Unified People view: everyone linked to the institution grouped by role, with
+// the role-assignment actions in one place. Principal/Teacher assignment uses
+// the eligible pool (school people + country priests/residents). Priests and
+// residents are COUNTRY-LEVEL — here we only give them a school role, we never
+// create them on the school.
+function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, isWorker, isPriest, onChanged }) {
+  const principal = people.find(isPrincipal) || null;
+  const teachers = people.filter(isTeacher);
+  const workers = people.filter(isWorker);
+  const priests = people.filter(isPriest);
+  const studentClasses = classes.filter((c) => (c.students?.length || 0) > 0);
+
+  return (
+    <div className="space-y-4">
+      {/* Principal (schools only) */}
+      {!center && (
+        <ModuleCard title="🎓 Principal">
+          {principal ? <PersonRow p={principal} /> : <Empty>No principal assigned yet.</Empty>}
+          <PrincipalAssign schoolId={inst.id} hasPrincipal={!!principal} onChanged={onChanged} />
+        </ModuleCard>
+      )}
+
+      {/* Teachers */}
+      <ModuleCard title="👩‍🏫 Teachers">
+        <PeopleRows people={teachers} empty="No teachers linked yet." />
+        <RoleAssign
+          schoolId={inst.id}
+          role="Teacher"
+          eligiblePath={`/schools/${inst.id}/eligible-teachers`}
+          createLabel="+ Assign teacher"
+          emptyEligible="No eligible people in this country yet. Add a teacher in the People directory first."
+          onChanged={onChanged}
+        />
+      </ModuleCard>
+
+      {/* Workers */}
+      <ModuleCard title="🙏 Workers">
+        <PeopleRows people={workers} empty="No workers linked yet." />
+      </ModuleCard>
+
+      {/* Priests — country-level people. Assign an existing country priest a
+          school role (Principal or Teacher); we do NOT create priests here. */}
+      <ModuleCard title="⛪ Priests">
+        <PeopleRows people={priests} empty="No priests linked to this institution yet." />
+        <PriestRoleAssign schoolId={inst.id} center={center} onChanged={onChanged} />
+      </ModuleCard>
+
+      {/* Students / Learners grouped by class */}
+      <ModuleCard title={center ? '🎒 Learners' : '🎒 Students'}>
+        {!studentClasses.length && <Empty>No {center ? 'learners' : 'students'} enrolled yet.</Empty>}
+        {studentClasses.map((cls) => (
+          <div key={cls.id} className="mb-3">
+            <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{cls.name}</p>
+            <ul className="flex flex-col gap-1">
+              {cls.students.map((st) => (
+                <li key={st.id} className="text-sm text-ink">
+                  <EntityLink to={`/student/${st.id}`} label={st.fullName || st.name} />
+                </li>
+              ))}
+            </ul>
+          </div>
+        ))}
+      </ModuleCard>
+    </div>
+  );
 }
 
 function OverviewModule({ inst, center }) {
@@ -709,18 +746,101 @@ function PrincipalAssign({ schoolId, hasPrincipal, onChanged }) {
   );
 }
 
-// Country-scoped priest assignment (Requirements 11.4, 11.5). The existing pool
-// is the school's country priests not yet linked here; the server forces the
-// priest shape + country on new-person creates.
-function PriestAssign({ schoolId, onChanged }) {
+// Assign an EXISTING country priest a school role (Principal or Teacher).
+// Priests are country-level — we never create them here, we only layer a school
+// role onto them. Picks from the school's eligible-priests pool (same country)
+// and PATCHes the person with the chosen role (dual-role: keeps priest identity
+// in `position`, stores the school role in `assignedRole`).
+function PriestRoleAssign({ schoolId, center, onChanged }) {
+  // Centers have no principal, so a center only offers the Teacher role.
+  const roles = center ? ['Teacher'] : ['Principal', 'Teacher'];
   return (
-    <AssignPersonForm
-      endpoint={`/schools/${schoolId}/priest`}
+    <RoleAssign
+      schoolId={schoolId}
+      roles={roles}
       eligiblePath={`/schools/${schoolId}/eligible-priests`}
-      emptyEligible="No unlinked priests in this school's country yet — create a new one instead."
-      createLabel="+ Assign priest"
+      createLabel="+ Give a priest a role here"
+      emptyEligible="No priests in this institution's country yet. Add a priest in the People directory (country level) first."
       onChanged={onChanged}
     />
+  );
+}
+
+// Generic "assign an existing country/school person a school role" action.
+// No create — the person must already exist (country level for priests/
+// residents, or anywhere in the country). Layers the role via PATCH /people/:id;
+// the server keeps a priest/resident's base identity and stores the school role
+// in `assignedRole`, or sets `position` for a plain person.
+function RoleAssign({ schoolId, roles = ['Teacher'], eligiblePath, createLabel, emptyEligible, onChanged }) {
+  const [open, setOpen] = useState(false);
+  const [eligible, setEligible] = useState([]);
+  const [personId, setPersonId] = useState('');
+  const [role, setRole] = useState(roles[0]);
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!open) return;
+    api.get(eligiblePath)
+      .then((r) => setEligible(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+      .catch(() => setEligible([]));
+  }, [open, eligiblePath]);
+
+  async function submit(e) {
+    e.preventDefault();
+    if (saving) return;
+    if (!personId) { toast.error('Please pick a person.'); return; }
+    setSaving(true);
+    try {
+      // Principal has a dedicated endpoint (enforces one-per-school). Teacher
+      // and other roles layer via the person PATCH.
+      if (role === 'Principal') {
+        await api.post(`/schools/${schoolId}/principal`, { personId });
+      } else {
+        await api.patch(`/people/${personId}`, { schoolId, assignedRole: role });
+      }
+      setPersonId(''); setOpen(false);
+      toast.success(`Assigned as ${role}`);
+      onChanged?.();
+    } catch (err) {
+      toast.error(err?.response?.data?.error || 'Could not assign.');
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="pill-btn pill-btn-primary text-sm mt-3">
+        {createLabel}
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="grid gap-2 mt-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+      <div className="flex gap-2 flex-wrap">
+        <select value={personId} onChange={(e) => setPersonId(e.target.value)} className={`${inp} flex-1`} style={st} required>
+          <option value="">Pick a person…</option>
+          {eligible.map((p) => (
+            <option key={p.id} value={p.id}>{p.fullName}{p.position ? ` · ${p.position}` : ''}</option>
+          ))}
+        </select>
+        {roles.length > 1 && (
+          <select value={role} onChange={(e) => setRole(e.target.value)} className={inp} style={st}>
+            {roles.map((r) => <option key={r} value={r}>{r}</option>)}
+          </select>
+        )}
+      </div>
+      {!eligible.length && <p className="text-xs" style={{ color: 'var(--muted)' }}>{emptyEligible}</p>}
+      <div className="flex gap-2">
+        <button type="submit" disabled={saving} className="pill-btn pill-btn-primary text-sm" style={saving ? { opacity: 0.6, cursor: 'not-allowed' } : undefined}>
+          {saving ? 'Assigning…' : `Assign as ${role}`}
+        </button>
+        <button type="button" onClick={() => { setOpen(false); setPersonId(''); }} className="pill-btn text-sm">Cancel</button>
+      </div>
+    </form>
   );
 }
 
