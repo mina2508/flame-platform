@@ -72,11 +72,11 @@ export default function News() {
       <div className="fade-up flex flex-wrap items-end justify-between gap-3">
         <div>
           <p className="eyebrow">Latest Updates</p>
-          <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>{t('page.news.title')}</h1>
-          <p className="mt-2" style={{ color: 'var(--muted)' }}>{t('page.news.subtitle')}</p>
+          <h1 className="font-serif text-ink" style={{ fontSize: 'clamp(1.8rem, 4vw, 2.8rem)' }}>{t('News')}</h1>
+          <p className="mt-2" style={{ color: 'var(--muted)' }}>{t('Announcements and updates from across the schools.')}</p>
         </div>
         <div className="flex items-center gap-2">
-          <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('nav.search')} />
+          <input className={inp} style={{ borderColor: 'var(--line)', minWidth: 220 }} value={q} onChange={(e) => setQ(e.target.value)} placeholder={t('Search')} />
           {canManage && (
             <button onClick={() => setEditor({ editId: null })} className="pill-btn pill-btn-primary text-sm whitespace-nowrap">+ New</button>
           )}
