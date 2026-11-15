@@ -1,12 +1,10 @@
 import { useState, useEffect } from 'react';
-import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client.js';
 import KpiCard from '../../components/KpiCard.jsx';
 import VideoHero from '../../components/VideoHero.jsx';
 import DateField from '../../components/DateField.jsx';
 import { useAuth } from '../../lib/auth.jsx';
-import { can, hasRole, roleLabel } from '../../lib/permissions.js';
-import { adminSectionsFor } from '../../lib/adminSections.js';
+import { roleLabel } from '../../lib/permissions.js';
 
 // Dashboard — reads the unified /dashboard/summary, which aggregates the same
 // structured "Log a Form" submissions the Reports use. A school tracks a fixed
@@ -23,22 +21,14 @@ const STATUS_FLAG = {
 
 export default function Dashboard() {
   const { user } = useAuth();
-  const navigate = useNavigate();
   const roles = user?.roles || [];
   const firstName = (user?.name || '').split(' ')[0] || '';
 
   // Role-aware quick-links shown in the welcome strip at the top of the dashboard
-  // (this is the landing page after login).
-  const quick = [];
-  if (can(roles, 'seeActivities')) quick.push({ label: 'Activities', to: '/activities', icon: '🎒' });
-  if (can(roles, 'seeNews')) quick.push({ label: 'News', to: '/news', icon: '📰' });
-  if (can(roles, 'seeCurriculum')) quick.push({ label: 'Curriculum', to: '/curriculum', icon: '📚' });
-  if (can(roles, 'seeBirthdays')) quick.push({ label: 'Birthdays', to: '/birthdays', icon: '🎂' });
-  if (hasRole(roles, 'admin')) quick.push({ label: 'Missions', to: '/missions', icon: '🚩' });
-  for (const s of adminSectionsFor(roles)) {
-    if (s.id === 'subs') continue;
-    quick.push({ label: s.label, to: `/admin?tab=${s.id}`, raw: true });
-  }
+  // (this is the landing page after login). The old flat quick-launcher grid was
+  // removed: navigation now lives in the grouped navbar area menus + personal
+  // workspace, so the launcher duplicated them (and reintroduced the "wall of
+  // items" we moved away from).
 
   const [from, setFrom] = useState('2026-06-15');
   const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
@@ -117,18 +107,8 @@ export default function Dashboard() {
           {firstName ? `Hello, ${firstName}` : 'Hello'}
         </h1>
         <p className="mt-2 text-base" style={{ color: 'var(--muted)' }}>
-          Signed in as <strong style={{ color: 'var(--ink)' }}>{roleLabel(roles)}</strong>. Jump straight to what you need.
+          Signed in as <strong style={{ color: 'var(--ink)' }}>{roleLabel(roles)}</strong>. Use the top navigation to get where you need.
         </p>
-        {quick.length > 0 && (
-          <div className="stagger grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-5 gap-3 mt-5">
-            {quick.map((q) => (
-              <button key={q.to} onClick={() => navigate(q.to)} className="launch-card stagger-item p-4 text-left">
-                <span className="launch-icon block text-2xl">{q.icon || '✨'}</span>
-                <span className="block font-bold text-sm mt-2 text-ink">{q.label}</span>
-              </button>
-            ))}
-          </div>
-        )}
       </section>
 
       {/* Hero */}
