@@ -31,13 +31,15 @@ export default function Navbar() {
   const { pathname, search } = useLocation();
   const [open, setOpen] = useState(false);      // mobile drawer
   const [moreOpen, setMoreOpen] = useState(null); // open area-menu id (desktop)
-  const moreRef = useRef(null);                 // dropdown container (button + panel)
+  const moreRef = useRef(null);                 // desktop dropdown container
+  const drawerRef = useRef(null);               // mobile drawer container
   const currentTab = new URLSearchParams(search).get('tab');
 
-  // Close the "More ▾" dropdown on an outside pointer press (mouse/touch) or
-  // Escape via the shared hook (Req 14.1, 14.2). `moreRef` wraps both the
-  // toggle button and the panel, so clicks on either are treated as "inside".
-  useClickOutside(!!moreOpen, () => setMoreOpen(null), moreRef);
+  // Close the open area menu on an outside pointer press / Escape. Both the
+  // desktop nav AND the mobile drawer count as "inside" so tapping an area
+  // toggle inside the drawer collapses it (its own onClick) instead of the
+  // outside handler racing it open again.
+  useClickOutside(!!moreOpen, () => setMoreOpen(null), [moreRef, drawerRef]);
 
   // Close the dropdown whenever the route (path or query) changes (Req 14.3).
   useEffect(() => { setMoreOpen(null); }, [pathname, search]);
@@ -169,7 +171,7 @@ export default function Navbar() {
 
       {/* Mobile drawer: browse links + expandable area groups */}
       {open && (
-        <nav className="glass-card lg:hidden absolute top-16 right-0 flex flex-col gap-1 p-3 w-72 z-50" style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
+        <nav ref={drawerRef} className="glass-card lg:hidden absolute top-16 right-0 flex flex-col gap-1 p-3 w-72 z-50" style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
           {browseItems.map((it) => (
             <button key={it.id} onClick={() => go(it.to)} className="px-3 py-2 rounded-xl text-sm font-bold text-left"
               style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
