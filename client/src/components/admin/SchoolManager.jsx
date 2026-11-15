@@ -48,14 +48,21 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(null);
+  // `loaded` gates the "No schools found." message so the empty state never
+  // flashes before the first fetch resolves.
+  const [loaded, setLoaded] = useState(false);
 
   async function loadSchools(country = fCountry, pg = page, pp = perPage, term = q) {
     const params = new URLSearchParams({ page: pg, perPage: pp, kind });
     if (country) params.append('countryId', country);
     if (term) params.append('q', term);
-    const { data } = await api.get('/schools?' + params.toString());
-    if (Array.isArray(data)) { setSchools(data); setTotal(null); }
-    else { setSchools(data.items || []); setTotal(data.total ?? null); }
+    try {
+      const { data } = await api.get('/schools?' + params.toString());
+      if (Array.isArray(data)) { setSchools(data); setTotal(null); }
+      else { setSchools(data.items || []); setTotal(data.total ?? null); }
+    } finally {
+      setLoaded(true);
+    }
   }
   async function loadCountries() { const d = await cachedGet('/countries'); setCountries(Array.isArray(d) ? d : (d?.items || [])); }
   const load = () => { loadSchools(); loadCountries(); };
@@ -204,7 +211,12 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
               {expanded === s.id && <SchoolDetail school={s} onChange={load} isCenter={isCenter} />}
             </div>
           );})}
-          {filteredSchools.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>{LBL.empty}</p>}
+          {/* Only show the empty message AFTER the first fetch, so it never
+              flashes over the (not-yet-loaded) list. */}
+          {!loaded && filteredSchools.length === 0 && (
+            <div className="flex items-center justify-center py-8"><span className="flame-spinner" /></div>
+          )}
+          {loaded && filteredSchools.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>{LBL.empty}</p>}
 
           <Pagination page={page} perPage={perPage} total={total}
             onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
