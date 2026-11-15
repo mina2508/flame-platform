@@ -42,7 +42,8 @@ export default function News() {
   const timer = useRef(null);
 
   function load(pageNum, term, append) {
-    if (append) setLoadingMore(true); else setLoading(true);
+    // Clear any prior error on a fresh load so a stale failure never flashes.
+    if (append) setLoadingMore(true); else { setLoading(true); setError(null); }
     api.get('/news', { params: { page: pageNum, perPage: PER_PAGE, q: term || undefined } })
       .then((r) => {
         const data = r.data || {};
@@ -54,10 +55,15 @@ export default function News() {
       .finally(() => { setLoading(false); setLoadingMore(false); });
   }
 
-  useEffect(() => { load(1, '', false); }, []);
+  // One fetch on mount (handled by the debounced effect, which runs the first
+  // load immediately) — no separate mount fetch, to avoid a double-fetch race
+  // that could flash the error branch.
+  const firstRun = useRef(true);
   useEffect(() => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => { setPage(1); load(1, q, false); }, 300);
+    const run = () => { setPage(1); load(1, q, false); };
+    if (firstRun.current) { firstRun.current = false; run(); }
+    else { timer.current = setTimeout(run, 300); }
     return () => clearTimeout(timer.current);
   }, [q]);
 

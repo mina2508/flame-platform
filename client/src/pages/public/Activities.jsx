@@ -38,9 +38,10 @@ export default function Activities() {
   const [error, setError] = useState(null);
   const timer = useRef(null);
 
-  // Load a page; append when page>1, replace otherwise.
+  // Load a page; append when page>1, replace otherwise. Always clears any prior
+  // error at the start so a stale failure never flashes over a successful load.
   function load(pageNum, term, append) {
-    if (append) setLoadingMore(true); else setLoading(true);
+    if (append) setLoadingMore(true); else { setLoading(true); setError(null); }
     api.get('/activities', { params: { page: pageNum, perPage: PER_PAGE, q: term || undefined } })
       .then((r) => {
         const data = r.data || {};
@@ -52,12 +53,17 @@ export default function Activities() {
       .finally(() => { setLoading(false); setLoadingMore(false); });
   }
 
-  useEffect(() => { load(1, '', false); }, []);
-
-  // Debounced in-list search → resets to page 1.
+  // Single source of loading: the debounced effect below fires on mount too, so
+  // we don't add a separate mount fetch (that caused a double-fetch race that
+  // could momentarily flash the error branch).
+  // Debounced in-list search → resets to page 1. Runs immediately on mount
+  // (no debounce for the first load) and after 300ms on subsequent keystrokes.
+  const firstRun = useRef(true);
   useEffect(() => {
     clearTimeout(timer.current);
-    timer.current = setTimeout(() => { setPage(1); load(1, q, false); }, 300);
+    const run = () => { setPage(1); load(1, q, false); };
+    if (firstRun.current) { firstRun.current = false; run(); }
+    else { timer.current = setTimeout(run, 300); }
     return () => clearTimeout(timer.current);
   }, [q]);
 
