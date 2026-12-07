@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard, inputCls } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
@@ -96,10 +97,9 @@ export default function StudentsAdmin() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Each {isCtr ? 'learner' : 'student'} is linked to {isCtr ? 'an education center' : 'a school'} and class. Open any {isCtr ? 'learner' : 'student'} for full details, edit and delete.</p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : (isCtr ? '+ Add Learner' : '+ Add Student')}</button>
-      </div>
+      <ListHeader
+        hint={<>Each {isCtr ? 'learner' : 'student'} is linked to {isCtr ? 'an education center' : 'a school'} and class. Open any {isCtr ? 'learner' : 'student'} for full details, edit and delete.</>}
+        addLabel={isCtr ? '+ Add Learner' : '+ Add Student'} showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {showAdd && (
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -138,38 +138,31 @@ export default function StudentsAdmin() {
       </form>
       )}
 
-      {/* Search + filters */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
-        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setFSchool(''); setFClass(''); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All countries</option>
-          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setFClass(''); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name…'}
+        countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setFSchool(''); setFClass(''); setPage(1); }}
+        count={total != null ? total : students.length} noun={isCtr ? 'learners' : 'students'}>
+        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setFClass(''); setPage(1); }} className={inputCls} style={{ borderColor: 'var(--line)' }}>
           <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
           {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <select value={fClass} onChange={e => { setFClass(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }} disabled={!fSchool}>
+        <select value={fClass} onChange={e => { setFClass(e.target.value); setPage(1); }} className={inputCls} style={{ borderColor: 'var(--line)' }} disabled={!fSchool}>
           <option value="">All classes</option>
           {filterClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{total != null ? total : students.length} {isCtr ? 'learners' : 'students'}</span>
-      </div>
+      </ListToolbar>
+
+      {(() => {
+        const n = students.filter(st => !st.classLevel?.name).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? (isCtr ? 'learner has' : 'student has') : (isCtr ? 'learners have' : 'students have')} no class assigned.</Notice> : null;
+      })()}
 
       <div className="space-y-2">
         {students.map(st => (
-          <div key={st.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <strong className="text-ink text-sm">{st.fullName}</strong>
-                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                  {st.classLevel?.school?.name ? `🏫 ${st.classLevel.school.name}` : ''} {st.classLevel?.name ? `· ${st.classLevel.name}` : ''}
-                  {st.phone ? ` · ${st.phone}` : ''}
-                </span>
-              </div>
-              <a href={`/student/${st.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-            </div>
-          </div>
+          <EntityCard key={st.id}
+            title={st.fullName}
+            warn={!st.classLevel?.name} warnLabel="No class"
+            meta={`${st.classLevel?.school?.name ? `🏫 ${st.classLevel.school.name}` : ''}${st.classLevel?.name ? ` · ${st.classLevel.name}` : ''}${st.phone ? ` · ${st.phone}` : ''}`}
+            manageHref={`/student/${st.id}`} />
         ))}
         {students.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>{isCtr ? 'No learners found.' : 'No students found.'}</p>}
       </div>

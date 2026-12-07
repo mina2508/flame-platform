@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function PriestsAdmin() {
@@ -80,10 +81,9 @@ export default function PriestsAdmin() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>A priest is mainly assigned to a country, can also serve as principal/teacher/resident. Open any priest for full details, edit and delete.</p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Priest'}</button>
-      </div>
+      <ListHeader
+        hint="A priest is mainly assigned to a country, can also serve as principal/teacher/resident. Open any priest for full details, edit and delete."
+        addLabel="+ Add Priest" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {showAdd && (
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -127,15 +127,14 @@ export default function PriestsAdmin() {
       </form>
       )}
 
-      {/* Search + filter */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
-        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All countries</option>
-          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <span className="badge badge-info text-xs">{total != null ? total : priests.length} priests</span>
-      </div>
+      <ListToolbar q={q} onQ={setQ} placeholder="🔍 Search by name…"
+        countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setPage(1); }}
+        count={total != null ? total : priests.length} noun="priests" />
+
+      {(() => {
+        const n = priests.filter(p => !p.priestCountryId).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'priest has' : 'priests have'} no country assigned.</Notice> : null;
+      })()}
 
       <div className="space-y-2">
         {priests.map(p => {
@@ -145,23 +144,13 @@ export default function PriestsAdmin() {
           else if (p.schoolId) roles.push(`At ${p.school?.name || schoolName(p.schoolId)}`);
           if (p.classesTaught?.length > 0) roles.push(`Teaches ${p.classesTaught.map(c => c.name).join(', ')}`);
           return (
-            <div key={p.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-              <div className="flex items-center justify-between flex-wrap gap-2">
-                <div>
-                  <strong className="text-ink text-sm">⛪ {p.fullName}</strong>
-                  <AccountBadge person={p} />
-                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                    {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId) || ''}` : ''}
-                  </span>
-                  {roles.length > 0 && (
-                    <div className="flex flex-wrap gap-1 mt-1">
-                      {roles.map((r, i) => <span key={i} className="badge badge-good text-xs">{r}</span>)}
-                    </div>
-                  )}
-                </div>
-                <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-              </div>
-            </div>
+            <EntityCard key={p.id}
+              title={`⛪ ${p.fullName}`}
+              badges={<AccountBadge person={p} />}
+              warn={!p.priestCountryId} warnLabel="No country"
+              meta={`${p.nationality || ''}${p.priestCountryId ? ` · 🌍 ${p.priestCountry?.name || countryName(p.priestCountryId) || ''}` : ''}`}
+              chips={roles}
+              manageHref={`/person/${p.id}`} />
           );
         })}
         {priests.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No priests found.</p>}

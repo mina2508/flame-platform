@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet, fileUrl } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 
 // build marker: cachedGet-import-fix-2026-10-26 (forces a fresh chunk hash so a
@@ -22,6 +23,8 @@ export default function MissionsAdmin() {
   const MISSION_STATUSES = ['expected', 'pending', 'completed'];
   const STATUS_LABEL = { expected: 'Expected (not started)', pending: 'Pending (in progress)', completed: 'Completed' };
   const [form, setForm] = useState({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', anonymousCount: 0 });
+  const [q, setQ] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
   const [editing, setEditing] = useState(null); // {id, status, startDate, endDate, summary}
   const [missionCountries, setMissionCountries] = useState([]); // [{countryId,startDate,endDate}]
   const [schoolIds, setSchoolIds] = useState([]);
@@ -68,7 +71,7 @@ export default function MissionsAdmin() {
         countries: missionCountries.filter(c => c.countryId),
         schoolIds, personIds, medicalMemberIds,
       });
-      setForm({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', anonymousCount: 0 });
+      setForm({ title: '', type: 'Medical', typeOther: '', status: 'expected', startDate: '', endDate: '', summary: '', numPeople: '', anonymousCount: 0 }); setShowAdd(false);
       setMissionCountries([]); setSchoolIds([]); setPersonIds([]); setMedicalMemberIds([]);
       load();
       toast[invalidRange ? 'info' : 'success'](invalidRange
@@ -139,6 +142,10 @@ export default function MissionsAdmin() {
   }
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
+  const needle = q.trim().toLowerCase();
+  const shownMissions = needle
+    ? missions.filter(m => `${m.title || ''} ${m.summary || ''}`.toLowerCase().includes(needle))
+    : missions;
 
   return (
     <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
@@ -154,6 +161,10 @@ export default function MissionsAdmin() {
         </div>
       </div>
 
+      <ListHeader hint="Missions group visits to schools. Open any mission to edit it, set per-school status and see participant logs."
+        addLabel="+ Add Mission" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
+
+      {showAdd && (
       <form onSubmit={submit} className="grid gap-3 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Mission title *" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={{ borderColor: 'var(--line)' }} required />
@@ -243,39 +254,35 @@ export default function MissionsAdmin() {
 
         <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Create Mission</button>
       </form>
+      )}
+
+      {(() => {
+        const n = missions.filter(m => m.invalidRange).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'mission has' : 'missions have'} a date range that needs correcting.</Notice> : null;
+      })()}
 
       {/* Mission list */}
+      <ListToolbar q={q} onQ={setQ} placeholder={'\U0001F50D Search missions\u2026'} count={shownMissions.length} noun="missions" />
       <div className="space-y-2">
-        {missions.map(m => {
+        {shownMissions.map(m => {
           const statusColor = { expected: 'badge-info', pending: 'badge-watch', completed: 'badge-good' }[m.status] || 'badge-info';
           // Count of selected people (Req 3.4). Prefer the server-provided
           // peopleCount; fall back to the embedded people array length.
           const peopleCount = m.peopleCount ?? m.people?.length ?? 0;
           const invalidRange = Boolean(m.invalidRange);
           return (
-          <div key={m.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-start justify-between">
-              <div>
-                <strong className="text-ink">{m.title}</strong>
-                <span className={`badge ml-2 text-xs ${m.type === 'Medical' ? 'badge-danger' : 'badge-info'}`}>{m.type}</span>
-                {invalidRange
-                  ? <span className="badge ml-1 text-xs badge-watch" title="The date range must be corrected.">Pending correction</span>
-                  : <span className={`badge ml-1 text-xs ${statusColor}`}>{m.status || 'expected'}</span>}
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => startEdit(m)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                <button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-              </div>
-            </div>
-            <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-              <span className="font-bold">{m.startDate?.slice(0,10) || '?'} → {m.endDate?.slice(0,10) || '?'} · </span>
-              <span>{peopleCount} {peopleCount === 1 ? 'person' : 'people'}</span>
-              {m.countries?.length > 0 && ` · ${m.countries.map(c => `${c.country?.name}${c.startDate ? ` (${c.startDate.slice(0,10)}→${c.endDate?.slice(0,10) || '?'})` : ''}`).join(', ')}`}
-              {m.schools?.length > 0 && ` · ${m.schools.length} schools`}
-              {m.anonymousCount > 0 && ` + ${m.anonymousCount} anonymous`}
-              {m.medicalTeam?.length > 0 && ` · ${m.medicalTeam.length} medics`}
-            </div>
-            {m.summary && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>{m.summary}</p>}
+          <EntityCard key={m.id}
+            title={m.title}
+            badges={<>
+              <span className={`badge ml-2 text-xs ${m.type === 'Medical' ? 'badge-danger' : 'badge-info'}`}>{m.type}</span>
+              {!invalidRange && <span className={`badge ml-1 text-xs ${statusColor}`}>{m.status || 'expected'}</span>}
+            </>}
+            warn={invalidRange} warnLabel="Pending correction"
+            meta={`${m.startDate?.slice(0,10) || '?'} \u2192 ${m.endDate?.slice(0,10) || '?'} \u00B7 ${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}${m.countries?.length > 0 ? ` \u00B7 ${m.countries.map(c => `${c.country?.name}${c.startDate ? ` (${c.startDate.slice(0,10)}\u2192${c.endDate?.slice(0,10) || '?'})` : ''}`).join(', ')}` : ''}${m.schools?.length > 0 ? ` \u00B7 ${m.schools.length} schools` : ''}${m.anonymousCount > 0 ? ` + ${m.anonymousCount} anonymous` : ''}${m.medicalTeam?.length > 0 ? ` \u00B7 ${m.medicalTeam.length} medics` : ''}`}
+            actions={<button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete mission">\u2715</button>}
+            onManage={() => (editing?.id === m.id ? setEditing(null) : startEdit(m))}>
+            <div className="px-3 pb-3">
+            {m.summary && <p className="text-xs" style={{ color: 'var(--muted)' }}>{m.summary}</p>}
 
             {editing?.id === m.id && (
               <div className="mt-3 p-3 rounded-xl grid gap-2" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -339,9 +346,11 @@ export default function MissionsAdmin() {
                 <ParticipantLogsAdmin missionId={editing.id} missionStatus={editing.status} />
               </div>
             )}
-          </div>
+            </div>
+          </EntityCard>
           );
         })}
+        {missions.length > 0 && shownMissions.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No missions match your search.</p>}
       </div>
     </div>
   );
