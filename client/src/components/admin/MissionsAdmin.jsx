@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useNavigate } from 'react-router-dom';
 import { api, cachedGet, fileUrl } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
@@ -11,6 +12,7 @@ const _BUILD = 'missions-v2';
 const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : []);
 
 export default function MissionsAdmin() {
+  const navigate = useNavigate();
   const [missions, setMissions] = useState([]);
   const [countries, setCountries] = useState([]);
   const [schools, setSchools] = useState([]);
@@ -280,6 +282,7 @@ export default function MissionsAdmin() {
             warn={invalidRange} warnLabel="Pending correction"
             meta={`${m.startDate?.slice(0,10) || '?'} \u2192 ${m.endDate?.slice(0,10) || '?'} \u00B7 ${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}${m.countries?.length > 0 ? ` \u00B7 ${m.countries.map(c => `${c.country?.name}${c.startDate ? ` (${c.startDate.slice(0,10)}\u2192${c.endDate?.slice(0,10) || '?'})` : ''}`).join(', ')}` : ''}${m.schools?.length > 0 ? ` \u00B7 ${m.schools.length} schools` : ''}${m.anonymousCount > 0 ? ` + ${m.anonymousCount} anonymous` : ''}${m.medicalTeam?.length > 0 ? ` \u00B7 ${m.medicalTeam.length} medics` : ''}`}
             actions={<button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete mission">✕</button>}
+            onTitleClick={() => navigate(`/mission/${m.id}`)} detailsHref={`/mission/${m.id}`}
             onManage={() => (editing?.id === m.id ? setEditing(null) : startEdit(m))}>
             <div className="px-3 pb-3">
             {m.summary && <p className="text-xs" style={{ color: 'var(--muted)' }}>{m.summary}</p>}
