@@ -17,6 +17,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 
 import { FR_AUTO } from './frAuto.js';
+import { FR_AUDIT, FR_AUDIT_PATTERNS } from './frAudit.js';
 
 // EN → FR dictionary. Keys are matched against the *trimmed* text of a node.
 // Longer phrases first isn't required (we match whole trimmed strings), but we
@@ -266,6 +267,14 @@ export const FR = {
   // Batch-2 auto-extracted strings (frAuto.js) merged in for full coverage.
   ...FR_AUTO,
 };
+// Audit batch fills gaps only — never overrides a hand-curated entry above.
+for (const [en, fr] of Object.entries(FR_AUDIT)) if (!(en in FR)) FR[en] = fr;
+
+// Compile "{}" patterns once: each {} captures dynamic text re-inserted in order.
+const esc = (x) => x.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+const PATTERNS = FR_AUDIT_PATTERNS.map(([en, fr]) => [
+  new RegExp('^' + en.split('{}').map(esc).join('(.+?)') + '$', 's'), fr,
+]);
 
 // Prefix patterns: for text nodes whose English part is a fixed label followed
 // by dynamic data (names, dates, counts), e.g. "Latest movement: N/A". The key
@@ -312,7 +321,7 @@ function skipEl(el) {
 // Translate a single trimmed string, preserving leading/trailing whitespace.
 // Order: (1) whole-string dictionary, (2) fixed-prefix + dynamic tail,
 // (3) safe token substitution for short count-style labels.
-function translateString(raw) {
+export function translateString(raw) {
   if (!raw) return raw;
   const m = /^(\s*)([\s\S]*?)(\s*)$/.exec(raw);
   const lead = m[1], core = m[2], trail = m[3];
@@ -332,6 +341,13 @@ function translateString(raw) {
       return lead + fr + core.slice(en.length) + trail;
     }
     if (core === en.trim()) return lead + fr.trimEnd() + trail;
+  }
+
+  // (2b) "{}" patterns (dynamic text inside a fixed sentence).
+  const flat = core.replace(/\s+/g, ' ');
+  for (const [re, fr] of PATTERNS) {
+    const mm = re.exec(flat);
+    if (mm) { let i = 0; return lead + fr.replace(/\{\}/g, () => mm[++i] ?? '') + trail; }
   }
 
   // (3) Token substitution — ONLY for short labels that contain a digit
