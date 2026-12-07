@@ -262,7 +262,7 @@ export default function MissionsAdmin() {
       })()}
 
       {/* Mission list */}
-      <ListToolbar q={q} onQ={setQ} placeholder={'\U0001F50D Search missions\u2026'} count={shownMissions.length} noun="missions" />
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search missions\u2026'} count={shownMissions.length} noun="missions" />
       <div className="space-y-2">
         {shownMissions.map(m => {
           const statusColor = { expected: 'badge-info', pending: 'badge-watch', completed: 'badge-good' }[m.status] || 'badge-info';
@@ -279,7 +279,7 @@ export default function MissionsAdmin() {
             </>}
             warn={invalidRange} warnLabel="Pending correction"
             meta={`${m.startDate?.slice(0,10) || '?'} \u2192 ${m.endDate?.slice(0,10) || '?'} \u00B7 ${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}${m.countries?.length > 0 ? ` \u00B7 ${m.countries.map(c => `${c.country?.name}${c.startDate ? ` (${c.startDate.slice(0,10)}\u2192${c.endDate?.slice(0,10) || '?'})` : ''}`).join(', ')}` : ''}${m.schools?.length > 0 ? ` \u00B7 ${m.schools.length} schools` : ''}${m.anonymousCount > 0 ? ` + ${m.anonymousCount} anonymous` : ''}${m.medicalTeam?.length > 0 ? ` \u00B7 ${m.medicalTeam.length} medics` : ''}`}
-            actions={<button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete mission">\u2715</button>}
+            actions={<button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete mission">✕</button>}
             onManage={() => (editing?.id === m.id ? setEditing(null) : startEdit(m))}>
             <div className="px-3 pb-3">
             {m.summary && <p className="text-xs" style={{ color: 'var(--muted)' }}>{m.summary}</p>}
