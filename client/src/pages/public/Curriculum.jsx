@@ -35,7 +35,7 @@ export default function Curriculum() {
     if (!currentEndpoint) return;
     setLoading(true); setError(null);
     api.get(currentEndpoint)
-      .then(r => setItems(r.data))
+      .then(r => setItems(Array.isArray(r.data) ? r.data : Array.isArray(r.data?.items) ? r.data.items : []))
       .catch(() => setError('Could not load this category. Please try again.'))
       .finally(() => setLoading(false));
   }
@@ -134,9 +134,9 @@ export default function Curriculum() {
             {open && (
               <div className="mt-3 pt-3" style={{ borderTop: '1px solid var(--line)' }}>
                 {c.description && <p className="text-sm" style={{ color: 'var(--ink)', whiteSpace: 'pre-wrap' }}>{c.description}</p>}
-                {(c.schools?.length > 0 || c.classes?.length > 0) && (
+                {(Array.isArray(c.schools) && c.schools.length > 0 || Array.isArray(c.classes) && c.classes.length > 0) && (
                   <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
-                    {c.schools?.length || 0} schools · {c.classes?.length || 0} classes
+                    {Array.isArray(c.schools) ? c.schools.length : 0} schools · {Array.isArray(c.classes) ? c.classes.length : 0} classes
                   </p>
                 )}
                 {c.fileUrl && (

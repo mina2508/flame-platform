@@ -4,6 +4,7 @@ import { toast, confirmDialog } from '../Notify.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { hasRole } from '../../lib/permissions.js';
 import Pagination from './Pagination.jsx';
+import { shrinkImages } from '../../lib/imageResize.js';
 
 // News / Activities editor with real image UPLOADS to R2 (max 5), not URLs.
 // `kind` = 'news' | 'activity'. Lists existing items with edit/delete.
@@ -146,9 +147,9 @@ export default function ContentEditor({ kind, startInEditId = null, hideManage =
     if (room <= 0) { setError(`Maximum ${MAX_IMAGES} images.`); return; }
     const toUpload = [...files].slice(0, room);
     const fd = new FormData();
-    for (const f of toUpload) fd.append('file', f);
     setUploading(true);
     try {
+      for (const f of await shrinkImages(toUpload)) fd.append('file', f);
       const { data } = await api.post('/uploads/photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       setImages((p) => [...p, ...(data.urls || [])].slice(0, MAX_IMAGES));
     } catch { setError('Upload failed. Try a smaller image.'); }

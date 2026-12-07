@@ -1,5 +1,8 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet, fileUrl } from '../../api/client.js';
+
+// The API may return a plain array or a paged {items} object; never crash on either.
+const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : []);
 import { toast, confirmDialog } from '../Notify.jsx';
 
 // Validate a curriculum link client-side (Req 1.2 / 1.5): accept a string iff
@@ -34,7 +37,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
 
   async function load() {
     // Only the item list is per-manager; schools/classes are shared (passed in).
-    setItems((await api.get(endpoint)).data);
+    setItems(asList((await api.get(endpoint)).data));
   }
   useEffect(() => { load(); }, []);
 
@@ -101,8 +104,8 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
 
   function startEdit(it) {
     setEditId(it.id);
-    setEditSchools((it.schools || []).map(s => s.schoolId || s.school?.id).filter(Boolean));
-    setEditClasses((it.classes || []).map(c => c.classId || c.classLevel?.id).filter(Boolean));
+    setEditSchools(asList(it.schools).map(s => s.schoolId || s.school?.id).filter(Boolean));
+    setEditClasses(asList(it.classes).map(c => c.classId || c.classLevel?.id).filter(Boolean));
   }
   async function saveEdit(id) {
     try {
@@ -173,12 +176,12 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
                 <strong className="text-ink text-sm">{it.title}</strong>
                 {it.language && <span className="badge badge-info text-xs ml-2">{it.language}</span>}
                 <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                  {it.schools?.length || 0} schools · {it.classes?.length || 0} classes
+                  {asList(it.schools).length} schools · {asList(it.classes).length} classes
                   {it.fileUrl && <> · <a href={fileUrl(it.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--sky)' }}>📄 PDF</a></>}
                 </div>
-                {it.schools?.length > 0 && (
+                {asList(it.schools).length > 0 && (
                   <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                    Schools: {it.schools.map(s => s.school?.name).filter(Boolean).join(', ')}
+                    Schools: {asList(it.schools).map(s => s.school?.name).filter(Boolean).join(', ')}
                   </div>
                 )}
               </div>
@@ -233,7 +236,7 @@ export default function DocumentsAdmin({ uploadOnly = false, onUploaded }) {
   useEffect(() => {
     // Fetch the shared lists once (cached) instead of 3× per DocManager.
     Promise.all([cachedGet('/schools'), cachedGet('/classes')])
-      .then(([s, c]) => { setSchools(s); setClasses(c); })
+      .then(([s, c]) => { setSchools(asList(s)); setClasses(asList(c)); })
       .catch(() => {});
   }, []);
   return (

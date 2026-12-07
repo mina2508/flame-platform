@@ -109,7 +109,7 @@ export default function News() {
               const inner = (
                 <div className="grid md:grid-cols-[auto_1fr]">
                   {n.imageUrl && (
-                    <img src={fileUrl(n.imageUrl)} alt={n.title} className="w-full md:w-64 h-52 md:h-full object-cover" />
+                    <img src={fileUrl(n.imageUrl)} alt={n.title} loading="lazy" decoding="async" className="w-full md:w-64 h-52 md:h-full object-cover" />
                   )}
                   <div className="p-5">
                     <p className="text-xs" style={{ color: 'var(--muted)' }}>{n.postDate?.slice(0, 10)}</p>
