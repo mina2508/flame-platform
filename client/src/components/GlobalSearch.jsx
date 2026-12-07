@@ -76,7 +76,7 @@ export default function GlobalSearch() {
   const hasResults = navHits.length || groups.some((g) => g.items.length);
 
   return (
-    <div ref={boxRef} className="relative" style={{ minWidth: 200 }}>
+    <div ref={boxRef} className="relative" style={{ minWidth: 120, width: 150 }}>
       <input
         value={q}
         onChange={(e) => { setQ(e.target.value); setOpen(true); }}

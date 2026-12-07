@@ -113,18 +113,21 @@ export default function Navbar() {
       className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-3"
       style={{ width: 'min(1320px, calc(100% - 20px))' }}
     >
-      {/* Brand */}
+      {/* Brand + language toggle (kept on the left so it can never be pushed off-screen) */}
+      <div className="flex items-center gap-2 shrink-0">
       <Link to="/" className="glass-card flex items-center gap-2 px-3 py-2 shrink-0" style={{ borderRadius: 14 }}>
         <span className="flame-logo-nav">
           <img src="/flame-logo.png" alt="FLAME" className="w-9 h-9 object-contain" />
         </span>
         <span className="font-serif font-bold hidden sm:inline" style={{ background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', WebkitBackgroundClip: 'text', backgroundClip: 'text', color: 'transparent', letterSpacing: '0.02em' }}>FLAME</span>
       </Link>
+      <span className="glass-card inline-flex items-center px-1.5 py-1" style={{ borderRadius: 999 }}><LangToggle /></span>
+      </div>
 
       {/* Desktop: browse/personal links inline + grouped area dropdown menus */}
-      <nav className="glass-card hidden lg:flex items-center gap-1 px-2 py-1.5" style={{ borderRadius: 999 }} ref={moreRef}>
+      <nav className="glass-card hidden lg:flex items-center gap-0.5 px-1.5 py-1 min-w-0" style={{ borderRadius: 999 }} ref={moreRef}>
         {browseItems.map((it) => (
-          <button key={it.id} onClick={() => go(it.to)} className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap"
+          <button key={it.id} onClick={() => go(it.to)} className="px-2.5 py-1.5 rounded-full text-[13px] font-bold transition-all whitespace-nowrap"
             style={{ border: 'none', cursor: 'pointer', ...linkStyle(isActive(it)) }}>
             {it.label}
           </button>
@@ -133,7 +136,7 @@ export default function Navbar() {
         {adminAreas.map((area) => (
           <div key={area.id} className="relative">
             <button onClick={() => setMoreOpen((o) => (o === area.id ? null : area.id))}
-              className="px-3 py-1.5 rounded-full text-sm font-bold transition-all whitespace-nowrap inline-flex items-center gap-1"
+              className="px-2.5 py-1.5 rounded-full text-[13px] font-bold transition-all whitespace-nowrap inline-flex items-center gap-1"
               style={{ border: 'none', cursor: 'pointer', ...linkStyle(areaActive(area)) }}>
               {area.label} <span style={{ fontSize: '.7em' }}>▾</span>
             </button>
@@ -160,7 +163,6 @@ export default function Navbar() {
 
         <GlobalSearch />
         <button onClick={() => { logout(); navigate('/login'); }} className="px-3 py-1.5 rounded-full text-sm font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>{t('nav.logout', 'Logout')}</button>
-        <LangToggle />
       </nav>
 
       {/* Mobile hamburger */}
