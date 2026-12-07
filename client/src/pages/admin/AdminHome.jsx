@@ -51,7 +51,7 @@ const InstitutionHub = lazy(() => import('./InstitutionHub.jsx'));
 
 const Fallback = () => (
   <div className="flex items-center justify-center py-16">
-    <div className="w-7 h-7 border-3 border-flame border-t-transparent rounded-full animate-spin" />
+    <div className="w-7 h-7 border-[3px] border-flame border-t-transparent rounded-full animate-spin" />
   </div>
 );
 

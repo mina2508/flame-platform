@@ -722,4 +722,4 @@ function EntityActions({ type, data, roles, onSaved, onDeleted }) {
 }
 
 const Center = ({ children }) => <div className="max-w-3xl mx-auto py-10">{children}</div>;
-const Spinner = () => <div className="flex justify-center"><div className="w-8 h-8 border-3 border-flame border-t-transparent rounded-full animate-spin" /></div>;
+const Spinner = () => <div className="flex justify-center"><div className="w-8 h-8 border-[3px] border-flame border-t-transparent rounded-full animate-spin" /></div>;

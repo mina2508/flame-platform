@@ -107,7 +107,7 @@ export default function InstitutionHub({ kind, id, onBack }) {
   if (loading) {
     return (
       <div className="flex items-center justify-center py-16">
-        <div className="w-7 h-7 border-3 border-flame border-t-transparent rounded-full animate-spin" />
+        <div className="w-7 h-7 border-[3px] border-flame border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }
@@ -878,7 +878,7 @@ function SharedScreen({ children }) {
     <Suspense
       fallback={(
         <div className="flex items-center justify-center py-12">
-          <div className="w-6 h-6 border-3 border-flame border-t-transparent rounded-full animate-spin" />
+          <div className="w-6 h-6 border-[3px] border-flame border-t-transparent rounded-full animate-spin" />
         </div>
       )}
     >

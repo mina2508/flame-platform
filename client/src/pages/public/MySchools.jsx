@@ -20,6 +20,10 @@ export default function MySchools() {
       .finally(() => setLoading(false));
   }, []);
 
+  // Redirect from an effect (never navigate during render); hook sits above all early returns.
+  const singleId = !loading && data?.schools?.length === 1 ? data.schools[0].id : null;
+  useEffect(() => { if (singleId != null) navigate(`/my-school/${singleId}`, { replace: true }); }, [singleId, navigate]);
+
   if (loading) return <div className="flex items-center justify-center py-16"><span className="flame-spinner" /></div>;
 
   const schools = data?.schools || [];
@@ -27,7 +31,7 @@ export default function MySchools() {
   const centers = schools.filter((s) => s.isCenter);
 
   // A single-institution user (teacher/principal) skips the picker entirely.
-  if (schools.length === 1) { navigate(`/my-school/${schools[0].id}`, { replace: true }); return null; }
+  if (singleId != null) return null;
 
   return (
     <div className="max-w-4xl mx-auto space-y-5">

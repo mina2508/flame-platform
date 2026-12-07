@@ -95,7 +95,11 @@ export default function Login() {
   async function doForgot(e) {
     e.preventDefault(); setBusy(true);
     try { await api.post('/auth/forgot', { login: loginId }); setForgotSent(true); }
-    catch { setForgotSent(true); }
+    catch (err) {
+      // 4xx stays generic (no account enumeration); network/5xx must not claim success.
+      const st = err?.response?.status;
+      if (!err?.response || st >= 500) setError(T.busy); else setForgotSent(true);
+    }
     finally { setBusy(false); }
   }
 

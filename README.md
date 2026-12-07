@@ -173,7 +173,7 @@ Bindings (in `wrangler.toml`): `DB` → D1 `flame-db`, `BUCKET` → R2 `flame-up
   project. Build dir `client/`, output `dist/`.
 - **API → Cloudflare**: `wrangler deploy` from `flame-cloudflare/api`.
 
-Admin login for the deployed app: `admin@flame.org` / `Flame@Admin2026`.
+Admin login for the deployed app: ask the project owner. Credentials are intentionally not stored in this repository; scripts under `screenshots/` read `FLAME_ADMIN_EMAIL` and `FLAME_ADMIN_PASS` from the environment.
 
 ---
 
