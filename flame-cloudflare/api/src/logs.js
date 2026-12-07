@@ -1,5 +1,5 @@
 // Logs, dashboard summary, and missions — the complex, inter-related routes.
-import { all, one, run, insert, update, del, uuid, nowIso, b } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso, b, allIn } from './db.js';
 import { requireAuth, requireRole } from './auth.js';
 import { CAN_EDIT_CONTENT, CAN_VIEW_MISSIONS, CAN_MANAGE_MISSIONS } from './permissions.js';
 import { resolveScope, isGlobal } from './scope.js';
@@ -170,7 +170,13 @@ export function registerLogs(app) {
     // totals/pages reflect what the viewer may actually see.
     const candidates = await all(c.env.DB, `SELECT * FROM Mission${where} ORDER BY createdAt DESC`, params);
     let visible = [];
-    for (const m of candidates) { if (await scopeOk(m.id)) visible.push(m); }
+    if (allowed === null) visible = candidates;
+    else if (allowed.size) {
+      // One batched read of the mission→school links (was one query per mission).
+      const links = await allIn(c.env.DB, 'SELECT missionId, schoolId FROM MissionSchool WHERE missionId IN ({IN})', candidates.map((m) => m.id));
+      const ok = new Set(links.filter((r) => allowed.has(r.schoolId)).map((r) => r.missionId));
+      visible = candidates.filter((m) => ok.has(m.id));
+    }
 
     const paging = q.page !== undefined || q.perPage !== undefined;
     let pg = null; let missions = visible;
@@ -180,14 +186,23 @@ export function registerLogs(app) {
       pg = { page, perPage, total: visible.length };
       missions = visible.slice((page - 1) * perPage, (page - 1) * perPage + perPage);
     }
+    // Batched hydration: 4 grouped queries for the whole page instead of 4 per mission.
+    const mids = missions.map((m) => m.id);
+    const countBy = async (table) => {
+      const rows = await allIn(c.env.DB, `SELECT missionId, COUNT(*) AS n FROM ${table} WHERE missionId IN ({IN}) GROUP BY missionId`, mids);
+      return Object.fromEntries(rows.map((r) => [r.missionId, r.n]));
+    };
+    const [schoolN, personN, medicalN] = await Promise.all([countBy('MissionSchool'), countBy('MissionPerson'), countBy('MissionMedical')]);
+    const countryRows = await allIn(c.env.DB, 'SELECT mc.*, co.name AS countryName FROM MissionCountry mc JOIN Country co ON co.id = mc.countryId WHERE mc.missionId IN ({IN})', mids);
+    const countriesBy = {};
+    for (const x of countryRows) (countriesBy[x.missionId] ||= []).push({ ...x, country: { id: x.countryId, name: x.countryName } });
     for (const m of missions) {
       // Req 3.3: durationDays is retired — never expose it in responses.
       delete m.durationDays;
-      const sc = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM MissionSchool WHERE missionId = ?', [m.id]);
-      const pc = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM MissionPerson WHERE missionId = ?', [m.id]);
-      const mc = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM MissionMedical WHERE missionId = ?', [m.id]);
-      m.countries = await all(c.env.DB, 'SELECT mc.*, co.name AS countryName FROM MissionCountry mc JOIN Country co ON co.id = mc.countryId WHERE mc.missionId = ?', [m.id]);
-      m.countries = m.countries.map(x => ({ ...x, country: { id: x.countryId, name: x.countryName } }));
+      const sc = { n: schoolN[m.id] || 0 };
+      const pc = { n: personN[m.id] || 0 };
+      const mc = { n: medicalN[m.id] || 0 };
+      m.countries = countriesBy[m.id] || [];
       m.schools = Array.from({ length: sc.n });
       m.people = Array.from({ length: pc.n });
       // Req 3.4: expose the count of selected people for display.

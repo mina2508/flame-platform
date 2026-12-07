@@ -85,22 +85,25 @@ async function defaultLanguageFor(env, user) {
 export function registerAccounts(app) {
   // ── LOGIN (username OR email) ──
   app.post('/api/auth/login', async (c) => {
-    const body = await c.req.json();
+    const body = (await c.req.json()) || {};
     const login = body.email || body.username || body.login;
+    if (typeof login !== 'string' || !login || login.length > 200) return c.json({ error: 'Invalid credentials' }, 401);
     const password = body.password;
     const user = await userByLogin(c.env, login);
     if (!user) return c.json({ error: 'Invalid credentials' }, 401);
+    if (typeof password !== 'string' || !password || password.length > 200) return c.json({ error: 'Invalid credentials' }, 401);
     const v = await verifyPassword(password, user.passwordHash);
     if (!v.ok) return c.json({ error: 'Invalid credentials' }, 401);
+    if (user.active === 0) return c.json({ error: 'Account deactivated' }, 403);
     // Lazy migration: a legacy bcrypt hash that just verified is transparently
     // re-hashed to PBKDF2 so the next login skips the CPU-heavy bcrypt path.
     if (v.legacy) {
       try { await run(c.env.DB, 'UPDATE User SET passwordHash = ? WHERE id = ?', [await hashPassword(password), user.id]); }
       catch { /* non-fatal: login still succeeds, migrate next time */ }
     }
-    if (user.active === 0) return c.json({ error: 'Account deactivated' }, 403);
     const roles = toArr(user.role);
-    const token = await signJwt({ id: user.id, roles, name: user.name }, c.env.JWT_SECRET || 'dev-secret');
+    if (!c.env.JWT_SECRET) return c.json({ error: 'Server misconfigured' }, 500);
+    const token = await signJwt({ id: user.id, roles, name: user.name }, c.env.JWT_SECRET);
     const defaultLanguage = await defaultLanguageFor(c.env, user);
     return c.json({
       token,

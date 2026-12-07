@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { all, one, run, insert, update, del, uuid, nowIso, b, bools, boolsAll } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso, b, bools, boolsAll, allIn, chunk } from './db.js';
 import { PERSON_COLUMNS, coercePerson } from './person.js';
 import { requireAuth, requireRole, verifyJwt } from './auth.js';
 import { CAN_EDIT_CONTENT, CAN_MANAGE_FORM, CAN_REVIEW_APPLICATIONS } from './permissions.js';
@@ -27,6 +27,14 @@ import { validateCurriculumUrl } from './curriculum.js';
 import { CAN_POST_NEWS } from './permissions.js';
 
 const app = new Hono();
+
+// Global error handler: a malformed JSON body is the caller's mistake (400),
+// not a server crash; everything else is a clean JSON 500 (no stack leaks).
+app.onError((err, c) => {
+  if (err instanceof SyntaxError || /JSON/i.test(err?.message || '')) return c.json({ error: 'Invalid JSON body' }, 400);
+  console.error('Unhandled error:', err?.stack || err);
+  return c.json({ error: 'Internal Server Error' }, 500);
+});
 app.use('*', cors());
 
 // ─────────────────────────────────────────────────────────────────────────
@@ -55,13 +63,16 @@ app.use('/api/*', async (c, next) => {
   if (isPublicApi(c.req.method, new URL(c.req.url).pathname)) return next();
   const header = c.req.header('authorization');
   if (!header?.startsWith('Bearer ')) return c.json({ error: 'Not authenticated' }, 401);
-  try {
-    const user = await verifyJwt(header.slice(7), c.env.JWT_SECRET || 'dev-secret');
-    c.set('user', user);
-    return next();
-  } catch {
-    return c.json({ error: 'Invalid token' }, 401);
-  }
+  if (!c.env.JWT_SECRET) return c.json({ error: 'Server misconfigured' }, 500);
+  let user;
+  try { user = await verifyJwt(header.slice(7), c.env.JWT_SECRET); }
+  catch { return c.json({ error: 'Invalid token' }, 401); }
+  // A deactivated or deleted account must lose access immediately, not when its
+  // 7-day token expires. One primary-key read per request.
+  const row = await c.env.DB.prepare('SELECT active FROM User WHERE id = ?').bind(user.id).first();
+  if (!row || row.active === 0) return c.json({ error: 'Account not available' }, 401);
+  c.set('user', user);
+  return next();
 });
 
 const toArr = (role) => String(role || '').split(',').map(r => r.trim()).filter(Boolean);
@@ -86,23 +97,24 @@ function pageParams(q) {
 async function mapByIn(db, table, col, ids, cols = '*') {
   const uniq = [...new Set(ids.filter((v) => v !== null && v !== undefined))];
   const map = new Map();
-  if (!uniq.length) return map;
-  const placeholders = uniq.map(() => '?').join(', ');
-  const rows = await all(db, `SELECT ${cols} FROM ${table} WHERE ${col} IN (${placeholders})`, uniq);
-  for (const r of rows) map.set(r[col], r);
+  // D1 allows 100 bound params per statement: query in chunks.
+  for (const part of chunk(uniq)) {
+    const rows = await all(db, `SELECT ${cols} FROM ${table} WHERE ${col} IN (${part.map(() => '?').join(', ')})`, part);
+    for (const r of rows) map.set(r[col], r);
+  }
   return map;
 }
 // Like mapByIn but groups many rows per key (one-to-many relationships).
 async function groupByIn(db, table, col, ids, cols = '*') {
   const uniq = [...new Set(ids.filter((v) => v !== null && v !== undefined))];
   const map = new Map();
-  if (!uniq.length) return map;
-  const placeholders = uniq.map(() => '?').join(', ');
-  const rows = await all(db, `SELECT ${cols} FROM ${table} WHERE ${col} IN (${placeholders})`, uniq);
-  for (const r of rows) {
-    const key = r[col];
-    if (!map.has(key)) map.set(key, []);
-    map.get(key).push(r);
+  for (const part of chunk(uniq)) {
+    const rows = await all(db, `SELECT ${cols} FROM ${table} WHERE ${col} IN (${part.map(() => '?').join(', ')})`, part);
+    for (const r of rows) {
+      const key = r[col];
+      if (!map.has(key)) map.set(key, []);
+      map.get(key).push(r);
+    }
   }
   return map;
 }
@@ -1214,9 +1226,12 @@ app.get('/api/birthdays', async (c) => {
   let people = ppl.map(p => { const d = new Date(p.birthdate || p.dob); return { id: p.id, name: p.fullName, position: p.position || 'Person', contact: p.contact || null, contactLabel: p.contact ? 'Contact' : null, dob: p.birthdate || p.dob, day: d.getUTCDate(), month: d.getUTCMonth() + 1, schoolId: p.schoolId, source: 'person' }; });
   const studs = await all(c.env.DB, 'SELECT * FROM Student WHERE birthday IS NOT NULL');
   let students = [];
+  // Batched lookups (was 2 queries per student).
+  const classById = await mapByIn(c.env.DB, 'ClassLevel', 'id', studs.map((s) => s.classId));
+  const schoolById = await mapByIn(c.env.DB, 'School', 'id', [...classById.values()].map((cl) => cl.schoolId));
   for (const s of studs) {
-    const cl = s.classId ? await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [s.classId]) : null;
-    const sch = cl?.schoolId ? await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cl.schoolId]) : null;
+    const cl = s.classId ? classById.get(s.classId) || null : null;
+    const sch = cl?.schoolId ? schoolById.get(cl.schoolId) || null : null;
     const d = new Date(s.birthday);
     const contact = s.phone || s.fatherContact || s.motherContact || null;
     const contactLabel = s.phone ? 'Phone' : s.fatherContact ? `Father${s.fatherName ? ` (${s.fatherName})` : ''}` : s.motherContact ? `Mother${s.motherName ? ` (${s.motherName})` : ''}` : null;
@@ -1239,12 +1254,16 @@ app.get('/api/map/locations', async (c) => {
   const country = c.req.query('country'); const city = c.req.query('city');
   const schools = await all(c.env.DB, 'SELECT * FROM School');
   let enriched = [];
+  // Three grouped queries instead of 3 per school.
+  const countryById = await mapByIn(c.env.DB, 'Country', 'id', schools.map((s) => s.countryId), 'id, name');
+  const missionCount = Object.fromEntries((await all(c.env.DB, 'SELECT schoolId, COUNT(*) AS n FROM MissionLog GROUP BY schoolId')).map((r) => [r.schoolId, r.n]));
+  const peopleCount = Object.fromEntries((await all(c.env.DB, 'SELECT schoolId, COUNT(*) AS n FROM Person GROUP BY schoolId')).map((r) => [r.schoolId, r.n]));
   for (let i = 0; i < schools.length; i++) {
     const s = schools[i];
-    const cref = s.countryId ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [s.countryId]) : null;
+    const cref = s.countryId ? countryById.get(s.countryId) || null : null;
     const cname = cref?.name || s.country || 'Unknown';
-    const mc = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM MissionLog WHERE schoolId = ?', [s.id]);
-    const pc = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM Person WHERE schoolId = ?', [s.id]);
+    const mc = { n: missionCount[s.id] || 0 };
+    const pc = { n: peopleCount[s.id] || 0 };
     let lat = s.latitude, lng = s.longitude, approx = false;
     if (lat == null || lng == null) { const cc = jitter(centroidFor(cname), s.id, i); if (cc) { lat = cc[0]; lng = cc[1]; approx = true; } }
     enriched.push({ id: s.id, name: s.name, country: cname, city: s.region || s.city, lat, lng, approx, missions: mc.n, people: pc.n, active: !!s.active });
@@ -1258,8 +1277,9 @@ app.get('/api/map/locations', async (c) => {
 app.get('/api/map/filters', async (c) => {
   const schools = await all(c.env.DB, 'SELECT * FROM School');
   const countrySet = new Set(), citySet = new Set(), counts = {};
+  const countryById = await mapByIn(c.env.DB, 'Country', 'id', schools.map((s) => s.countryId), 'id, name');
   for (const s of schools) {
-    const cref = s.countryId ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [s.countryId]) : null;
+    const cref = s.countryId ? countryById.get(s.countryId) || null : null;
     const cn = cref?.name || s.country || null;
     if (cn) { countrySet.add(cn); counts[cn] = (counts[cn] || 0) + 1; }
     if (s.region) citySet.add(s.region); else if (s.city) citySet.add(s.city);

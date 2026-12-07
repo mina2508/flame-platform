@@ -56,7 +56,8 @@ export function requireAuth() {
     const header = c.req.header('authorization');
     if (!header?.startsWith('Bearer ')) return c.json({ error: 'Not authenticated' }, 401);
     try {
-      const user = await verifyJwt(header.slice(7), c.env.JWT_SECRET || 'dev-secret');
+      if (!c.env.JWT_SECRET) return c.json({ error: 'Server misconfigured' }, 500);
+      const user = await verifyJwt(header.slice(7), c.env.JWT_SECRET);
       c.set('user', user);
       await next();
     } catch {

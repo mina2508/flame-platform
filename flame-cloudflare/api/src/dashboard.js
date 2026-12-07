@@ -17,7 +17,7 @@
 //
 // Missions (admin-managed) are included as their own category + KPI.
 // ─────────────────────────────────────────────────────────────────────────
-import { all, one } from './db.js';
+import { all, one, chunk } from './db.js';
 import { resolveScope } from './scope.js';
 
 const parse = (s) => { const [y, m, d] = String(s).slice(0, 10).split('-').map(Number); return new Date(Date.UTC(y, m - 1, d)); };
@@ -116,11 +116,13 @@ export async function dashboardSummary(c) {
   // Per-school class counts in ONE grouped query (was N+1 — a per-school COUNT
   // loop that exhausted the Worker's subrequest/CPU budget and 503'd).
   const classCounts = {};
-  if (schoolIds.length) {
-    const ph = schoolIds.map(() => '?').join(',');
+  // D1 allows 100 bound parameters per statement, so large school lists are
+  // queried in chunks (results are per-school, so merging is exact).
+  for (const part of chunk(schoolIds)) {
+    const ph = part.map(() => '?').join(',');
     const rows = await all(c.env.DB,
       `SELECT schoolId, COUNT(*) AS n FROM ClassLevel WHERE schoolId IN (${ph}) GROUP BY schoolId`,
-      schoolIds);
+      part);
     for (const r of rows) classCounts[r.schoolId] = r.n || 0;
   }
   for (const s of schools) s._classCount = classCounts[s.id] || 0;
@@ -131,13 +133,13 @@ export async function dashboardSummary(c) {
   const actualOf = {}; // `${schoolId}:${formType}` -> count
   const latestOf = {}; // schoolId -> latest date
   let activeSchoolSet = new Set();
-  if (schoolIds.length) {
-    const ph = schoolIds.map(() => '?').join(',');
+  for (const part of chunk(schoolIds, 80)) {
+    const ph = part.map(() => '?').join(',');
     const counts = await all(c.env.DB,
       `SELECT schoolId, formType, COUNT(*) AS n, MAX(sessionDate) AS latest FROM FormSubmission
        WHERE schoolId IN (${ph}) AND sessionDate >= ? AND sessionDate <= ?
        GROUP BY schoolId, formType`,
-      [...schoolIds, dtStart(from), dtEnd(to)]);
+      [...part, dtStart(from), dtEnd(to)]);
     for (const r of counts) {
       actualOf[`${r.schoolId}:${r.formType}`] = r.n || 0;
       const d = String(r.latest).slice(0, 10);
@@ -208,11 +210,11 @@ export async function dashboardSummary(c) {
   // Fetch all mission→school links for the in-range missions in ONE query
   // (was two separate per-mission loops → N+1 that helped 503 this route).
   const missionSchoolsByMission = {};
-  if (missions.length) {
-    const mph = missions.map(() => '?').join(',');
+  for (const part of chunk(missions.map((m) => m.id))) {
+    const mph = part.map(() => '?').join(',');
     const links = await all(c.env.DB,
       `SELECT missionId, schoolId FROM MissionSchool WHERE missionId IN (${mph})`,
-      missions.map((m) => m.id));
+      part);
     for (const r of links) {
       (missionSchoolsByMission[r.missionId] ||= []).push(r.schoolId);
     }
@@ -228,7 +230,9 @@ export async function dashboardSummary(c) {
   const missionsSummary = {
     typeId: 'missions', label: 'Missions', icon: '🚩',
     total: missionList.length, completed: mCompleted, pending: mPending, expected: mExpected,
-    schools: new Set().size,
+    // Distinct in-scope schools touched by the listed missions (was always 0).
+    schools: new Set(missionList.flatMap((m) => (missionSchoolsByMission[m.id] || [])
+      .filter((sid) => (schoolFilter ? sid === schoolFilter : inScopeSchoolIds.has(sid))))).size,
   };
   if (missionList.length && (!typeFilter || typeFilter === 'missions')) byCategory.push(missionsSummary);
 

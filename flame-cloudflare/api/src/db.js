@@ -18,6 +18,25 @@ export function nowIso() {
   return new Date().toISOString().replace('T', ' ').slice(0, 19);
 }
 
+// D1 allows at most 100 bound parameters per statement, so any `IN (?, ?, …)`
+// list must be split. Use chunk() + allIn() instead of one giant IN clause.
+export const IN_CHUNK = 90;
+export function chunk(arr, n = IN_CHUNK) {
+  const out = [];
+  for (let i = 0; i < arr.length; i += n) out.push(arr.slice(i, i + n));
+  return out;
+}
+// Run `sqlWithIn` (containing the literal token {IN}) once per chunk of `ids`
+// and concatenate the rows. `extra` params are bound AFTER the ids.
+export async function allIn(db, sqlWithIn, ids, extra = []) {
+  const rows = [];
+  for (const part of chunk([...new Set(ids)])) {
+    const sql = sqlWithIn.replace('{IN}', part.map(() => '?').join(','));
+    rows.push(...await all(db, sql, [...part, ...extra]));
+  }
+  return rows;
+}
+
 // Run a SELECT returning many rows.
 export async function all(db, sql, params = []) {
   const { results } = await db.prepare(sql).bind(...params).all();
@@ -36,9 +55,38 @@ export async function run(db, sql, params = []) {
   return res;
 }
 
+// Column allow-list: insert()/update() take column names from the request body
+// in several routes, so only identifiers that are real columns of the table are
+// ever placed in SQL (blocks SQL injection through key names and mass-assignment
+// of unknown fields). The table's columns are read once per Worker instance.
+const IDENT = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const _colCache = new Map();
+async function tableCols(db, table) {
+  if (!IDENT.test(table)) throw new Error('Invalid table name');
+  let s = _colCache.get(table);
+  if (!s) {
+    const { results } = await db.prepare(`PRAGMA table_info(${table})`).all();
+    s = new Set((results || []).map((r) => r.name));
+    _colCache.set(table, s);
+  }
+  return s;
+}
+async function onlyColumns(db, table, data, { allowId = true } = {}) {
+  const known = await tableCols(db, table);
+  const out = {};
+  for (const k of Object.keys(data || {})) {
+    if (!IDENT.test(k) || !known.has(k)) continue;
+    if (!allowId && k === 'id') continue;
+    out[k] = data[k];
+  }
+  return out;
+}
+
 // INSERT a row from an object; returns the inserted row's data (as given).
-export async function insert(db, table, data) {
+export async function insert(db, table, rawData) {
+  const data = await onlyColumns(db, table, rawData);
   const cols = Object.keys(data);
+  if (!cols.length) throw new Error('No valid columns to insert');
   const placeholders = cols.map(() => '?').join(', ');
   const names = cols.map(q).join(', ');
   await db.prepare(`INSERT INTO ${table} (${names}) VALUES (${placeholders})`)
@@ -47,7 +95,8 @@ export async function insert(db, table, data) {
 }
 
 // UPDATE a row by id; returns nothing (caller re-selects if needed).
-export async function update(db, table, id, data) {
+export async function update(db, table, id, rawData) {
+  const data = await onlyColumns(db, table, rawData, { allowId: false });
   const cols = Object.keys(data);
   if (!cols.length) return;
   const set = cols.map(c => `${q(c)} = ?`).join(', ');
