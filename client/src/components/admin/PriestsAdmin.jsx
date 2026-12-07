@@ -22,8 +22,9 @@ export default function PriestsAdmin() {
   const [total, setTotal] = useState(null);
 
   async function loadBase() {
-    const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet('/schools')]);
-    setCountries(c); setSchools(s);
+    const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet('/schools', { params: { paged: 0 } })]);
+    const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : []);
+    setCountries(asList(c)); setSchools(asList(s));
   }
   async function loadPriests(country = fCountry, pg = page, pp = perPage, term = q) {
     const params = new URLSearchParams({ isPriest: 'true', page: pg, perPage: pp });
