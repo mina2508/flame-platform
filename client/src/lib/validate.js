@@ -64,3 +64,11 @@ export function phoneError(value, dialCode, required = true) {
   const r = validatePhone(value, dialCode, required);
   return r.ok ? null : r.error;
 }
+
+// Fallback dial codes by ISO country code, used only when a country has no
+// phoneCode saved yet (Database → Countries). A saved phoneCode always wins.
+const DEFAULT_DIAL = { GH: '+233', EG: '+20', BI: '+257', GA: '+241', FR: '+33', US: '+1', GB: '+44', KE: '+254', NG: '+234', UG: '+256', TZ: '+255', ZA: '+27', LB: '+961', DE: '+49', CA: '+1' };
+export function dialCodeOf(country) {
+  if (!country) return '';
+  return country.phoneCode || DEFAULT_DIAL[String(country.code || '').toUpperCase()] || '';
+}
