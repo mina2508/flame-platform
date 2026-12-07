@@ -250,23 +250,29 @@ function SchoolView({ d, reload }) {
         ]} />
         {/* Quick counts */}
         <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 mt-4">
-          {[[isCenter ? 'Learners' : 'Students', c.students], ['Teachers', teachersOnly.length], ['Workers', workersOnly.length], [isCenter ? 'Courses' : 'Classes', c.classes],
-            ['Country staff', c.countryStaff], ['Missions', c.missions], ['Logs', c.logs]].map(([label, n]) => (
-            <div key={label} className="rounded-xl border p-3 text-center" style={{ borderColor: 'var(--line)', background: '#fffaf4' }}>
-              <span className="block font-black text-xl" style={{ color: 'var(--flame-deep)' }}>{n ?? '—'}</span>
+          {[[isCenter ? 'Learners' : 'Students', c.students, 'sec-students'], ['Teachers', teachersOnly.length, 'sec-teachers'], ['Workers', workersOnly.length, 'sec-workers'], [isCenter ? 'Courses' : 'Classes', c.classes, 'sec-classes'],
+            ['Country staff', c.countryStaff, 'sec-staff'], ['Missions', c.missions, 'sec-missions'], ['Logs', c.logs, null]].map(([label, n, target]) => {
+            const cls = 'rounded-xl border p-3 text-center';
+            const st = { borderColor: 'var(--line)', background: '#fffaf4' };
+            const inner = (<>
+              <span className="block font-black text-xl" style={{ color: 'var(--flame-deep)' }}>{n ?? '\u2014'}</span>
               <span className="block text-xs" style={{ color: 'var(--muted)' }}>{label}</span>
-            </div>
-          ))}
+            </>);
+            return target
+              ? <button key={label} type="button" className={`${cls} transition-colors hover:bg-black/5`} style={{ ...st, cursor: 'pointer' }}
+                  onClick={() => document.getElementById(target)?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>{inner}</button>
+              : <div key={label} className={cls} style={st}>{inner}</div>;
+          })}
         </div>
       </div>
 
       {/* Related sections */}
-      <RelatedList title={isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
+      <RelatedList id="sec-students" title={isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
         onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
-      <RelatedList title="👩‍🏫 Teachers" items={teachersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+      <RelatedList id="sec-teachers" title="👩‍🏫 Teachers" items={teachersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
         badges={(x) => <FlagBadges flags={x.teacherFlags} />}
         onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
-      <RelatedList title="🧰 Workers & staff" items={workersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+      <RelatedList id="sec-workers" title="🧰 Workers & staff" items={workersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
         onAdd={d.canManage ? () => setAddKind('worker') : null} addLabel="+ Add worker" empty="No workers yet." />
       {!isCenter && Array.isArray(d.teachers) && d.teachers.some((t) => (t.teacherFlags || []).length) && (
         <p className="text-xs -mt-3 px-1" style={{ color: 'var(--muted)' }}>
@@ -275,11 +281,11 @@ function SchoolView({ d, reload }) {
           <span style={{ color: FORM_FLAG_META.activities.color }}>🎯 Activities</span>
         </p>
       )}
-      <RelatedList title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
-      <RelatedList title="🚩 Missions" items={d.missions} to={(x) => `/mission/${x.id}`} sub={(x) => x.status} empty="No missions touch this school." />
+      <RelatedList id="sec-staff" title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
+      <RelatedList id="sec-missions" title="🚩 Missions" items={d.missions} to={(x) => `/mission/${x.id}`} sub={(x) => x.status} empty="No missions touch this school." />
 
       {/* Classes + timetable row. Centers have Courses/Levels and NO timetable. */}
-      <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+      <div id="sec-classes" className="glass-card p-5 fade-up" style={{ borderRadius: 18, scrollMarginTop: 80 }}>
         <div className="flex items-center justify-between gap-2 mb-2">
           <h3 className="font-serif text-ink text-lg">📚 {isCenter ? 'Courses / Levels' : 'Classes'} <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.classes || []).length})</span></h3>
           {d.canManage && <button onClick={() => setAddKind('class')} className="pill-btn text-xs">{isCenter ? '+ Add course' : '+ Add class'}</button>}
