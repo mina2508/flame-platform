@@ -7,6 +7,8 @@ import { toast, confirmDialog } from '../Notify.jsx';
 // stale cached build of this lazy chunk can never be served again)
 const _BUILD = 'missions-v2';
 
+const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : []);
+
 export default function MissionsAdmin() {
   const [missions, setMissions] = useState([]);
   const [countries, setCountries] = useState([]);
@@ -33,7 +35,7 @@ export default function MissionsAdmin() {
     const [m, c, s, p, md] = await Promise.all([
       api.get('/missions' + q).then(r => r.data),
       cachedGet('/countries'),
-      cachedGet('/schools'),
+      cachedGet('/schools', { params: { paged: 0 } }),
       // Participants are Priests and Servants (team members) only. Medical team
       // is its own picker (for medical missions). Residents are NOT selected —
       // a resident sees a mission only when it falls in their territory.
@@ -41,7 +43,7 @@ export default function MissionsAdmin() {
       cachedGet('/medical-team'),
     ]);
     const participantPeople = (Array.isArray(p) ? p : []).filter(x => ['Priest', 'Servant'].includes(x.position));
-    setMissions(Array.isArray(m) ? m : (m?.items || [])); setCountries(c); setSchools(s); setPeople(participantPeople); setMedics(md);
+    setMissions(Array.isArray(m) ? m : (m?.items || [])); setCountries(asList(c)); setSchools(asList(s)); setPeople(participantPeople); setMedics(asList(md));
   }
   useEffect(() => { load(); }, [typeFilter]);
 

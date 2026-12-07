@@ -22,9 +22,10 @@ export default function MorningAssemblyAdmin() {
   async function load() {
     const [items, schools] = await Promise.all([
       api.get('/morning-assembly').then(r => r.data),
-      cachedGet('/schools'),
+      cachedGet('/schools', { params: { paged: 0 } }),
     ]);
-    setItems(items); setSchools(schools);
+    const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : []);
+    setItems(asList(items)); setSchools(asList(schools));
   }
   useEffect(() => { load(); }, []);
 
