@@ -1,5 +1,7 @@
 # FLAME platform — project notes (read first in a new session)
 
+**If you are a new Claude session: read this whole file, then `ARCHITECTURE.md` and `FEATURES_AND_DATA_MODEL.md` in the repo root, and you will have the full picture. Then ask Mina what she wants next.**
+
 Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and working results.
 
 ## Stack
@@ -21,6 +23,30 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - School detail: `client/src/pages/DetailPage.jsx` (Teachers vs Workers, clickable count tiles, add modals; country-level priests are not school staff). Mission detail: `/mission/:id`.
 - French: `client/src/lib/autoTranslate.js`, `frAuto.js`, `frAudit.js` (dictionary, `{}` patterns for dynamic text). New UI strings need a French entry. Language toggle sits next to the logo.
 - Phone: server validates per country dial code; client uses `validatePhone` / `dialCodeOf` (fallback codes in `lib/validate.js`). Countries should have `phoneCode` saved.
+
+## Where things are
+- `ARCHITECTURE.md`, `FEATURES_AND_DATA_MODEL.md`, `SPEC_education_and_academics.md`, `TEST_PLAN_full_walkthrough.md`: product docs already in the repo.
+- API source: `flame-cloudflare/api/src/` — `index.js` (core routes: schools, people, classes, countries, news, activities), `details.js` (detail pages), `logs.js` (missions + logs), `permissions.js` (role lists: CAN_EDIT_CONTENT etc.), `scope.js` (which schools/countries a user may see), `phone.js`, `attendance.js`, `grades.js`, `timetables.js`, `forms.js`/`followup.js`, `reports.js`, `dashboard.js`, `accounts.js`/`auth.js`.
+- Client: `client/src/pages/` (public pages, `DetailPage.jsx`, admin hub), `client/src/components/admin/` (one component per admin tab), `client/src/App.jsx` (routes), `client/src/components/Navbar.jsx`.
+- Permissions matrix (users × entities) was produced as a spreadsheet in an earlier session: https://claude.ai/artifact/2rbyYiHGyKSGsnEv1GG5KS
+
+## Useful how-tos
+- Query/modify the live DB: Cloudflare D1 MCP (`flame-db`, id 867973f2-b892-4dcb-8454-bd96fcab4cf7). Writes to production may be blocked by the sandbox approval — ask Mina to approve or to do it in the app UI. Always confirm destructive changes.
+- Open a PR with `gh api repos/mina2508/flame-platform/pulls -f title=… -f head=… -f base=main`; Vercel status is on `commits/<sha>/status`.
+- Table list (D1): Activity, Application, AttendanceRecord/Session, ClassLevel, ClassSubject, Country, Enrollment, Form*, Holiday, Level, LogType, Mark*, MedicalTeamMember, Mission*, MorningAssembly, NewsPost, Person, School, SchoolYear, Semester, Student, Subject, Subscription, Timetable*, User, UserCountry, UserSchool, Values*, etc.
+
+## History of what was done (newest last)
+- Deployed the fixed Worker (cron fix) and set up GitHub-Action deploys with Cloudflare secrets.
+- Built the permissions spreadsheet.
+- Fixed the Missions crash (`R.map is not a function`, paged `/schools`).
+- Applied the Schools list design to every admin entity list (PR #8).
+- School details: Workers section, Add worker / Add class, clickable count tiles, no country-level staff; Activity details link to the school only if the user may open it.
+- New Mission details page (`/mission/:id`) linked from every mission.
+- Navbar: language toggle moved next to the logo, compact nav.
+- French: ~750 more strings (`frAudit.js`) and `{}` pattern support.
+- Phone: per-country validation, prefix shown inside the field, built-in fallback dial codes.
+- Add modals close after saving.
+- Wiped the live database on Mina's request (kept admin, countries, levels, log types, follow-up questions).
 
 ## State as of 2026-12-07
 - The live database was wiped at Mina's request: only the default admin user, 18 countries, levels, log types and follow-up questions remain. Uploaded files in R2 were not deleted.
