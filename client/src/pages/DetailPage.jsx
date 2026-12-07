@@ -249,9 +249,9 @@ function SchoolView({ d, reload }) {
           ['Status', d.active ? 'Active' : 'Inactive'],
         ]} />
         {/* Quick counts */}
-        <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 mt-4">
+        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4">
           {[[isCenter ? 'Learners' : 'Students', c.students, 'sec-students'], ['Teachers', teachersOnly.length, 'sec-teachers'], ['Workers', workersOnly.length, 'sec-workers'], [isCenter ? 'Courses' : 'Classes', c.classes, 'sec-classes'],
-            ['Country staff', c.countryStaff, 'sec-staff'], ['Missions', c.missions, 'sec-missions'], ['Logs', c.logs, null]].map(([label, n, target]) => {
+            ['Missions', c.missions, 'sec-missions'], ['Logs', c.logs, null]].map(([label, n, target]) => {
             const cls = 'rounded-xl border p-3 text-center';
             const st = { borderColor: 'var(--line)', background: '#fffaf4' };
             const inner = (<>
@@ -281,7 +281,6 @@ function SchoolView({ d, reload }) {
           <span style={{ color: FORM_FLAG_META.activities.color }}>🎯 Activities</span>
         </p>
       )}
-      <RelatedList id="sec-staff" title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
       <RelatedList id="sec-missions" title="🚩 Missions" items={d.missions} to={(x) => `/mission/${x.id}`} sub={(x) => x.status} empty="No missions touch this school." />
 
       {/* Classes + timetable row. Centers have Courses/Levels and NO timetable. */}
