@@ -1,0 +1,1447 @@
+import { Hono } from 'hono';
+import { cors } from 'hono/cors';
+import { all, one, run, insert, update, del, uuid, nowIso, b, bools, boolsAll } from './db.js';
+import { PERSON_COLUMNS, coercePerson } from './person.js';
+import { requireAuth, requireRole, verifyJwt } from './auth.js';
+import { CAN_EDIT_CONTENT, CAN_MANAGE_FORM, CAN_REVIEW_APPLICATIONS } from './permissions.js';
+import { registerLogs } from './logs.js';
+import { registerUploads } from './uploads.js';
+import { registerAccounts } from './accounts.js';
+import { registerForms } from './forms.js';
+import { registerFollowup } from './followup.js';
+import { registerReports } from './reports.js';
+import { registerSearch } from './search.js';
+import { registerDetails } from './details.js';
+import { registerSubscriptions } from './subscriptions.js';
+import { registerAttention } from './attention.js';
+import { registerTimetables } from './timetables.js';
+import { registerHolidays } from './holidays.js';
+import { registerAttendance } from './attendance.js';
+import { registerGrades } from './grades.js';
+import { registerAcademics } from './academics.js';
+import { registerPromotions } from './promotions.js';
+import { registerMy } from './my.js';
+import { resolveScope, rolesOf, canSeeContent, canSchool } from './scope.js';
+import { validatePhoneForPerson } from './phone.js';
+import { validateCurriculumUrl } from './curriculum.js';
+import { CAN_POST_NEWS } from './permissions.js';
+
+const app = new Hono();
+app.use('*', cors());
+
+// ─────────────────────────────────────────────────────────────────────────
+// Global auth gate (spec: login-gated-platform). Every /api/* route requires a
+// valid JWT EXCEPT a small allowlist: auth flows, the public Apply form, and
+// R2 file serving (images are loaded by <img> tags that can't send headers).
+// Sets c.set('user') so downstream requireAuth()/role checks keep working.
+// ─────────────────────────────────────────────────────────────────────────
+const PUBLIC_API = [
+  { m: 'POST', p: '/api/auth/login' },
+  { m: 'POST', p: '/api/auth/forgot' },
+  { m: 'POST', p: '/api/auth/reset' },
+  { m: 'GET',  p: '/api/form-fields' },           // public Apply form fields
+  { m: 'POST', p: '/api/applications' },           // public Apply submission
+  { m: 'GET',  p: '/api/health' },                 // uptime checks
+  { m: 'GET',  p: '/api/keepalive' },              // scheduled DB keepalive ping
+];
+function isPublicApi(method, path) {
+  // /uploads/* (R2 file serving) is always public.
+  if (path.startsWith('/uploads/')) return true;
+  // Only /api/* is gated; anything else (health, etc.) passes.
+  if (!path.startsWith('/api/')) return true;
+  return PUBLIC_API.some((e) => e.m === method && (path === e.p || path.startsWith(e.p + '/')));
+}
+app.use('/api/*', async (c, next) => {
+  if (isPublicApi(c.req.method, new URL(c.req.url).pathname)) return next();
+  const header = c.req.header('authorization');
+  if (!header?.startsWith('Bearer ')) return c.json({ error: 'Not authenticated' }, 401);
+  try {
+    const user = await verifyJwt(header.slice(7), c.env.JWT_SECRET || 'dev-secret');
+    c.set('user', user);
+    return next();
+  } catch {
+    return c.json({ error: 'Invalid token' }, 401);
+  }
+});
+
+const toArr = (role) => String(role || '').split(',').map(r => r.trim()).filter(Boolean);
+const toStr = (roles) => (Array.isArray(roles) ? roles.join(',') : String(roles || ''));
+// SQLite datetime comparisons work on ISO-ish strings; normalize a JS date input.
+const dt = (v) => (v ? new Date(v).toISOString().replace('T', ' ').slice(0, 19) : null);
+
+// Opt-in pagination (requirements §8). If the request has ?page or ?perPage,
+// callers get { items, total, page, perPage }; otherwise the plain array (so
+// existing screens keep working). perPage is clamped to 20/50/100.
+const wantsPaging = (q) => q.page !== undefined || q.perPage !== undefined;
+function pageParams(q) {
+  const perPage = [20, 50, 100].includes(Number(q.perPage)) ? Number(q.perPage) : 20;
+  const page = Math.max(1, Number(q.page) || 1);
+  return { perPage, page, offset: (page - 1) * perPage };
+}
+
+// Batched hydration helper. Given a list of ids, run one `WHERE <col> IN (…)`
+// query and return a Map keyed by the id column so callers can hydrate N rows
+// with a single query instead of N per-row lookups. Returns an empty Map when
+// there are no ids (avoids emitting an invalid empty IN () clause).
+async function mapByIn(db, table, col, ids, cols = '*') {
+  const uniq = [...new Set(ids.filter((v) => v !== null && v !== undefined))];
+  const map = new Map();
+  if (!uniq.length) return map;
+  const placeholders = uniq.map(() => '?').join(', ');
+  const rows = await all(db, `SELECT ${cols} FROM ${table} WHERE ${col} IN (${placeholders})`, uniq);
+  for (const r of rows) map.set(r[col], r);
+  return map;
+}
+// Like mapByIn but groups many rows per key (one-to-many relationships).
+async function groupByIn(db, table, col, ids, cols = '*') {
+  const uniq = [...new Set(ids.filter((v) => v !== null && v !== undefined))];
+  const map = new Map();
+  if (!uniq.length) return map;
+  const placeholders = uniq.map(() => '?').join(', ');
+  const rows = await all(db, `SELECT ${cols} FROM ${table} WHERE ${col} IN (${placeholders})`, uniq);
+  for (const r of rows) {
+    const key = r[col];
+    if (!map.has(key)) map.set(key, []);
+    map.get(key).push(r);
+  }
+  return map;
+}
+
+// ───────────────────────── Health ─────────────────────────
+app.get('/api/health', (c) => c.json({ status: 'ok' }));
+app.get('/api/keepalive', async (c) => {
+  const secret = c.env.HEALTH_PING_KEY;
+  const provided = c.req.query('key');
+  if (!secret || provided !== secret) return c.body(null, 204);
+  try { await one(c.env.DB, 'SELECT 1 AS ok'); return c.json({ ok: true }); }
+  catch { return c.json({ ok: false }, 503); }
+});
+
+// Auth + accounts + user management (login, change/forgot/reset password,
+// scoped user CRUD) are registered from accounts.js.
+
+// ───────────────────────── Schools ─────────────────────────
+app.get('/api/schools', async (c) => {
+  const q = c.req.query();
+  const conds = []; const params = [];
+  if (q.countryId) { conds.push('countryId = ?'); params.push(q.countryId); }
+  // kind filter: 'school' (default scope for the Schools tab) | 'education_center'
+  // | 'all' to list both. Rows predating this column are treated as 'school'.
+  if (q.kind === 'education_center') { conds.push("kind = 'education_center'"); }
+  else if (q.kind === 'all') { /* no filter */ }
+  else { conds.push("(kind IS NULL OR kind = 'school')"); }
+  if (q.q) { conds.push('(lower(name) LIKE ? OR lower(city) LIKE ? OR lower(region) LIKE ?)'); const t = `%${String(q.q).toLowerCase()}%`; params.push(t, t, t); }
+  // Opt-in scoping (?scoped=1): restrict to the caller's accessible schools so
+  // UI pickers (e.g. the dashboard School filter) only list what they may see.
+  if (q.scoped === '1') {
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!scope.all) {
+      const ids = [...scope.schoolIds];
+      if (!ids.length) { conds.push("id IN ('__none__')"); }
+      else { conds.push(`id IN (${ids.map(() => '?').join(',')})`); params.push(...ids); }
+    }
+  }
+  const where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
+  // Server-side pagination is the DEFAULT for the admin schools list
+  // (requirements §16.5/§16.6): when the caller supplies no page/perPage, apply
+  // this endpoint's own default perPage and still return the standard envelope.
+  // Callers that need the full plain array (pickers, scoped dashboard filters)
+  // opt out with ?paged=0. Schools lists are typically small, so the default
+  // perPage is generous.
+  const SCHOOLS_DEFAULT_PER_PAGE = 100;
+  const paged = q.paged !== '0';
+  let limitSql = ''; let pg = null;
+  if (paged) {
+    const total = (await one(c.env.DB, `SELECT COUNT(*) AS n FROM School${where}`, params)).n;
+    const perPage = [20, 50, 100].includes(Number(q.perPage)) ? Number(q.perPage) : SCHOOLS_DEFAULT_PER_PAGE;
+    const page = Math.max(1, Number(q.page) || 1);
+    limitSql = ` LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`;
+    pg = { page, perPage, total };
+  }
+  const schools = await all(c.env.DB, `SELECT * FROM School${where} ORDER BY name ASC${limitSql}`, params);
+  // Batched hydration (requirements §16.2): hydrate Country and ClassLevel with a
+  // bounded set of `WHERE … IN (…)` queries grouped in memory, so the query count
+  // is independent of the number of schools returned (2 queries instead of 2N).
+  const countryMap = await mapByIn(c.env.DB, 'Country', 'id', schools.map((s) => s.countryId));
+  for (const ctry of countryMap.values()) bools(ctry, ['active']);
+  const classesBySchool = await groupByIn(c.env.DB, 'ClassLevel', 'schoolId', schools.map((s) => s.id));
+  // role-based-views: flag schools that have no principal so the admin list can
+  // highlight them. A principal is a Person at the school whose position OR
+  // layered assignedRole is 'Principal'. One grouped query keeps this O(1).
+  const peopleBySchool = await groupByIn(
+    c.env.DB, 'Person', 'schoolId', schools.map((s) => s.id),
+    'id, schoolId, position, assignedRole',
+  ).catch(() => new Map());
+  const schoolHasPrincipal = (id) => (peopleBySchool.get(id) || [])
+    .some((p) => p.position === 'Principal' || p.assignedRole === 'Principal');
+  for (const s of schools) {
+    bools(s, ['active']);
+    s.countryRef = s.countryId ? (countryMap.get(s.countryId) || null) : null;
+    const cls = classesBySchool.get(s.id) || [];
+    // Preserve the original ORDER BY "order" ASC within each school.
+    cls.sort((a, b2) => (a.order ?? 0) - (b2.order ?? 0));
+    s.classes = boolsAll(cls, ['active']);
+    // Centers never have a principal (null = N/A); schools get true/false.
+    const kind = s.kind === 'education_center' ? 'education_center' : 'school';
+    s.hasPrincipal = kind === 'education_center' ? null : schoolHasPrincipal(s.id);
+  }
+  return c.json(pg ? { items: schools, total: pg.total, page: pg.page, perPage: pg.perPage } : schools);
+});
+app.get('/api/schools/:id', async (c) => {
+  const id = c.req.param('id');
+  const s = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]);
+  if (!s) return c.json({ error: 'Not found' }, 404);
+  bools(s, ['active']);
+  s.countryRef = s.countryId ? bools(await one(c.env.DB, 'SELECT * FROM Country WHERE id = ?', [s.countryId]), ['active']) : null;
+  s.classes = boolsAll(await all(c.env.DB, 'SELECT * FROM ClassLevel WHERE schoolId = ? ORDER BY "order" ASC', [id]), ['active']);
+  // Batched hydration (requirements §16.3): fetch students and teachers for all
+  // classes in two `WHERE … IN (…)` queries grouped by classId, so the query
+  // count is independent of the number of classes (2 queries instead of 2N).
+  const studentsByClass = await groupByIn(c.env.DB, 'Student', 'classId', s.classes.map((cls) => cls.id));
+  const teacherMap = await mapByIn(c.env.DB, 'Person', 'id', s.classes.map((cls) => cls.teacherId));
+  for (const t of teacherMap.values()) bools(t, ['isPriest', 'available']);
+  for (const cls of s.classes) {
+    cls.teacher = cls.teacherId ? (teacherMap.get(cls.teacherId) || null) : null;
+    cls.students = studentsByClass.get(cls.id) || [];
+  }
+  s.people = boolsAll(await all(c.env.DB, 'SELECT * FROM Person WHERE schoolId = ?', [id]), ['isPriest', 'available']);
+  return c.json(s);
+});
+app.get('/api/schools/:id/tasks', async (c) => {
+  const schoolId = c.req.param('id');
+  const curr = await all(c.env.DB, `SELECT cs.status, cu.id, cu.title FROM CurriculumSchool cs JOIN Curriculum cu ON cu.id = cs.curriculumId WHERE cs.schoolId = ?`, [schoolId]);
+  const values = await all(c.env.DB, `SELECT vs.status, v.id, v.title FROM ValuesClassSchool vs JOIN ValuesClass v ON v.id = vs.valuesClassId WHERE vs.schoolId = ?`, [schoolId]);
+  const formation = await all(c.env.DB, `SELECT fs.status, f.id, f.title FROM FormationSchool fs JOIN Formation f ON f.id = fs.formationId WHERE fs.schoolId = ?`, [schoolId]);
+  const logs = await all(c.env.DB, `SELECT ml.id, ml.logDate, ml.status, ml.notes, ml.showOnDashboard, ml.logTypeId, lt.label AS logLabel FROM MissionLog ml LEFT JOIN LogType lt ON lt.id = ml.logTypeId WHERE ml.schoolId = ? ORDER BY ml.logDate DESC`, [schoolId]);
+  const norm = (s) => (s === 'completed' ? 'completed' : s === 'expected' ? 'expected' : 'pending');
+  return c.json({
+    curriculum: curr.map(x => ({ kind: 'curriculum', id: x.id, title: x.title, status: x.status })),
+    values: values.map(x => ({ kind: 'values', id: x.id, title: x.title, status: x.status })),
+    formation: formation.map(x => ({ kind: 'formation', id: x.id, title: x.title, status: x.status })),
+    logs: logs.map(l => ({ kind: 'log', id: l.id, title: l.logLabel || l.logTypeId, logDate: l.logDate, status: norm(l.status), notes: l.notes, showOnDashboard: !!l.showOnDashboard })),
+  });
+});
+// InstitutionHub summary (requirements §2.1–2.4): a scoped, single-call payload
+// the hub uses to render its header + module tabs. Returns the institution
+// summary, counts per module, and which modules are available for this
+// institution's `kind`. The principal module is school-only; centers hide it.
+app.get('/api/schools/:id/hub', requireAuth(), async (c) => {
+  const id = c.req.param('id');
+  const s = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]);
+  if (!s) return c.json({ error: 'Not found' }, 404);
+  // Scope: a non-global user may only open a hub for a school in their scope.
+  const scope = await resolveScope(c.env, c.get('user'));
+  if (!canSchool(scope, id)) return c.json({ error: 'Outside your scope' }, 403);
+  bools(s, ['active']);
+  // Rows predating the `kind` column are treated as schools.
+  const kind = s.kind === 'education_center' ? 'education_center' : 'school';
+  const isSchool = kind === 'school';
+
+  const country = s.countryId
+    ? await one(c.env.DB, 'SELECT id, name FROM Country WHERE id = ?', [s.countryId])
+    : null;
+
+  // Counts. Students live under the institution's classes (Student.classId),
+  // so count them by joining through ClassLevel. Staff counts come from Person
+  // (schoolId) grouped by position. Classes count from ClassLevel.
+  const classCount = (await one(c.env.DB,
+    'SELECT COUNT(*) AS n FROM ClassLevel WHERE schoolId = ?', [id])).n;
+  const studentCount = (await one(c.env.DB,
+    'SELECT COUNT(*) AS n FROM Student st JOIN ClassLevel cl ON cl.id = st.classId WHERE cl.schoolId = ?', [id])).n;
+  const byPosition = await all(c.env.DB,
+    'SELECT position, COUNT(*) AS n FROM Person WHERE schoolId = ? GROUP BY position', [id]);
+  const posCount = {};
+  for (const r of byPosition) posCount[r.position || ''] = r.n;
+
+  const counts = {
+    students: studentCount,
+    teachers: posCount['Teacher'] || 0,
+    workers: posCount['Worker'] || 0,
+    priests: posCount['Priest'] || 0,
+    principal: posCount['Principal'] || 0,
+    classes: classCount,
+  };
+
+  // Module availability by kind. Both kinds share every module except the
+  // principal module, which is only available for schools (§2.3, §2.4).
+  const modules = [
+    { key: 'overview', available: true },
+    { key: 'students', available: true },
+    { key: 'teachers', available: true },
+    { key: 'principal', available: isSchool },
+    { key: 'workers', available: true },
+    { key: 'priests', available: true },
+    { key: 'classes', available: true },
+    { key: 'academics', available: true },
+    { key: 'grades', available: true },
+    { key: 'timetable', available: true },
+    { key: 'attendance', available: true },
+  ];
+
+  return c.json({
+    summary: {
+      id: s.id,
+      name: s.name,
+      kind,
+      city: s.city,
+      region: s.region,
+      active: s.active,
+      countryId: s.countryId,
+      country: country ? country.name : (s.country || null),
+    },
+    counts,
+    modules,
+  });
+});
+// Principal assignment from the hub (requirements §11.1–11.3). Assigns an
+// existing person (`{ personId }`) or creates and assigns a new one
+// (`{ newPerson: { fullName, contact, ... } }`) as the school's principal.
+// A school may have at most one principal; centers have no principal module.
+app.post('/api/schools/:id/principal', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    const schoolId = c.req.param('id');
+    const s = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [schoolId]);
+    if (!s) return c.json({ error: 'Not found' }, 404);
+    // Scope: a non-global user may only assign within a school in their scope.
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    // Principal is a school-only concept; centers hide the module (§2.4).
+    const kind = s.kind === 'education_center' ? 'education_center' : 'school';
+    if (kind !== 'school') return c.json({ error: 'Centers do not have a principal' }, 400);
+
+    const body = await c.req.json().catch(() => ({}));
+
+    if (body.personId) {
+      // Assign an existing person as this school's principal (§11.1).
+      const person = await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [body.personId]);
+      if (!person) return c.json({ error: 'Person not found' }, 404);
+      // At most one principal per school; ignore this person if they already hold it (§11.3).
+      await assertOnePrincipal(c.env, schoolId, person.id);
+      // Keep the person within the school's country (same rule as people writes).
+      await assertSameCountry(c.env, person, schoolId);
+      // Dual-role: a Resident/Priest keeps their base identity (`position`) and
+      // takes the Principal role in `assignedRole`; a plain person becomes a
+      // Principal outright. Either way they are linked to the school.
+      const principalPatch = COUNTRY_BOUND.includes(person.position)
+        ? { schoolId, assignedRole: 'Principal' }
+        : { schoolId, position: 'Principal' };
+      await update(c.env.DB, 'Person', person.id, principalPatch);
+      const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [person.id]), ['isPriest', 'available']);
+      return c.json(saved, 200);
+    }
+
+    if (body.newPerson && typeof body.newPerson === 'object') {
+      // Create a new person and assign them as the school's principal (§11.2).
+      const data = coercePerson(body.newPerson);
+      delete data.teacherFlags; // not a Person column; principals carry none
+      const id = data.id || uuid();
+      // Force the principal shape regardless of what the caller sent.
+      data.position = 'Principal';
+      data.schoolId = schoolId;
+      // At most one principal per school (§11.3).
+      await assertOnePrincipal(c.env, schoolId, id);
+      // Phone required + country-format rules shared with people creation.
+      const ph = await validatePhoneForPerson(c.env, data, data.contact);
+      if (!ph.ok) return c.json({ error: ph.error }, 400);
+      if (ph.value !== undefined) data.contact = ph.value;
+      await insert(c.env.DB, 'Person', { id, createdAt: nowIso(), ...data });
+      const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
+      return c.json(saved, 201);
+    }
+
+    return c.json({ error: 'Provide an existing personId or newPerson details' }, 400);
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+// Eligible priests for a school (requirements §11.4). Returns country-scoped
+// priests that are NOT yet linked to this school. A priest is country-scoped
+// via `priestCountryId`; "linked" means their `schoolId` already points at this
+// school. Every priest outside the school's country is excluded regardless of
+// link status — the query filters strictly on the school's `countryId`.
+app.get('/api/schools/:id/eligible-priests', requireAuth(), async (c) => {
+  const id = c.req.param('id');
+  const s = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]);
+  if (!s) return c.json({ error: 'Not found' }, 404);
+  // Scope: a non-global user may only look up priests for a school in their scope.
+  const scope = await resolveScope(c.env, c.get('user'));
+  if (!canSchool(scope, id)) return c.json({ error: 'Outside your scope' }, 403);
+  // A school with no country can have no country-scoped priests.
+  if (!s.countryId) return c.json([]);
+  // Country-scoped priests not already linked to this school. Priests in another
+  // country are excluded by the `priestCountryId = ?` filter; priests already
+  // linked here are excluded by `(schoolId IS NULL OR schoolId != ?)`.
+  const rows = await all(c.env.DB,
+    `SELECT * FROM Person
+       WHERE position = 'Priest'
+         AND priestCountryId = ?
+         AND (schoolId IS NULL OR schoolId != ?)
+       ORDER BY fullName ASC`,
+    [s.countryId, id]);
+  return c.json(boolsAll(rows, ['isPriest', 'available']));
+});
+// Priest assignment from the hub (requirements §11.5). Assigns an existing
+// country priest (`{ personId }`) or creates and assigns a new one
+// (`{ newPerson: { fullName, contact, ... } }`). The priest is linked to the
+// school by setting `schoolId`; the priest must remain within the school's
+// country (same rule as other people writes).
+app.post('/api/schools/:id/priest', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    const schoolId = c.req.param('id');
+    const s = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [schoolId]);
+    if (!s) return c.json({ error: 'Not found' }, 404);
+    // Scope: a non-global user may only assign within a school in their scope.
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    // A priest is country-scoped; a school with no country can take no priest.
+    if (!s.countryId) return c.json({ error: "This school has no country; assign a country before adding a priest" }, 400);
+
+    const body = await c.req.json().catch(() => ({}));
+
+    if (body.personId) {
+      // Assign an existing priest to this school (§11.5).
+      const person = await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [body.personId]);
+      if (!person) return c.json({ error: 'Person not found' }, 404);
+      if (person.position !== 'Priest') return c.json({ error: 'Person is not a priest' }, 400);
+      // Country scoping: the priest must belong to the school's country (§11.4).
+      if (person.priestCountryId !== s.countryId) {
+        return c.json({ error: "Priest is not in this school's country" }, 409);
+      }
+      await update(c.env.DB, 'Person', person.id, { schoolId });
+      const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [person.id]), ['isPriest', 'available']);
+      return c.json(saved, 200);
+    }
+
+    if (body.newPerson && typeof body.newPerson === 'object') {
+      // Create a new priest and link them to this school (§11.5).
+      const data = coercePerson(body.newPerson);
+      delete data.teacherFlags; // not a Person column; priests carry none
+      const id = data.id || uuid();
+      // Force the priest shape and country regardless of what the caller sent.
+      data.position = 'Priest';
+      data.isPriest = 1;
+      data.schoolId = schoolId;
+      data.priestCountryId = s.countryId;
+      // Phone required + country-format rules shared with people creation.
+      const ph = await validatePhoneForPerson(c.env, data, data.contact);
+      if (!ph.ok) return c.json({ error: ph.error }, 400);
+      if (ph.value !== undefined) data.contact = ph.value;
+      await insert(c.env.DB, 'Person', { id, createdAt: nowIso(), ...data });
+      const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
+      return c.json(saved, 201);
+    }
+
+    return c.json({ error: 'Provide an existing personId or newPerson details' }, 400);
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+app.post('/api/schools', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const body = await c.req.json(); const id = body.id || uuid();
+  // A school/center must belong to a country (requirements: every institution
+  // is scoped to a country). Reject creation without one.
+  if (!body.countryId) {
+    return c.json({ error: (body.kind === 'education_center' ? 'A country is required for an education center' : 'A country is required for a school') }, 400);
+  }
+  const data = { id, createdAt: nowIso(), ...body };
+  data.active = data.active === undefined ? 1 : b(data.active);
+  await insert(c.env.DB, 'School', data);
+  return c.json(bools(await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]), ['active']), 201);
+});
+app.patch('/api/schools/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const id = c.req.param('id'); const body = await c.req.json();
+  if (body.active !== undefined) body.active = b(body.active);
+  await update(c.env.DB, 'School', id, body);
+  return c.json(bools(await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]), ['active']));
+});
+app.delete('/api/schools/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, 'School', c.req.param('id')); return c.body(null, 204); });
+
+// ───────────────────────── People ─────────────────────────
+app.get('/api/people', async (c) => {
+  // Viewers (and any role with no people access) must not list staff/people
+  // (requirements §3: viewer sees public content only). Other roles are scoped
+  // by the dedicated admin screens; the list itself stays available to them.
+  const roles = rolesOf(c.get('user'));
+  const canPeople = roles.includes('admin') || roles.includes('team_member') || roles.includes('resident') || roles.includes('priest') || roles.includes('principal') || roles.includes('teacher');
+  if (!canPeople) return c.json([]);
+  const q = c.req.query();
+  const conds = []; const params = [];
+  if (q.schoolId) { conds.push('schoolId = ?'); params.push(q.schoolId); }
+  if (q.type) {
+    // School roles (Teacher/Principal) may be a person's base `position` OR a
+    // role layered on a Resident/Priest via `assignedRole` — match either so a
+    // resident-who-is-also-a-teacher still appears in the Teachers list.
+    if (q.type === 'Teacher' || q.type === 'Principal') {
+      conds.push('(position = ? OR assignedRole = ?)'); params.push(q.type, q.type);
+    } else {
+      conds.push('position = ?'); params.push(q.type);
+    }
+  }
+  if (q.isPriest !== undefined) { conds.push('isPriest = ?'); params.push(b(q.isPriest === 'true')); }
+  // schoolKind: scope the list to people at education centers vs real schools.
+  // 'education_center' → only people whose school is a center.
+  // 'school' → people at a real school (incl. NULL-kind legacy rows).
+  if (q.schoolKind === 'education_center') {
+    conds.push("schoolId IN (SELECT id FROM School WHERE kind = 'education_center')");
+  } else if (q.schoolKind === 'school') {
+    conds.push("(schoolId IS NULL OR schoolId IN (SELECT id FROM School WHERE kind IS NULL OR kind != 'education_center'))");
+  }
+  if (q.available !== undefined) { conds.push('available = ?'); params.push(b(q.available === 'true')); }
+  if (q.q) { conds.push('lower(fullName) LIKE ?'); params.push(`%${String(q.q).toLowerCase()}%`); }
+  let where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
+  // country filter: school's country OR priest's country
+  if (q.countryId) {
+    const pre = conds.length ? ' AND ' : ' WHERE ';
+    where += `${pre}(schoolId IN (SELECT id FROM School WHERE countryId = ?) OR priestCountryId = ?)`;
+    params.push(q.countryId, q.countryId);
+  }
+  if (q.light === '1') {
+    const rows = await all(c.env.DB, `SELECT id, fullName, available, position, assignedRole, isPriest, schoolId, priestCountryId, email, jobDescription FROM Person${where} ORDER BY fullName ASC`, params);
+    const out = boolsAll(rows, ['available', 'isPriest']);
+    // Include account linkage so the Users picker can hide people who already
+    // have an account (spec: login-gated-platform §6).
+    if (q.withAccount === '1') {
+      for (const r of out) {
+        let acct = await one(c.env.DB, 'SELECT id FROM User WHERE personId = ?', [r.id]);
+        if (!acct && r.email) acct = await one(c.env.DB, 'SELECT id FROM User WHERE lower(email) = ?', [String(r.email).toLowerCase()]);
+        r.hasAccount = !!acct;
+      }
+    }
+    return c.json(out);
+  }
+  // Server-side pagination is the DEFAULT for the admin people list
+  // (requirements §16.5/§16.6): when the caller supplies no page/perPage, apply
+  // this endpoint's own default perPage and still return the standard envelope.
+  // Callers that need the full plain array (pickers, report/log teacher fetches)
+  // opt out with ?paged=0.
+  const PEOPLE_DEFAULT_PER_PAGE = 50;
+  const paged = q.paged !== '0';
+  let limitSql = '';
+  let pg = null;
+  if (paged) {
+    const total = (await one(c.env.DB, `SELECT COUNT(*) AS n FROM Person${where}`, params)).n;
+    const perPage = [20, 50, 100].includes(Number(q.perPage)) ? Number(q.perPage) : PEOPLE_DEFAULT_PER_PAGE;
+    const page = Math.max(1, Number(q.page) || 1);
+    limitSql = ` LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`;
+    pg = { page, perPage, total };
+  }
+  const people = boolsAll(await all(c.env.DB, `SELECT * FROM Person${where} ORDER BY fullName ASC${limitSql}`, params), ['isPriest', 'available']);
+
+  // Batched hydration (requirements §16.1): build in-memory maps from a bounded
+  // set of `WHERE id IN (…)` queries so the number of queries is independent of
+  // the number of people returned (~6 queries total instead of ~1 + 7N).
+  const schoolMap = await mapByIn(c.env.DB, 'School', 'id', people.map((p) => p.schoolId));
+  for (const s of schoolMap.values()) bools(s, ['active']);
+  const countryIds = [
+    ...people.map((p) => p.priestCountryId),
+    ...[...schoolMap.values()].map((s) => s.countryId),
+  ];
+  const countryMap = await mapByIn(c.env.DB, 'Country', 'id', countryIds);
+  for (const s of schoolMap.values()) s.countryRef = s.countryId ? (countryMap.get(s.countryId) || null) : null;
+  const classesByTeacher = await groupByIn(c.env.DB, 'ClassLevel', 'teacherId', people.map((p) => p.id));
+  const flagsByPerson = await groupByIn(c.env.DB, 'TeacherFlag', 'personId', people.filter((p) => p.position === 'Teacher').map((p) => p.id), 'personId, flag');
+  // Account linkage: one query by personId, plus one email-match pass for the
+  // people a personId row didn't cover (spec: login-gated-platform §7).
+  const userByPerson = await mapByIn(c.env.DB, 'User', 'personId', people.map((p) => p.id), 'personId, id, mustChangePassword, active');
+  const emailsToLookup = people.filter((p) => !userByPerson.has(p.id) && p.email).map((p) => String(p.email).toLowerCase());
+  let userByEmail = new Map();
+  if (emailsToLookup.length) {
+    const placeholders = [...new Set(emailsToLookup)].map(() => '?').join(', ');
+    const rows = await all(c.env.DB, `SELECT id, mustChangePassword, active, lower(email) AS lemail FROM User WHERE lower(email) IN (${placeholders})`, [...new Set(emailsToLookup)]);
+    for (const r of rows) userByEmail.set(r.lemail, r);
+  }
+
+  for (const p of people) {
+    p.school = p.schoolId ? (schoolMap.get(p.schoolId) || null) : null;
+    p.priestCountry = p.priestCountryId ? (countryMap.get(p.priestCountryId) || null) : null;
+    p.classesTaught = classesByTeacher.get(p.id) || [];
+    if (p.position === 'Teacher') p.teacherFlags = (flagsByPerson.get(p.id) || []).map((r) => r.flag);
+    const acct = userByPerson.get(p.id) || (p.email ? userByEmail.get(String(p.email).toLowerCase()) : null) || null;
+    p.hasAccount = !!acct;
+    p.accountActive = acct ? acct.active !== 0 : false;
+    p.accountActivated = acct ? !acct.mustChangePassword : false;
+    p.accountStatus = !acct ? 'none' : (acct.mustChangePassword ? 'pending' : 'active');
+  }
+  return c.json(pg ? { items: people, total: pg.total, page: pg.page, perPage: pg.perPage } : people);
+});
+// `PERSON_COLUMNS` and `coercePerson` now live in ./person.js so they can be
+// imported directly by tests without booting the whole Hono app. See that
+// module for why residence fields and other stray keys are dropped (§9.3) and
+// why `residenceId` is excluded from the allow-list (Residence removal §10.2).
+// Positions that live at a school (country derived from the school).
+const SCHOOL_BOUND = ['Teacher', 'Worker', 'Principal'];
+// Positions tied to a country directly.
+const COUNTRY_BOUND = ['Resident', 'Priest'];
+// Enforce that a person being placed at a school is in that school's country.
+// `person` may be the existing row (patch) or the incoming body (post).
+async function assertSameCountry(env, person, schoolId) {
+  if (!schoolId) return;
+  const school = await one(env.DB, 'SELECT countryId FROM School WHERE id = ?', [schoolId]);
+  if (!school) { const e = new Error('School not found'); e.status = 400; throw e; }
+  // Resolve the person's country: country-bound → priestCountryId; else their
+  // (current) school's country.
+  let personCountry = person.priestCountryId || null;
+  if (!personCountry && person.schoolId && person.schoolId !== schoolId) {
+    const ps = await one(env.DB, 'SELECT countryId FROM School WHERE id = ?', [person.schoolId]);
+    personCountry = ps?.countryId || null;
+  }
+  // If we can't determine a prior country (brand-new or school-less teacher),
+  // the school assignment itself sets the country — allow it.
+  if (personCountry && school.countryId && personCountry !== school.countryId) {
+    const e = new Error("Person is not in this school's country"); e.status = 409; throw e;
+  }
+}
+// Enforce "exactly 1 principal per school" (requirements §2). Throws if the
+// target school already has a different person as Principal.
+async function assertOnePrincipal(env, schoolId, selfId) {
+  if (!schoolId) return;
+  // A principal is anyone holding the Principal role here, whether as their base
+  // `position` or as an `assignedRole` layered on a Resident/Priest identity.
+  const existing = await one(env.DB,
+    "SELECT id, fullName FROM Person WHERE schoolId = ? AND (position = 'Principal' OR assignedRole = 'Principal') AND id != ? LIMIT 1",
+    [schoolId, selfId || '__none__']);
+  if (existing) {
+    const e = new Error(`This school already has a principal (${existing.fullName}). A school can have exactly one principal.`);
+    e.status = 409; throw e;
+  }
+}
+
+// Valid teacher form flags (requirements §4.7).
+const TEACHER_FLAGS = ['morning_assembly', 'values', 'activities'];
+// Replace a person's teacher-flag set with the given list (ignores invalid flags).
+async function setTeacherFlags(env, personId, flags) {
+  const clean = (Array.isArray(flags) ? flags : []).filter((f) => TEACHER_FLAGS.includes(f));
+  await run(env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [personId]);
+  // TeacherFlag uses a composite primary key (personId, flag) — no `id` column.
+  for (const f of clean) await run(env.DB, 'INSERT OR IGNORE INTO TeacherFlag (personId, flag) VALUES (?, ?)', [personId, f]);
+  return clean;
+}
+async function getTeacherFlags(env, personId) {
+  const rows = await all(env.DB, 'SELECT flag FROM TeacherFlag WHERE personId = ?', [personId]);
+  return rows.map((r) => r.flag);
+}
+
+app.post('/api/people', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    const raw = await c.req.json();
+    const teacherFlags = raw.teacherFlags; // not a Person column
+    const body = coercePerson(raw); delete body.teacherFlags; const id = body.id || uuid();
+    const pos = body.position;
+    // Residence is removed (requirements §10): a resident is NOT tied to a
+    // residence, and no residence field is read or required. `coercePerson`
+    // already dropped any stray `residenceId`/`address` so creation can never
+    // fail on them (requirements §9.3). A resident's country comes from the
+    // country-bound check below.
+    // Scope rules (requirements §1-3): Teacher/Worker need a school; Resident/
+    // Priest need a country. Other positions (Student/Servant/etc.) unchanged.
+    if (SCHOOL_BOUND.includes(pos) && !body.schoolId) {
+      return c.json({ error: 'A school is required for teachers and workers' }, 400);
+    }
+    if (COUNTRY_BOUND.includes(pos) && !body.priestCountryId) {
+      // Field-tagged so the create form can highlight the Country select
+      // (requirements §12.3): a Resident needs a country or a derivable residence.
+      return c.json({ error: 'A country is required for residents and priests', field: 'priestCountryId' }, 400);
+    }
+    // Exactly 1 principal per school (requirements §2).
+    if (pos === 'Principal') await assertOnePrincipal(c.env, body.schoolId, id);
+    // Phone required + country-format for priests/residents/servants (§2).
+    const ph = await validatePhoneForPerson(c.env, body, body.contact);
+    // Field-tagged so the create form can highlight the phone input (§12.4).
+    if (!ph.ok) return c.json({ error: ph.error, field: 'contact' }, 400);
+    if (ph.value !== undefined) body.contact = ph.value;
+    await insert(c.env.DB, 'Person', { id, createdAt: nowIso(), ...body });
+    // Teacher form flags (requirements §4.7): set at creation for Teachers.
+    if (pos === 'Teacher' && teacherFlags !== undefined) await setTeacherFlags(c.env, id, teacherFlags);
+    const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
+    saved.teacherFlags = await getTeacherFlags(c.env, id);
+    return c.json(saved, 201);
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+app.patch('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    const id = c.req.param('id'); const raw = await c.req.json();
+    const teacherFlags = raw.teacherFlags;
+    const body = coercePerson(raw); delete body.teacherFlags;
+    const existing = await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]);
+    if (!existing) return c.json({ error: 'Not found' }, 404);
+    // When this patch places the person at a school (schoolId provided, or a
+    // school-bound role is set while they already have a school), enforce the
+    // country-match rule (requirements §4.4, §4.8).
+    const targetSchool = body.schoolId !== undefined ? body.schoolId : existing.schoolId;
+    const settingSchoolRole = body.position && SCHOOL_BOUND.includes(body.position);
+    if ((body.schoolId || settingSchoolRole) && targetSchool) {
+      await assertSameCountry(c.env, existing, targetSchool);
+    }
+    // Dual-role: if this patch tries to set a SCHOOL role (Teacher/Principal)
+    // on someone whose base identity is a Resident/Priest, don't clobber their
+    // base `position` — layer the school role into `assignedRole` instead so
+    // the resident/priest identity is preserved and can be un-assigned later.
+    if (body.position && SCHOOL_BOUND.concat('Principal').includes(body.position)
+        && COUNTRY_BOUND.includes(existing.position)) {
+      body.assignedRole = body.position;
+      delete body.position;
+    }
+    // Merge for rule checks (fields not in the patch keep their existing value).
+    const merged = { ...existing, ...body };
+    if (merged.position === 'Principal' || merged.assignedRole === 'Principal') await assertOnePrincipal(c.env, merged.schoolId, id);
+    // Re-validate phone when contact or the person's country/role changes.
+    if (body.contact !== undefined || body.position !== undefined || body.priestCountryId !== undefined || body.schoolId !== undefined) {
+      const ph = await validatePhoneForPerson(c.env, merged, merged.contact);
+      if (!ph.ok) return c.json({ error: ph.error }, 400);
+      if (ph.value !== undefined) body.contact = ph.value;
+    }
+    if (Object.keys(body).length) await update(c.env.DB, 'Person', id, body);
+    // Teacher flags can be changed later (requirements §4.7).
+    if (teacherFlags !== undefined) await setTeacherFlags(c.env, id, teacherFlags);
+    const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
+    saved.teacherFlags = await getTeacherFlags(c.env, id);
+    return c.json(saved);
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+// Un-assign a layered school role (Teacher/Principal) from a Resident/Priest,
+// reverting them to their pure base identity. Only clears the ASSIGNED role —
+// the base `position` (Resident/Priest) is preserved. Also unlinks the school
+// (the link came with the assignment). If the person has no base identity
+// (their `position` itself is the school role), there is nothing to revert to,
+// so we reject rather than silently blank their role. Admin only.
+app.post('/api/people/:id/unassign-role', requireAuth(), requireRole('admin'), async (c) => {
+  const id = c.req.param('id');
+  const p = await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]);
+  if (!p) return c.json({ error: 'Not found' }, 404);
+  if (!p.assignedRole) {
+    // No layered role. If their base position is itself a school role, there is
+    // no resident/priest identity to fall back to.
+    return c.json({ error: 'This person has no assigned school role to remove.' }, 400);
+  }
+  // Revert: drop the assigned role and unlink the school; clear teacher flags
+  // since they only apply to a teaching assignment.
+  await update(c.env.DB, 'Person', id, { assignedRole: null, schoolId: null });
+  await run(c.env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [id]);
+  const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
+  saved.teacherFlags = await getTeacherFlags(c.env, id);
+  return c.json(saved, 200);
+});
+// Dedicated teacher-flags endpoint (requirements §4.7): replace the flag set.
+app.put('/api/people/:id/teacher-flags', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const id = c.req.param('id');
+  const p = await one(c.env.DB, 'SELECT id, position FROM Person WHERE id = ?', [id]);
+  if (!p) return c.json({ error: 'Not found' }, 404);
+  const body = await c.req.json().catch(() => ({}));
+  const flags = await setTeacherFlags(c.env, id, body.flags || body.teacherFlags || []);
+  return c.json({ id, teacherFlags: flags });
+});
+app.delete('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  await run(c.env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [c.req.param('id')]);
+  await del(c.env.DB, 'Person', c.req.param('id'));
+  return c.body(null, 204);
+});
+
+// One-time backfill (requirements §5): give every Teacher/Worker with no school
+// a random existing school (prefer schools that have a country). Idempotent —
+// people who already have a schoolId are skipped. Admin only.
+app.post('/api/admin/backfill-people-schools', requireAuth(), requireRole('admin'), async (c) => {
+  const schools = await all(c.env.DB, 'SELECT id, countryId FROM School');
+  const withCountry = schools.filter((s) => s.countryId);
+  const pool = withCountry.length ? withCountry : schools;
+  if (!pool.length) return c.json({ error: 'No schools to assign' }, 400);
+  const targets = await all(c.env.DB, "SELECT id FROM Person WHERE position IN ('Teacher','Worker') AND (schoolId IS NULL OR schoolId = '')");
+  let updated = 0;
+  for (const p of targets) {
+    const pick = pool[Math.floor(Math.random() * pool.length)];
+    await run(c.env.DB, 'UPDATE Person SET schoolId = ? WHERE id = ?', [pick.id, p.id]);
+    updated++;
+  }
+  return c.json({ updated, candidates: targets.length });
+});
+
+// ───────────────────────── Students ─────────────────────────
+app.get('/api/students', async (c) => {
+  const q = c.req.query(); const conds = []; const params = [];
+  if (q.classId) { conds.push('s.classId = ?'); params.push(q.classId); }
+  if (q.schoolId) { conds.push('cl.schoolId = ?'); params.push(q.schoolId); }
+  if (q.countryId) { conds.push('sc.countryId = ?'); params.push(q.countryId); }
+  // schoolKind: 'education_center' = learners at centers; 'school' = students at real schools.
+  if (q.schoolKind === 'education_center') { conds.push("sc.kind = 'education_center'"); }
+  else if (q.schoolKind === 'school') { conds.push("(sc.kind IS NULL OR sc.kind != 'education_center')"); }
+  if (q.q) { conds.push('lower(s.fullName) LIKE ?'); params.push(`%${String(q.q).toLowerCase()}%`); }
+  const where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
+  const joins = ' FROM Student s LEFT JOIN ClassLevel cl ON cl.id = s.classId LEFT JOIN School sc ON sc.id = cl.schoolId';
+  // Server-side pagination is the DEFAULT for the admin students list
+  // (requirements §16.5/§16.6): when the caller supplies no page/perPage, apply
+  // this endpoint's own default perPage and still return the standard envelope.
+  // Students are the largest list, so the default perPage is modest.
+  // Callers that need the full plain array (e.g. a single class's roster) opt
+  // out with ?paged=0.
+  const STUDENTS_DEFAULT_PER_PAGE = 50;
+  const paged = q.paged !== '0';
+  let limitSql = ''; let pg = null;
+  if (paged) {
+    const total = (await one(c.env.DB, `SELECT COUNT(*) AS n${joins}${where}`, params)).n;
+    const perPage = [20, 50, 100].includes(Number(q.perPage)) ? Number(q.perPage) : STUDENTS_DEFAULT_PER_PAGE;
+    const page = Math.max(1, Number(q.page) || 1);
+    limitSql = ` LIMIT ${perPage} OFFSET ${(page - 1) * perPage}`;
+    pg = { page, perPage, total };
+  }
+  // Select Student columns explicitly: `SELECT s.*` in a JOIN clobbers s.id
+  // with the joined tables' `id` column (SQLite returns the last one) — so the
+  // student id came back empty. Aliasing each column avoids the collision.
+  // The ClassLevel (cl) and School (sc) rows are folded into this base JOIN
+  // with prefixed aliases, so no per-row classLevel/school lookups are needed.
+  const rows = await all(c.env.DB, `SELECT s.id AS id, s.fullName AS fullName, s.birthday AS birthday, s.phone AS phone, s.fatherName AS fatherName, s.fatherContact AS fatherContact, s.motherName AS motherName, s.motherContact AS motherContact, s.classId AS classId, s.createdAt AS createdAt, cl.id AS cl_id, cl.name AS cl_name, cl.stage AS cl_stage, cl."order" AS cl_order, cl.active AS cl_active, cl.schoolId AS cl_schoolId, cl.teacherId AS cl_teacherId, cl.levelId AS cl_levelId, cl.timeSlot AS cl_timeSlot, cl.schedule AS cl_schedule, cl.level AS cl_level, cl.createdAt AS cl_createdAt, sc.id AS sc_id, sc.name AS sc_name, sc.city AS sc_city, sc.address AS sc_address, sc.phone AS sc_phone, sc.email AS sc_email, sc.country AS sc_country, sc.countryId AS sc_countryId, sc.region AS sc_region, sc.workingDays AS sc_workingDays, sc.latitude AS sc_latitude, sc.longitude AS sc_longitude, sc.active AS sc_active, sc.kind AS sc_kind, sc.gradeScaleMax AS sc_gradeScaleMax, sc.gradePassMark AS sc_gradePassMark, sc.createdAt AS sc_createdAt${joins}${where} ORDER BY s.fullName ASC${limitSql}`, params);
+  const items = rows.map((r) => {
+    const classLevel = r.cl_id == null ? null : {
+      id: r.cl_id, name: r.cl_name, stage: r.cl_stage, order: r.cl_order, active: r.cl_active,
+      schoolId: r.cl_schoolId, teacherId: r.cl_teacherId, levelId: r.cl_levelId,
+      timeSlot: r.cl_timeSlot, schedule: r.cl_schedule, level: r.cl_level, createdAt: r.cl_createdAt,
+    };
+    if (classLevel) {
+      classLevel.school = r.sc_id == null ? null : {
+        id: r.sc_id, name: r.sc_name, city: r.sc_city, address: r.sc_address, phone: r.sc_phone,
+        email: r.sc_email, country: r.sc_country, countryId: r.sc_countryId, region: r.sc_region,
+        workingDays: r.sc_workingDays, latitude: r.sc_latitude, longitude: r.sc_longitude,
+        active: r.sc_active, kind: r.sc_kind, gradeScaleMax: r.sc_gradeScaleMax,
+        gradePassMark: r.sc_gradePassMark, createdAt: r.sc_createdAt,
+      };
+    }
+    return {
+      id: r.id, fullName: r.fullName, birthday: r.birthday, phone: r.phone,
+      fatherName: r.fatherName, fatherContact: r.fatherContact, motherName: r.motherName,
+      motherContact: r.motherContact, classId: r.classId, createdAt: r.createdAt, classLevel,
+    };
+  });
+  return c.json(pg ? { items, total: pg.total, page: pg.page, perPage: pg.perPage } : items);
+});
+function coerceStudent(d) {
+  if (!d.classId) { const e = new Error('Student must be linked to a class (school)'); e.status = 400; throw e; }
+  const o = { ...d };
+  if (o.birthday) { if (new Date(o.birthday).getTime() > Date.now()) { const e = new Error('Birthday cannot be in the future'); e.status = 400; throw e; } o.birthday = dt(o.birthday); }
+  return o;
+}
+app.post('/api/students', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    const body = coerceStudent(await c.req.json()); const id = body.id || uuid();
+    await insert(c.env.DB, 'Student', { id, createdAt: nowIso(), ...body });
+    return c.json(await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [id]), 201);
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+app.patch('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    const id = c.req.param('id'); const o = { ...(await c.req.json()) };
+    if (o.birthday) { if (new Date(o.birthday).getTime() > Date.now()) { const e = new Error('Birthday cannot be in the future'); e.status = 400; throw e; } o.birthday = dt(o.birthday); }
+    await update(c.env.DB, 'Student', id, o);
+    return c.json(await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [id]));
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+app.delete('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, 'Student', c.req.param('id')); return c.body(null, 204); });
+
+// ───────────────────────── Reference CRUD (countries/classes/medical/misc) ─────────────────────────
+function crud(path, table, { order = 'name', boolCols = [], before, searchCols } = {}) {
+  // Columns searched by ?q= (defaults to the sort column, usually `name`).
+  const sCols = searchCols || [order === 'order' ? 'name' : order];
+  app.get(`/api/${path}`, async (c) => {
+    const q = c.req.query(); const conds = []; const params = [];
+    for (const k of ['schoolId', 'classId', 'countryId']) if (q[k] !== undefined) { conds.push(`${k} = ?`); params.push(q[k]); }
+    if (q.type !== undefined) { conds.push('position = ?'); params.push(q.type); }
+    if (q.available !== undefined) { conds.push('available = ?'); params.push(b(q.available === 'true')); }
+    if (q.q) {
+      const t = `%${String(q.q).toLowerCase()}%`;
+      conds.push('(' + sCols.map((col) => `lower(${col}) LIKE ?`).join(' OR ') + ')');
+      for (const _ of sCols) params.push(t);
+    }
+    const where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
+    const col = order === 'order' ? '"order"' : order;
+    // Opt-in server-side pagination (same envelope as /people and /schools).
+    let limitSql = ''; let pg = null;
+    if (wantsPaging(q)) {
+      const { perPage, page, offset } = pageParams(q);
+      const total = (await one(c.env.DB, `SELECT COUNT(*) AS n FROM ${table}${where}`, params)).n;
+      limitSql = ` LIMIT ${perPage} OFFSET ${offset}`;
+      pg = { page, perPage, total };
+    }
+    const rows = boolsAll(await all(c.env.DB, `SELECT * FROM ${table}${where} ORDER BY ${col} ASC${limitSql}`, params), boolCols);
+    return c.json(pg ? { items: rows, total: pg.total, page: pg.page, perPage: pg.perPage } : rows);
+  });
+  app.get(`/api/${path}/:id`, async (c) => {
+    const item = await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [c.req.param('id')]);
+    if (!item) return c.json({ error: 'Not found' }, 404);
+    return c.json(bools(item, boolCols));
+  });
+  app.post(`/api/${path}`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    try {
+      let body = await c.req.json(); if (before) body = before(body);
+      const id = body.id || uuid();
+      for (const bc of boolCols) if (body[bc] !== undefined) body[bc] = b(body[bc]);
+      await insert(c.env.DB, table, { id, createdAt: nowIso(), ...body });
+      return c.json(bools(await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [id]), boolCols), 201);
+    } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  });
+  app.patch(`/api/${path}/:id`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    try {
+      const id = c.req.param('id'); let body = await c.req.json(); if (before) body = before(body);
+      for (const bc of boolCols) if (body[bc] !== undefined) body[bc] = b(body[bc]);
+      await update(c.env.DB, table, id, body);
+      return c.json(bools(await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [id]), boolCols));
+    } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  });
+  app.delete(`/api/${path}/:id`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, table, c.req.param('id')); return c.body(null, 204); });
+}
+crud('countries', 'Country', { order: 'name', boolCols: ['active'] });
+
+// ── Residence removal (requirements §10.1/§10.2) ────────────────────────────
+// The Residence concept is fully removed from the platform. The legacy
+// `/api/residences` routes are retired: any call returns 410 Gone so stale
+// clients/links fail loudly instead of operating on a concept that no longer
+// exists. `residenceId` is no longer read or written anywhere (people create/
+// update, the people list hydration, and the reference CRUD query filter were
+// all stripped).
+const RESIDENCE_GONE = { error: 'Residence has been removed', code: 'residence_removed' };
+app.all('/api/residences', (c) => c.json(RESIDENCE_GONE, 410));
+app.all('/api/residences/:id', (c) => c.json(RESIDENCE_GONE, 410));
+
+// ── Global Level catalog (ordered; admin-managed). Standard education terms. ──
+app.get('/api/levels', async (c) => {
+  const rows = boolsAll(await all(c.env.DB, 'SELECT * FROM Level WHERE active = 1 ORDER BY ordinal ASC'), ['active']);
+  return c.json(rows);
+});
+app.post('/api/levels', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const b2 = await c.req.json();
+  if (b2.ordinal === undefined || b2.ordinal === null || b2.ordinal === '') return c.json({ error: 'ordinal is required' }, 400);
+  const dup = await one(c.env.DB, 'SELECT id FROM Level WHERE ordinal = ?', [Number(b2.ordinal)]);
+  if (dup) return c.json({ error: 'A level with that order already exists' }, 409);
+  const id = b2.id || uuid();
+  await insert(c.env.DB, 'Level', { id, ordinal: Number(b2.ordinal), label: b2.label || null, active: 1, createdAt: nowIso() });
+  return c.json(bools(await one(c.env.DB, 'SELECT * FROM Level WHERE id = ?', [id]), ['active']), 201);
+});
+app.patch('/api/levels/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const id = c.req.param('id'); const b2 = await c.req.json();
+  const patch = {};
+  if (b2.label !== undefined) patch.label = b2.label || null;
+  if (b2.ordinal !== undefined) {
+    const dup = await one(c.env.DB, 'SELECT id FROM Level WHERE ordinal = ? AND id != ?', [Number(b2.ordinal), id]);
+    if (dup) return c.json({ error: 'A level with that order already exists' }, 409);
+    patch.ordinal = Number(b2.ordinal);
+  }
+  if (b2.active !== undefined) patch.active = b(b2.active);
+  if (Object.keys(patch).length) await update(c.env.DB, 'Level', id, patch);
+  return c.json(bools(await one(c.env.DB, 'SELECT * FROM Level WHERE id = ?', [id]), ['active']));
+});
+app.delete('/api/levels/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  // Soft-delete so classes that referenced it keep working.
+  await update(c.env.DB, 'Level', c.req.param('id'), { active: 0 });
+  return c.body(null, 204);
+});
+
+// ── Classes: custom POST/PATCH enforce a required, unique-per-school level for
+// real schools. Registered BEFORE the generic crud so these take precedence.
+// Education centers (kind='education_center') keep the free-text name model. ──
+async function validateClassLevel(env, body, selfId) {
+  const schoolId = body.schoolId;
+  if (!schoolId) { const e = new Error('schoolId is required'); e.status = 400; throw e; }
+  const school = await one(env.DB, 'SELECT kind FROM School WHERE id = ?', [schoolId]);
+  const isCenter = school?.kind === 'education_center';
+  if (!isCenter) {
+    // Real schools: level is mandatory and unique within the school.
+    if (!body.levelId) { const e = new Error('A level is required for a class grade'); e.status = 400; throw e; }
+    const lvl = await one(env.DB, 'SELECT id, label FROM Level WHERE id = ? AND active = 1', [body.levelId]);
+    if (!lvl) { const e = new Error('Unknown level'); e.status = 400; throw e; }
+    const clash = await one(env.DB,
+      'SELECT id FROM ClassLevel WHERE schoolId = ? AND levelId = ? AND id != ?',
+      [schoolId, body.levelId, selfId || '__none__']);
+    if (clash) { const e = new Error('This school already has a class grade at that level'); e.status = 409; throw e; }
+    // Default the display name from the level label when not provided.
+    if (!body.name && lvl.label) body.name = lvl.label;
+  }
+  return body;
+}
+app.post('/api/classes', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    let body = await c.req.json();
+    body = await validateClassLevel(c.env, body, null);
+    const id = body.id || uuid();
+    if (body.active !== undefined) body.active = b(body.active);
+    await insert(c.env.DB, 'ClassLevel', { id, createdAt: nowIso(), ...body });
+    return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']), 201);
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+app.patch('/api/classes/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  try {
+    const id = c.req.param('id'); let body = await c.req.json();
+    // Merge with existing so a partial patch (e.g. just name) still validates level/school.
+    const existing = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]);
+    if (!existing) return c.json({ error: 'Not found' }, 404);
+    const merged = { ...existing, ...body };
+    await validateClassLevel(c.env, merged, id);
+    if (body.active !== undefined) body.active = b(body.active);
+    await update(c.env.DB, 'ClassLevel', id, body);
+    return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']));
+  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+});
+crud('classes', 'ClassLevel', { order: 'order', boolCols: ['active'] });
+
+// ── Eligible timetable teachers for a school (attendance spec) ──
+// Who may be the teacher of a timetable period at this school:
+//   • Teacher or Worker whose schoolId = this school
+//   • Priest or Resident whose country = this school's country
+// Returns [{ id, fullName, position }].
+async function eligibleTeachersForSchool(env, school) {
+  if (!school) return [];
+  const rows = await all(env.DB,
+    `SELECT id, fullName, position FROM Person
+       WHERE (position IN ('Teacher','Worker') AND schoolId = ?)
+          OR (position IN ('Priest','Resident') AND priestCountryId = ?)
+       ORDER BY position ASC, fullName ASC`,
+    [school.id, school.countryId || '__none__']);
+  return rows;
+}
+app.get('/api/schools/:id/eligible-teachers', requireAuth(), async (c) => {
+  const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [c.req.param('id')]);
+  if (!school) return c.json({ error: 'School not found' }, 404);
+  return c.json(await eligibleTeachersForSchool(c.env, school));
+});
+
+// ── Class ↔ Teacher many-to-many (attendance spec) ──
+// A grade may have many teachers and a teacher many grades. The teacher must be
+// eligible for the class's school (teacher/worker of the school, or priest/
+// resident of the school's country).
+app.get('/api/classes/:id/teachers', requireAuth(), async (c) => {
+  const rows = await all(c.env.DB,
+    `SELECT ct.teacherId, p.fullName FROM ClassTeacher ct JOIN Person p ON p.id = ct.teacherId WHERE ct.classId = ? ORDER BY p.fullName ASC`,
+    [c.req.param('id')]);
+  return c.json(rows);
+});
+app.post('/api/classes/:id/teachers', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const classId = c.req.param('id');
+  const { teacherId } = await c.req.json();
+  if (!teacherId) return c.json({ error: 'teacherId is required' }, 400);
+  const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
+  if (!cls) return c.json({ error: 'Class not found' }, 404);
+  const person = await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [teacherId]);
+  if (!person) return c.json({ error: 'Teacher not found' }, 404);
+  const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cls.schoolId]);
+  const eligible = (['Teacher', 'Worker'].includes(person.position) && person.schoolId === cls.schoolId)
+    || (['Priest', 'Resident'].includes(person.position) && person.priestCountryId && person.priestCountryId === school?.countryId);
+  if (!eligible) return c.json({ error: 'Teacher must be a teacher/worker of this school, or a priest/resident of its country' }, 422);
+  await run(c.env.DB, 'INSERT OR IGNORE INTO ClassTeacher (id, classId, teacherId, createdAt) VALUES (?, ?, ?, ?)', [uuid(), classId, teacherId, nowIso()]);
+  return c.json({ ok: true }, 201);
+});
+app.delete('/api/classes/:id/teachers/:teacherId', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  await run(c.env.DB, 'DELETE FROM ClassTeacher WHERE classId = ? AND teacherId = ?', [c.req.param('id'), c.req.param('teacherId')]);
+  return c.body(null, 204);
+});
+crud('medical-team', 'MedicalTeamMember', { order: 'fullName', boolCols: ['available'], searchCols: ['fullName', 'specialty'] });
+crud('misc', 'MiscEntry', { order: 'category' });
+
+// ───────────────────────── Log types ─────────────────────────
+app.get('/api/log-types', async (c) => { c.header('Cache-Control', 'private, max-age=60'); return c.json(await all(c.env.DB, 'SELECT * FROM LogType')); });
+
+// ───────────────────────── Activities / News ─────────────────────────
+// Apply country/school defaults to a News/Activity create body by the poster's
+// role: a school implies its country; resident/priest default to their country
+// (first assigned country) when none is given. admin/team_member choose freely.
+async function applyContentDefaults(c, body) {
+  const user = c.get('user'); const roles = rolesOf(user); const scope = await resolveScope(c.env, user);
+  if (body.schoolId) {
+    const s = await one(c.env.DB, 'SELECT countryId FROM School WHERE id = ?', [body.schoolId]);
+    if (s?.countryId) body.countryId = s.countryId; // school implies its country
+  }
+  if (!body.countryId && (roles.includes('resident') || roles.includes('priest')) && !scope.all) {
+    const first = [...(scope.countryIds || [])][0];
+    if (first) body.countryId = first;
+  }
+}
+
+app.get('/api/activities', requireAuth(), async (c) => {
+  const q = c.req.query();
+  const user = c.get('user'); const roles = rolesOf(user); const scope = await resolveScope(c.env, user);
+  const conds = []; const params = [];
+  if (q.schoolId) { conds.push('schoolId = ?'); params.push(q.schoolId); }
+  if (q.q) { conds.push('(lower(title) LIKE ? OR lower(caption) LIKE ? OR lower(summary) LIKE ?)'); const t = `%${String(q.q).toLowerCase()}%`; params.push(t, t, t); }
+  const where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
+  // Fetch candidates then filter per viewer's content-visibility scope.
+  const all0 = await all(c.env.DB, `SELECT * FROM Activity${where} ORDER BY activityDate DESC`, params);
+  const visible = [];
+  for (const a of all0) {
+    a.school = a.schoolId ? await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [a.schoolId]) : null;
+    a.imageUrl = a.localPath || a.imageUrl;
+    const item = { isPublic: a.public === 1 || a.public === null || a.public === undefined, countryId: a.countryId || null, schoolId: a.schoolId || null, schoolCountryId: a.school?.countryId || null };
+    if (canSeeContent(scope, roles, item, null)) visible.push(a);
+  }
+  if (wantsPaging(q)) {
+    const { perPage, page, offset } = pageParams(q);
+    const items = visible.slice(offset, offset + perPage);
+    return c.json({ items, total: visible.length, page, perPage });
+  }
+  return c.json(visible);
+});
+// Single activity (raw record) — used by the editor to pre-fill the edit form.
+app.get('/api/activities/:id', requireAuth(), async (c) => {
+  const a = await one(c.env.DB, 'SELECT * FROM Activity WHERE id = ?', [c.req.param('id')]);
+  if (!a) return c.json({ error: 'Not found' }, 404);
+  const imgRows = await all(c.env.DB, 'SELECT fileUrl FROM ActivityImage WHERE activityId = ? ORDER BY "order" ASC', [a.id]);
+  a.images = imgRows.length ? imgRows.map((r) => r.fileUrl) : [a.localPath || a.imageUrl].filter(Boolean);
+  a.imageUrl = a.localPath || a.imageUrl;
+  return c.json(a);
+});
+app.post('/api/activities', requireAuth(), requireRole(...CAN_POST_NEWS), async (c) => {
+  const body = await c.req.json(); const id = body.id || uuid();
+  if (body.activityDate) body.activityDate = dt(body.activityDate);
+  // "Publish to public" flag (default public when not provided).
+  body.public = body.public === undefined ? 1 : b(body.public);
+  // Country/school defaults by poster role (resident/priest default to their country).
+  await applyContentDefaults(c, body);
+  // Multi-image (max 5) stored in ActivityImage; keep first in imageUrl for
+  // back-compat with list thumbnails.
+  const imageUrls = Array.isArray(body.imageUrls) ? body.imageUrls.filter(Boolean).slice(0, 5) : [];
+  delete body.imageUrls;
+  if (imageUrls.length && !body.imageUrl) body.imageUrl = imageUrls[0];
+  await insert(c.env.DB, 'Activity', { id, createdAt: nowIso(), ...body });
+  for (let i = 0; i < imageUrls.length; i++) await run(c.env.DB, 'INSERT INTO ActivityImage (id, activityId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imageUrls[i], i]);
+  return c.json(await one(c.env.DB, 'SELECT * FROM Activity WHERE id = ?', [id]), 201);
+});
+app.patch('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const id = c.req.param('id'); const body = await c.req.json();
+  if (body.activityDate) body.activityDate = dt(body.activityDate);
+  if (body.public !== undefined) body.public = b(body.public);
+  if (body.schoolId !== undefined || body.countryId !== undefined) await applyContentDefaults(c, body);
+  if (Array.isArray(body.imageUrls)) {
+    const imgs = body.imageUrls.filter(Boolean).slice(0, 5);
+    await run(c.env.DB, 'DELETE FROM ActivityImage WHERE activityId = ?', [id]);
+    for (let i = 0; i < imgs.length; i++) await run(c.env.DB, 'INSERT INTO ActivityImage (id, activityId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imgs[i], i]);
+    body.imageUrl = imgs[0] || null;
+    delete body.imageUrls;
+  }
+  await update(c.env.DB, 'Activity', id, body);
+  return c.json(await one(c.env.DB, 'SELECT * FROM Activity WHERE id = ?', [id]));
+});
+app.delete('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  await run(c.env.DB, 'DELETE FROM ActivityImage WHERE activityId = ?', [c.req.param('id')]);
+  await del(c.env.DB, 'Activity', c.req.param('id'));
+  return c.body(null, 204);
+});
+
+app.get('/api/news', requireAuth(), async (c) => {
+  const q = c.req.query();
+  const user = c.get('user'); const roles = rolesOf(user); const scope = await resolveScope(c.env, user);
+  const conds = ["(status IS NULL OR status = 'published')"]; const params = [];
+  if (q.q) { conds.push('(lower(title) LIKE ? OR lower(body) LIKE ?)'); const t = `%${String(q.q).toLowerCase()}%`; params.push(t, t); }
+  const where = ' WHERE ' + conds.join(' AND ');
+  const all0 = await all(c.env.DB, `SELECT * FROM NewsPost${where} ORDER BY postDate DESC`, params);
+  const visible = [];
+  for (const n of all0) {
+    const schoolCountryId = n.schoolId ? (await one(c.env.DB, 'SELECT countryId FROM School WHERE id = ?', [n.schoolId]))?.countryId : null;
+    const item = { isPublic: n.isPublic === 1 || n.isPublic === undefined || n.isPublic === null, countryId: n.countryId || null, schoolId: n.schoolId || null, schoolCountryId };
+    if (canSeeContent(scope, roles, item, null)) visible.push({ ...n, imageUrl: n.localPath || n.imageUrl });
+  }
+  if (wantsPaging(q)) {
+    const { perPage, page, offset } = pageParams(q);
+    return c.json({ items: visible.slice(offset, offset + perPage), total: visible.length, page, perPage });
+  }
+  return c.json(visible);
+});
+
+// ── News DRAFTS (AI-generated from logs, requirements §11) — review queue ──
+app.get('/api/news/drafts', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const rows = await all(c.env.DB, "SELECT * FROM NewsPost WHERE status = 'draft' ORDER BY createdAt DESC");
+  const out = [];
+  for (const n of rows) {
+    const imgs = (await all(c.env.DB, 'SELECT fileUrl FROM NewsImage WHERE newsId = ? ORDER BY "order" ASC', [n.id])).map(r => r.fileUrl);
+    out.push({ ...n, imageUrl: n.localPath || n.imageUrl, images: imgs.length ? imgs : [n.localPath || n.imageUrl].filter(Boolean) });
+  }
+  return c.json(out);
+});
+// Publish a draft (requirements §11.4: reviewed, never auto-published).
+app.post('/api/news/:id/publish', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const id = c.req.param('id'); const body = await c.req.json().catch(() => ({}));
+  const data = { status: 'published', postDate: nowIso() };
+  if (body.title !== undefined) data.title = body.title;
+  if (body.body !== undefined) data.body = body.body;
+  await update(c.env.DB, 'NewsPost', id, data);
+  return c.json(await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [id]));
+});
+
+// Single news post (raw record) — used by the editor to pre-fill the edit form.
+app.get('/api/news/:id', requireAuth(), async (c) => {
+  const n = await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [c.req.param('id')]);
+  if (!n) return c.json({ error: 'Not found' }, 404);
+  const imgRows = await all(c.env.DB, 'SELECT fileUrl FROM NewsImage WHERE newsId = ? ORDER BY "order" ASC', [n.id]);
+  n.images = imgRows.length ? imgRows.map((r) => r.fileUrl) : [n.localPath || n.imageUrl].filter(Boolean);
+  n.imageUrl = n.localPath || n.imageUrl;
+  n.isPublic = n.isPublic === 1 || n.isPublic === undefined || n.isPublic === null;
+  return c.json(n);
+});
+app.post('/api/news', requireAuth(), requireRole(...CAN_POST_NEWS), async (c) => {
+  const body = await c.req.json(); const id = body.id || uuid();
+  if (body.postDate) body.postDate = dt(body.postDate);
+  // Manually-created news is always a published post (not an AI draft).
+  // "Publish to public" is a SEPARATE flag (isPublic): true = everyone, false =
+  // scoped by countryId/schoolId.
+  body.isPublic = body.isPublic === undefined ? 1 : b(body.isPublic);
+  if (!body.status) body.status = 'published';
+  await applyContentDefaults(c, body);
+  const imageUrls = Array.isArray(body.imageUrls) ? body.imageUrls.filter(Boolean).slice(0, 5) : [];
+  delete body.imageUrls;
+  if (imageUrls.length && !body.imageUrl) body.imageUrl = imageUrls[0];
+  await insert(c.env.DB, 'NewsPost', { id, createdAt: nowIso(), ...body });
+  for (let i = 0; i < imageUrls.length; i++) await run(c.env.DB, 'INSERT INTO NewsImage (id, newsId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imageUrls[i], i]);
+  return c.json(await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [id]), 201);
+});
+app.patch('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const id = c.req.param('id'); const body = await c.req.json();
+  if (body.postDate) body.postDate = dt(body.postDate);
+  // "Publish to public" is a separate flag (isPublic column); it does NOT change
+  // the post status. countryId/schoolId linking is normalized by role defaults.
+  if (body.isPublic !== undefined) body.isPublic = b(body.isPublic);
+  if (body.isPublic !== undefined || body.countryId !== undefined || body.schoolId !== undefined) {
+    await applyContentDefaults(c, body);
+  }
+  // Replace images when imageUrls (R2 keys, max 5) is provided.
+  if (Array.isArray(body.imageUrls)) {
+    const imgs = body.imageUrls.filter(Boolean).slice(0, 5);
+    await run(c.env.DB, 'DELETE FROM NewsImage WHERE newsId = ?', [id]);
+    for (let i = 0; i < imgs.length; i++) await run(c.env.DB, 'INSERT INTO NewsImage (id, newsId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imgs[i], i]);
+    body.imageUrl = imgs[0] || null;
+    delete body.imageUrls;
+  }
+  await update(c.env.DB, 'NewsPost', id, body);
+  return c.json(await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [id]));
+});
+app.delete('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  await run(c.env.DB, 'DELETE FROM NewsImage WHERE newsId = ?', [c.req.param('id')]);
+  await del(c.env.DB, 'NewsPost', c.req.param('id'));
+  return c.body(null, 204);
+});
+
+// ───────────────────────── Birthdays ─────────────────────────
+app.get('/api/birthdays', async (c) => {
+  const month = c.req.query('month'); const q = c.req.query('q');
+  const ppl = await all(c.env.DB, 'SELECT * FROM Person WHERE birthdate IS NOT NULL OR dob IS NOT NULL');
+  let people = ppl.map(p => { const d = new Date(p.birthdate || p.dob); return { id: p.id, name: p.fullName, position: p.position || 'Person', contact: p.contact || null, contactLabel: p.contact ? 'Contact' : null, dob: p.birthdate || p.dob, day: d.getUTCDate(), month: d.getUTCMonth() + 1, schoolId: p.schoolId, source: 'person' }; });
+  const studs = await all(c.env.DB, 'SELECT * FROM Student WHERE birthday IS NOT NULL');
+  let students = [];
+  for (const s of studs) {
+    const cl = s.classId ? await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [s.classId]) : null;
+    const sch = cl?.schoolId ? await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cl.schoolId]) : null;
+    const d = new Date(s.birthday);
+    const contact = s.phone || s.fatherContact || s.motherContact || null;
+    const contactLabel = s.phone ? 'Phone' : s.fatherContact ? `Father${s.fatherName ? ` (${s.fatherName})` : ''}` : s.motherContact ? `Mother${s.motherName ? ` (${s.motherName})` : ''}` : null;
+    students.push({ id: s.id, name: s.fullName, position: `Student${cl?.name ? ` - ${cl.name}` : ''}${sch?.name ? ` (${sch.name})` : ''}`, contact, contactLabel, dob: s.birthday, day: d.getUTCDate(), month: d.getUTCMonth() + 1, schoolId: sch?.id || null, source: 'student' });
+  }
+  // Medical team birthdays (separate table).
+  const medics = await all(c.env.DB, 'SELECT * FROM MedicalTeamMember WHERE birthdate IS NOT NULL');
+  const medical = medics.map(m => { const d = new Date(m.birthdate); return { id: m.id, name: m.fullName, position: `Medical Team${m.specialty ? ` - ${m.specialty}` : ''}`, contact: m.contact || null, contactLabel: m.contact ? 'Contact' : null, dob: m.birthdate, day: d.getUTCDate(), month: d.getUTCMonth() + 1, schoolId: null, source: 'medical' }; });
+  let allp = [...people, ...students, ...medical];
+  if (month) { const m = parseInt(month, 10); allp = allp.filter(p => p.month === m); }
+  if (q) { const l = q.toLowerCase(); allp = allp.filter(p => p.name.toLowerCase().includes(l) || (p.position || '').toLowerCase().includes(l)); }
+  return c.json(allp.map(p => ({ ...p, dob: String(p.dob).slice(0, 10) })));
+});
+
+// ───────────────────────── Map ─────────────────────────
+const CENTROIDS = { ghana: [7.95, -1.02], egypt: [26.82, 30.80], kenya: [-0.02, 37.91], nigeria: [9.08, 8.68], ethiopia: [9.15, 40.49], uganda: [1.37, 32.29], tanzania: [-6.37, 34.89], 'south sudan': [6.88, 31.31], sudan: [12.86, 30.22], 'south africa': [-30.56, 22.94], 'ivory coast': [7.54, -5.55], "cote d'ivoire": [7.54, -5.55], togo: [8.62, 0.82], benin: [9.31, 2.32], cameroon: [7.37, 12.35], congo: [-0.23, 15.83], burundi: [-3.37, 29.92], gabon: [-0.80, 11.61], france: [46.6, 2.2], 'united states': [39.8, -98.6], usa: [39.8, -98.6], canada: [56.1, -106.3] };
+function centroidFor(name) { if (!name) return null; const k = String(name).trim().toLowerCase(); if (CENTROIDS[k]) return CENTROIDS[k]; for (const [kk, v] of Object.entries(CENTROIDS)) if (k.includes(kk)) return v; return null; }
+function jitter(base, seed, i) { if (!base) return null; const d = ((seed.charCodeAt(0) + seed.charCodeAt(seed.length - 1) + i * 37) % 100) / 100; return [base[0] + (d - 0.5) * 1.6, base[1] + ((d * 7 % 1) - 0.5) * 1.6]; }
+app.get('/api/map/locations', async (c) => {
+  const country = c.req.query('country'); const city = c.req.query('city');
+  const schools = await all(c.env.DB, 'SELECT * FROM School');
+  let enriched = [];
+  for (let i = 0; i < schools.length; i++) {
+    const s = schools[i];
+    const cref = s.countryId ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [s.countryId]) : null;
+    const cname = cref?.name || s.country || 'Unknown';
+    const mc = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM MissionLog WHERE schoolId = ?', [s.id]);
+    const pc = await one(c.env.DB, 'SELECT COUNT(*) AS n FROM Person WHERE schoolId = ?', [s.id]);
+    let lat = s.latitude, lng = s.longitude, approx = false;
+    if (lat == null || lng == null) { const cc = jitter(centroidFor(cname), s.id, i); if (cc) { lat = cc[0]; lng = cc[1]; approx = true; } }
+    enriched.push({ id: s.id, name: s.name, country: cname, city: s.region || s.city, lat, lng, approx, missions: mc.n, people: pc.n, active: !!s.active });
+  }
+  if (country) enriched = enriched.filter(s => (s.country || '').toLowerCase().includes(country.toLowerCase()));
+  if (city) enriched = enriched.filter(s => (s.city || '').toLowerCase().includes(city.toLowerCase()));
+  const locations = enriched.filter(s => s.lat != null && s.lng != null);
+  const byCountry = {}; for (const loc of locations) { (byCountry[loc.country || 'Unknown'] ||= []).push(loc); }
+  return c.json({ locations, byCountry, total: locations.length });
+});
+app.get('/api/map/filters', async (c) => {
+  const schools = await all(c.env.DB, 'SELECT * FROM School');
+  const countrySet = new Set(), citySet = new Set(), counts = {};
+  for (const s of schools) {
+    const cref = s.countryId ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [s.countryId]) : null;
+    const cn = cref?.name || s.country || null;
+    if (cn) { countrySet.add(cn); counts[cn] = (counts[cn] || 0) + 1; }
+    if (s.region) citySet.add(s.region); else if (s.city) citySet.add(s.city);
+  }
+  const countryMarkers = [...countrySet].map(cn => { const cc = centroidFor(cn); return cc ? { name: cn, lat: cc[0], lng: cc[1], schools: counts[cn] || 0 } : null; }).filter(Boolean);
+  return c.json({ countries: [...countrySet].sort(), cities: [...citySet].sort(), countryMarkers });
+});
+
+// ───────────────────────── Form fields / Applications ─────────────────────────
+app.get('/api/form-fields', async (c) => {
+  const fields = await all(c.env.DB, 'SELECT * FROM FormField WHERE active = 1 ORDER BY "order" ASC');
+  return c.json(fields.map(f => ({ ...f, required: !!f.required, active: !!f.active, options: f.options ? JSON.parse(f.options) : null })));
+});
+app.get('/api/form-fields/all', requireAuth(), requireRole(...CAN_MANAGE_FORM), async (c) => {
+  const fields = await all(c.env.DB, 'SELECT * FROM FormField ORDER BY "order" ASC');
+  return c.json(fields.map(f => ({ ...f, required: !!f.required, active: !!f.active, options: f.options ? JSON.parse(f.options) : null })));
+});
+app.post('/api/form-fields', requireAuth(), requireRole(...CAN_MANAGE_FORM), async (c) => {
+  const { label, key, type = 'text', options, required = false, order = 0, active = true } = await c.req.json();
+  const id = uuid();
+  await insert(c.env.DB, 'FormField', { id, label, key, type, required: b(required), order, active: b(active), options: options ? JSON.stringify(options) : null, createdAt: nowIso() });
+  const f = await one(c.env.DB, 'SELECT * FROM FormField WHERE id = ?', [id]);
+  return c.json({ ...f, required: !!f.required, active: !!f.active, options: f.options ? JSON.parse(f.options) : null }, 201);
+});
+app.patch('/api/form-fields/:id', requireAuth(), requireRole(...CAN_MANAGE_FORM), async (c) => {
+  const id = c.req.param('id'); const body = await c.req.json();
+  if (body.options !== undefined) body.options = body.options ? JSON.stringify(body.options) : null;
+  if (body.required !== undefined) body.required = b(body.required);
+  if (body.active !== undefined) body.active = b(body.active);
+  await update(c.env.DB, 'FormField', id, body);
+  const f = await one(c.env.DB, 'SELECT * FROM FormField WHERE id = ?', [id]);
+  return c.json({ ...f, required: !!f.required, active: !!f.active, options: f.options ? JSON.parse(f.options) : null });
+});
+app.delete('/api/form-fields/:id', requireAuth(), requireRole(...CAN_MANAGE_FORM), async (c) => { await del(c.env.DB, 'FormField', c.req.param('id')); return c.body(null, 204); });
+
+app.post('/api/applications', async (c) => {
+  const { values } = await c.req.json(); const id = uuid();
+  await insert(c.env.DB, 'Application', { id, values: JSON.stringify(values || {}), submittedAt: nowIso() });
+  return c.json({ id, message: 'Application submitted successfully!' }, 201);
+});
+app.get('/api/applications', requireAuth(), requireRole(...CAN_REVIEW_APPLICATIONS), async (c) => {
+  const apps = await all(c.env.DB, 'SELECT * FROM Application ORDER BY submittedAt DESC');
+  return c.json(apps.map(a => ({ ...a, values: JSON.parse(a.values) })));
+});
+app.delete('/api/applications/:id', requireAuth(), requireRole('admin'), async (c) => { await del(c.env.DB, 'Application', c.req.param('id')); return c.body(null, 204); });
+
+// ───────────────────────── Documents: curriculum / values / formation ─────────────────────────
+// (File upload omitted here — handled separately via R2; these cover CRUD + assignments.)
+function docRoutes(path, table, joinClass, classLink, schoolLink, classCol, scCol, opts = {}) {
+  // When `validateUrl` is set (curriculum link mode, Req 1), any submitted
+  // `fileUrl` must be a well-formed http(s) URL. Legacy file-based items are
+  // created via the multipart upload path (uploads.js) and are untouched, so
+  // GET keeps returning both link-based and legacy file-based items (Req 1.4).
+  const { validateUrl = false } = opts;
+  app.get(`/api/${path}`, async (c) => {
+    const items = await all(c.env.DB, `SELECT * FROM ${table} ORDER BY title ASC`);
+    for (const it of items) {
+      if (joinClass) it.classes = await all(c.env.DB, `SELECT cc.*, cl.name AS className FROM ${classLink} cc JOIN ClassLevel cl ON cl.id = cc.classId WHERE cc.${classCol} = ?`, [it.id]);
+      it.schools = await all(c.env.DB, `SELECT sl.*, s.name AS schoolName FROM ${schoolLink} sl JOIN School s ON s.id = sl.schoolId WHERE sl.${scCol} = ?`, [it.id]);
+    }
+    return c.json(items);
+  });
+  app.post(`/api/${path}`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    const body = await c.req.json(); const id = body.id || uuid();
+    const { classIds, schoolIds, ...rest } = body;
+    // Req 1.2 / 1.5: reject a link submission whose fileUrl is not http(s).
+    if (validateUrl && rest.fileUrl !== undefined && rest.fileUrl !== null) {
+      const res = validateCurriculumUrl(rest.fileUrl);
+      if (!res.ok) return c.json({ error: res.error, field: 'fileUrl' }, 422);
+      rest.fileUrl = res.value;
+    }
+    await insert(c.env.DB, table, { id, createdAt: nowIso(), ...rest });
+    if (joinClass && Array.isArray(classIds)) for (const cid of classIds) await run(c.env.DB, `INSERT OR IGNORE INTO ${classLink} (${classCol}, classId) VALUES (?, ?)`, [id, cid]);
+    if (Array.isArray(schoolIds)) for (const sid of schoolIds) await run(c.env.DB, `INSERT OR IGNORE INTO ${schoolLink} (${scCol}, schoolId, status) VALUES (?, ?, 'expected')`, [id, sid]);
+    return c.json(await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [id]), 201);
+  });
+  app.patch(`/api/${path}/:id`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    const id = c.req.param('id'); const body = await c.req.json();
+    const data = {}; for (const k of ['title', 'description', 'language']) if (body[k] !== undefined) data[k] = body[k];
+    // Req 1.2 / 1.5: validate fileUrl on update when a link is provided.
+    if (validateUrl && body.fileUrl !== undefined && body.fileUrl !== null) {
+      const res = validateCurriculumUrl(body.fileUrl);
+      if (!res.ok) return c.json({ error: res.error, field: 'fileUrl' }, 422);
+      data.fileUrl = res.value;
+    }
+    if (Object.keys(data).length) await update(c.env.DB, table, id, data);
+    if (Array.isArray(body.schoolIds)) {
+      const keep = body.schoolIds;
+      await run(c.env.DB, `DELETE FROM ${schoolLink} WHERE ${scCol} = ? AND schoolId NOT IN (${keep.map(() => '?').join(',') || "''"})`, [id, ...keep]);
+      for (const sid of keep) await run(c.env.DB, `INSERT OR IGNORE INTO ${schoolLink} (${scCol}, schoolId, status) VALUES (?, ?, 'expected')`, [id, sid]);
+    }
+    if (joinClass && Array.isArray(body.classIds)) {
+      await run(c.env.DB, `DELETE FROM ${classLink} WHERE ${classCol} = ?`, [id]);
+      for (const cid of body.classIds) await run(c.env.DB, `INSERT OR IGNORE INTO ${classLink} (${classCol}, classId) VALUES (?, ?)`, [id, cid]);
+    }
+    return c.json(await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [id]));
+  });
+  app.patch(`/api/${path}/:id/school/:schoolId`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    const { status } = await c.req.json();
+    await run(c.env.DB, `UPDATE ${schoolLink} SET status = ? WHERE ${scCol} = ? AND schoolId = ?`, [status, c.req.param('id'), c.req.param('schoolId')]);
+    return c.json({ ok: true });
+  });
+  app.delete(`/api/${path}/:id`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, table, c.req.param('id')); return c.body(null, 204); });
+}
+docRoutes('curriculum-docs', 'Curriculum', true, 'CurriculumClass', 'CurriculumSchool', 'curriculumId', 'curriculumId', { validateUrl: true });
+docRoutes('values-classes', 'ValuesClass', true, 'ValuesClassClass', 'ValuesClassSchool', 'valuesClassId', 'valuesClassId');
+docRoutes('formation', 'Formation', false, null, 'FormationSchool', null, 'formationId');
+
+// ───────────────────────── Morning Assembly ─────────────────────────
+app.get('/api/morning-assembly', async (c) => {
+  const schoolId = c.req.query('schoolId');
+  const rows = schoolId
+    ? await all(c.env.DB, 'SELECT * FROM MorningAssembly WHERE schoolId = ? ORDER BY date DESC', [schoolId])
+    : await all(c.env.DB, 'SELECT * FROM MorningAssembly ORDER BY date DESC');
+  return c.json(rows);
+});
+app.delete('/api/morning-assembly/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, 'MorningAssembly', c.req.param('id')); return c.body(null, 204); });
+
+// Auth, accounts, user management (login/change/forgot/reset + scoped user CRUD)
+registerAccounts(app);
+// Logs, dashboard, missions
+registerLogs(app);
+// Structured log forms (the 8 forms) + admin-editable question/value lists
+registerForms(app);
+
+// Configurable follow-up form question management (platform-enhancements-v2 §6)
+registerFollowup(app);
+// Reports (the 11 report types, §8) with date-range aggregation
+registerReports(app);
+// Global search (people/schools/news/activities, scope-aware)
+registerSearch(app);
+// Detail endpoints (person/school/news/activity) for search + list clicks
+registerDetails(app);
+// Email subscriptions (news/school/country/birthdays) + unsubscribe
+registerSubscriptions(app);
+// Email verification (prerequisite for subscription opt-in)
+const { registerVerify } = await import('./verify.js');
+registerVerify(app);
+// "Needs attention" panel (role-specific, scope-limited)
+registerAttention(app);
+// Timetables (§13): CSV upload + ministry-rule validation + visitation prefill
+registerTimetables(app);
+// Per-country holidays (attendance spec)
+registerHolidays(app);
+// Student attendance (attendance spec)
+registerAttendance(app);
+// Monthly grades (education center academics)
+registerGrades(app);
+// School academic module (subjects, marks, promotion, grade reports)
+registerAcademics(app);
+
+// Automatic promotions flow (platform-enhancements-v2 §13): compute → apply
+registerPromotions(app);
+// Personal "My …" views for teacher/principal/priest/resident (read-only)
+registerMy(app);
+// R2 uploads + file serving
+registerUploads(app);
+
+// Manual trigger for the weekly emails (admin) — lets you test without waiting
+// for the cron. ?freq=weekly|monthly.
+app.post('/api/admin/send-digests', requireAuth(), requireRole('admin'), async (c) => {
+  const { runWeeklyEmails } = await import('./mailer.js');
+  const freq = c.req.query('freq') === 'monthly' ? 'monthly' : 'weekly';
+  const res = await runWeeklyEmails(c.env, { freq });
+  return c.json(res);
+});
+
+// 404 fallback
+app.all('/api/*', (c) => c.json({ error: 'Not found' }, 404));
+
+// Export both the HTTP handler (Hono app) and the scheduled (cron) handler so
+// Cloudflare can run weekly/monthly subscription emails.
+export default {
+  fetch: app.fetch,
+  async scheduled(event, env, ctx) {
+    const { runWeeklyEmails } = await import('./mailer.js');
+    // Cron cadence is configured in wrangler.toml. Monday run → weekly digests;
+    // 1st-of-month run → monthly digests. We run weekly every trigger and
+    // monthly only on day 1 (cheap guard here).
+    ctx.waitUntil((async () => {
+      await runWeeklyEmails(env, { freq: 'weekly' });
+      if (new Date().getUTCDate() === 1) await runWeeklyEmails(env, { freq: 'monthly' });
+    })());
+  },
+};

@@ -1,0 +1,162 @@
+// ─────────────────────────────────────────────────────────────────────────
+// "Needs attention" panel (FLAME Requirements v1 §12). Shown on the home page
+// after login; items are role-specific and scope-limited. Each item links to
+// the form/report to act on.
+//   resident/priest: morning assembly not logged today (own schools);
+//                     no values/formation in the last N weeks
+//   team member:     same for assigned schools
+//   principal:       classes not visited today (own school)
+//   teacher:         flagged forms not logged today
+//   admin:           rolled up per country (schools missing assembly today)
+// ─────────────────────────────────────────────────────────────────────────
+import { all, one } from './db.js';
+import { requireAuth } from './auth.js';
+import { resolveScope, rolesOf } from './scope.js';
+
+const todayStr = () => new Date().toISOString().slice(0, 10);
+const weeksAgoStr = (n) => new Date(Date.now() - n * 7 * 86400e3).toISOString().slice(0, 10);
+
+// Resolve the requesting user's UI language (same rule as login/§5): their
+// country's defaultLanguage; admins default to English. Falls back to 'en'.
+async function userLang(env, user) {
+  const roles = rolesOf(user);
+  if (roles.includes('admin')) {
+    // Admin can still prefer FR via the explicit header the client sends.
+    return null; // decided by header below
+  }
+  let countryId = null;
+  const uc = await one(env.DB, 'SELECT countryId FROM UserCountry WHERE userId = ? LIMIT 1', [user.id]);
+  if (uc) countryId = uc.countryId;
+  if (!countryId) {
+    const full = await one(env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
+    if (full?.personId) {
+      const p = await one(env.DB, 'SELECT priestCountryId, schoolId FROM Person WHERE id = ?', [full.personId]);
+      if (p?.priestCountryId) countryId = p.priestCountryId;
+      else if (p?.schoolId) { const s = await one(env.DB, 'SELECT countryId FROM School WHERE id = ?', [p.schoolId]); countryId = s?.countryId || null; }
+    }
+  }
+  if (!countryId) return 'en';
+  const co = await one(env.DB, 'SELECT defaultLanguage FROM Country WHERE id = ?', [countryId]);
+  return co?.defaultLanguage === 'fr' ? 'fr' : 'en';
+}
+
+// Localized alert text builders.
+const T = {
+  en: {
+    missedCountry: (n, country) => `${n} school${n > 1 ? 's' : ''} missed morning assembly today${country ? ` in ${country}` : ''}`,
+    missedSchool: (name) => `Morning assembly not logged today at ${name}`,
+    noValues: (weeks, name) => `No values or formation session in ${weeks} weeks at ${name}`,
+    notVisited: (cls, school) => `${cls} not visited today (${school})`,
+    flagNotLogged: (flag) => `${flag} not logged today`,
+  },
+  fr: {
+    missedCountry: (n, country) => `${n} école${n > 1 ? 's' : ''} sans assemblée du matin aujourd'hui${country ? ` au ${country}` : ''}`,
+    missedSchool: (name) => `Assemblée du matin non saisie aujourd'hui à ${name}`,
+    noValues: (weeks, name) => `Aucune séance de valeurs ou de formation depuis ${weeks} semaines à ${name}`,
+    notVisited: (cls, school) => `${cls} non visitée aujourd'hui (${school})`,
+    flagNotLogged: (flag) => `${flag} non saisi aujourd'hui`,
+  },
+};
+const FR_FLAG = { 'morning assembly': "assemblée du matin", 'values': 'valeurs', 'activity': 'activité' };
+
+// Schools in the user's scope (array of {id,name,countryId}).
+// Education centers are excluded: they have no morning assembly / activities,
+// so none of the attention checks (which are assembly/activity based) apply.
+async function scopedSchoolRows(env, user) {
+  const scope = await resolveScope(env, user);
+  const all1 = await all(env.DB, "SELECT id, name, countryId FROM School WHERE kind IS NULL OR kind != 'education_center'");
+  return scope.all ? all1 : all1.filter((s) => scope.schoolIds.has(s.id));
+}
+
+async function assemblyLoggedToday(env, schoolId) {
+  const r = await one(env.DB,
+    "SELECT COUNT(*) AS n FROM FormSubmission WHERE formType='morning_assembly' AND schoolId = ? AND substr(sessionDate,1,10) = ?",
+    [schoolId, todayStr()]);
+  return r.n > 0;
+}
+
+export function registerAttention(app) {
+  app.get('/api/attention', requireAuth(), async (c) => {
+    const user = c.get('user');
+    const roles = rolesOf(user);
+    // Language: country default for scoped users; for admins (no country) honor
+    // the client's X-Lang header (the UI sends its current language).
+    let lang = await userLang(c.env, user);
+    if (!lang) { const h = (c.req.header('x-lang') || '').toLowerCase(); lang = h === 'fr' ? 'fr' : 'en'; }
+    const L = T[lang] || T.en;
+    const items = [];
+    const schools = await scopedSchoolRows(c.env, user);
+    const weeksN = 2; // "last N weeks" — default 2 (requirements §14 open question)
+
+    const isAdmin = roles.includes('admin');
+    const isResidentPriest = roles.includes('resident') || roles.includes('priest');
+    const isTeam = roles.includes('team_member');
+    const isPrincipal = roles.includes('principal');
+    const isTeacher = roles.includes('teacher');
+
+    // Morning assembly not logged today (resident/priest/team/admin).
+    if (isResidentPriest || isTeam || isAdmin) {
+      const missing = [];
+      for (const s of schools) { if (!(await assemblyLoggedToday(c.env, s.id))) missing.push(s); }
+      if (isAdmin) {
+        // roll up per country; clicking shows the specific schools that missed.
+        const byCountry = {};
+        for (const s of missing) { const cid = s.countryId || 'none'; (byCountry[cid] ||= []).push(s); }
+        for (const [cid, list] of Object.entries(byCountry)) {
+          const co = cid !== 'none' ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [cid]) : null;
+          const n = list.length;
+          items.push({
+            severity: 'warn',
+            text: L.missedCountry(n, co?.name),
+            // Deep-link to the dashboard filtered to this country (shows the
+            // schools × areas), and carry the exact schools for a detail view.
+            to: cid !== 'none' ? `/?country=${cid}` : '/',
+            schools: list.map((s) => ({ id: s.id, name: s.name })),
+          });
+        }
+      } else {
+        for (const s of missing) items.push({ severity: 'warn', text: L.missedSchool(s.name), to: `/school/${s.id}` });
+      }
+    }
+
+    // No values or formation session in the last N weeks (resident/priest/team).
+    if (isResidentPriest || isTeam) {
+      const since = weeksAgoStr(weeksN);
+      for (const s of schools) {
+        const r = await one(c.env.DB,
+          "SELECT COUNT(*) AS n FROM FormSubmission WHERE formType IN ('values','formation') AND schoolId = ? AND substr(sessionDate,1,10) >= ?",
+          [s.id, since]);
+        if (r.n === 0) items.push({ severity: 'info', text: L.noValues(weeksN, s.name), to: `/school/${s.id}` });
+      }
+    }
+
+    // Principal: classes not visited today (own school).
+    if (isPrincipal && !isAdmin) {
+      for (const s of schools) {
+        const classes = await all(c.env.DB, 'SELECT id, name FROM ClassLevel WHERE schoolId = ?', [s.id]);
+        for (const cl of classes) {
+          const r = await one(c.env.DB,
+            "SELECT COUNT(*) AS n FROM FormSubmission WHERE formType='classroom_visitation' AND classId = ? AND substr(sessionDate,1,10) = ?",
+            [cl.id, todayStr()]);
+          if (r.n === 0) items.push({ severity: 'info', text: L.notVisited(cl.name, s.name), to: `/school/${s.id}` });
+        }
+      }
+    }
+
+    // Teacher: flagged forms not logged today.
+    if (isTeacher && !isResidentPriest && !isTeam && !isAdmin) {
+      const u = await one(c.env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
+      const flags = u?.personId ? (await all(c.env.DB, 'SELECT flag FROM TeacherFlag WHERE personId = ?', [u.personId])).map((f) => f.flag) : [];
+      const map = { morning_assembly: 'morning_assembly', values: 'values', activities: 'activity' };
+      for (const flag of flags) {
+        const ft = map[flag]; if (!ft) continue;
+        const r = await one(c.env.DB,
+          'SELECT COUNT(*) AS n FROM FormSubmission WHERE formType = ? AND loggedById = ? AND substr(sessionDate,1,10) = ?',
+          [ft, user.id, todayStr()]);
+        if (r.n === 0) { const fl = flag.replace('_', ' '); const flTxt = lang === 'fr' ? (FR_FLAG[fl] || fl) : fl; items.push({ severity: 'info', text: L.flagNotLogged(flTxt), to: '/admin?tab=logforms' }); }
+      }
+    }
+
+    return c.json({ count: items.length, items: items.slice(0, 30) });
+  });
+}
