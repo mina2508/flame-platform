@@ -27,9 +27,9 @@ export function EntityLink({ to, label }) {
 
 // A drill-down list card with an optional "+ Add related" action. Prefer
 // `onAdd` (opens an inline modal) over `addTo` (a link) when provided.
-export function RelatedList({ title, items, to, sub, addTo, addLabel, onAdd, empty, badges }) {
+export function RelatedList({ title, items, to, sub, addTo, addLabel, onAdd, empty, badges, id }) {
   return (
-    <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+    <div id={id} className="glass-card p-5 fade-up" style={{ borderRadius: 18, scrollMarginTop: 80 }}>
       <div className="flex items-center justify-between gap-2 mb-2">
         <h3 className="font-serif text-ink text-lg">{title} <span className="text-sm" style={{ color: 'var(--muted)' }}>({(items || []).length})</span></h3>
         {onAdd ? <button onClick={onAdd} className="pill-btn text-xs">{addLabel}</button>
