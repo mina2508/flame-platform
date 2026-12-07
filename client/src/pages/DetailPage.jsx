@@ -203,6 +203,8 @@ function SchoolView({ d, reload }) {
   // page reload.
   const refresh = () => reload?.();
   useListRefresh(() => reload?.());
+  const teachersOnly = (d.teachers || []).filter((x) => x.position === 'Teacher');
+  const workersOnly = (d.teachers || []).filter((x) => x.position !== 'Teacher');
   return (
     <div className="space-y-4">
       {/* Summary card */}
@@ -218,8 +220,8 @@ function SchoolView({ d, reload }) {
           ['Status', d.active ? 'Active' : 'Inactive'],
         ]} />
         {/* Quick counts */}
-        <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4">
-          {[[isCenter ? 'Learners' : 'Students', c.students], ['Teachers', c.teachers], [isCenter ? 'Courses' : 'Classes', c.classes],
+        <div className="grid grid-cols-3 sm:grid-cols-7 gap-2 mt-4">
+          {[[isCenter ? 'Learners' : 'Students', c.students], ['Teachers', teachersOnly.length], ['Workers', workersOnly.length], [isCenter ? 'Courses' : 'Classes', c.classes],
             ['Country staff', c.countryStaff], ['Missions', c.missions], ['Logs', c.logs]].map(([label, n]) => (
             <div key={label} className="rounded-xl border p-3 text-center" style={{ borderColor: 'var(--line)', background: '#fffaf4' }}>
               <span className="block font-black text-xl" style={{ color: 'var(--flame-deep)' }}>{n ?? '—'}</span>
@@ -232,9 +234,11 @@ function SchoolView({ d, reload }) {
       {/* Related sections */}
       <RelatedList title={isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
         onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
-      <RelatedList title="👩‍🏫 Teachers & staff" items={d.teachers} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+      <RelatedList title="👩‍🏫 Teachers" items={teachersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
         badges={(x) => <FlagBadges flags={x.teacherFlags} />}
         onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
+      <RelatedList title="🧰 Workers & staff" items={workersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+        onAdd={d.canManage ? () => setAddKind('worker') : null} addLabel="+ Add worker" empty="No workers yet." />
       {!isCenter && Array.isArray(d.teachers) && d.teachers.some((t) => (t.teacherFlags || []).length) && (
         <p className="text-xs -mt-3 px-1" style={{ color: 'var(--muted)' }}>
           Form flags: <span style={{ color: FORM_FLAG_META.morning_assembly.color }}>🌅 Morning Assembly</span> ·{' '}
@@ -247,7 +251,10 @@ function SchoolView({ d, reload }) {
 
       {/* Classes + timetable row. Centers have Courses/Levels and NO timetable. */}
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
-        <h3 className="font-serif text-ink text-lg mb-2">📚 {isCenter ? 'Courses / Levels' : 'Classes'}</h3>
+        <div className="flex items-center justify-between gap-2 mb-2">
+          <h3 className="font-serif text-ink text-lg">📚 {isCenter ? 'Courses / Levels' : 'Classes'} <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.classes || []).length})</span></h3>
+          {d.canManage && <button onClick={() => setAddKind('class')} className="pill-btn text-xs">{isCenter ? '+ Add course' : '+ Add class'}</button>}
+        </div>
         <div className="flex flex-wrap gap-2">
           {(d.classes || []).map((cl) => (
             <a key={cl.id} href={`/class/${cl.id}`} className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5" style={{ borderColor: 'var(--line)', color: 'var(--ink)' }}>{cl.name}</a>
@@ -279,6 +286,12 @@ function SchoolView({ d, reload }) {
       )}
       {addKind === 'teacher' && (
         <AddTeacherModal school={d} onClose={() => setAddKind(null)} onSaved={refresh} />
+      )}
+      {addKind === 'worker' && (
+        <AddTeacherModal school={d} position="Worker" onClose={() => setAddKind(null)} onSaved={refresh} />
+      )}
+      {addKind === 'class' && (
+        <AddClassModal school={d} onClose={() => setAddKind(null)} onSaved={refresh} />
       )}
     </div>
   );
@@ -356,12 +369,13 @@ function AddStudentModal({ school, classes, onClose, onSaved }) {
   );
 }
 
-function AddTeacherModal({ school, onClose, onSaved }) {
+function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
+  const noun = position === 'Worker' ? 'worker' : 'teacher';
   const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', teacherFlags: [] });
   const [busy, setBusy] = useState(false);
   // Education centers have no morning assembly / values / activities, so the
   // form-flags that gate those FLAME log forms don't apply to center teachers.
-  const isCenter = school?.kind === 'education_center';
+  const isCenter = school?.kind === 'education_center' || position !== 'Teacher';
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
   const TFLAGS = [
@@ -374,25 +388,25 @@ function AddTeacherModal({ school, onClose, onSaved }) {
     : { background: '#fff', color: 'var(--muted)', border: '1px solid var(--line)', cursor: 'pointer' };
   async function submit(e) {
     e.preventDefault();
-    if (!f.fullName.trim()) return toast.error('Teacher name is required');
+    if (!f.fullName.trim()) return toast.error(`${position} name is required`);
     setBusy(true);
     try {
       await api.post('/people', {
-        fullName: f.fullName.trim(), position: 'Teacher', schoolId: school.id,
+        fullName: f.fullName.trim(), position, schoolId: school.id,
         birthdate: f.birthdate || null, nationality: f.nationality || null,
         contact: f.contact || null, email: f.email || null, teacherFlags: f.teacherFlags,
       });
-      toast.success('Teacher added'); onSaved?.();
-    } catch (err) { toast.error(err.response?.data?.error || 'Could not add teacher.'); setBusy(false); }
+      toast.success(`${position} added`); onSaved?.();
+    } catch (err) { toast.error(err.response?.data?.error || `Could not add ${noun}.`); setBusy(false); }
   }
   return (
-    <ModalShell title={`Add teacher · ${school.name}`}>
+    <ModalShell title={`Add ${noun} · ${school.name}`}>
       <form onSubmit={submit} className="space-y-3">
         <div>
           <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>School</label>
           <input className={inp} style={{ ...st, background: '#f7efe5' }} value={school.name} disabled />
         </div>
-        <input className={inp} style={st} placeholder="Teacher name *" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
+        <input className={inp} style={st} placeholder={`${position} name *`} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
         <div className="flex gap-2">
           <div className="flex-1">
             <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthdate</label>
@@ -422,7 +436,47 @@ function AddTeacherModal({ school, onClose, onSaved }) {
         )}
         <div className="flex gap-2 justify-end pt-2">
           <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
-          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Add teacher'}</button>
+          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : `Add ${noun}`}</button>
+        </div>
+      </form>
+    </ModalShell>
+  );
+}
+
+function AddClassModal({ school, onClose, onSaved }) {
+  const isCenter = school?.kind === 'education_center';
+  const [levels, setLevels] = useState([]);
+  const [f, setF] = useState({ name: '', levelId: '' });
+  const [busy, setBusy] = useState(false);
+  const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  useEffect(() => {
+    if (isCenter) return;
+    api.get('/levels').then((r) => setLevels(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
+  }, [isCenter]);
+  async function submit(e) {
+    e.preventDefault();
+    if (isCenter && !f.name.trim()) return toast.error('Name is required');
+    if (!isCenter && !f.levelId) return toast.error('Pick a level');
+    setBusy(true);
+    try {
+      await api.post('/classes', { schoolId: school.id, name: f.name.trim() || undefined, levelId: f.levelId || undefined, order: (school.classes || []).length + 1 });
+      toast.success(isCenter ? 'Course added' : 'Class added'); onSaved?.();
+    } catch (err) { toast.error(err.response?.data?.error || 'Could not add class.'); setBusy(false); }
+  }
+  return (
+    <ModalShell title={`Add ${isCenter ? 'course' : 'class'} · ${school.name}`}>
+      <form onSubmit={submit} className="space-y-3">
+        {!isCenter && (
+          <select className={inp} style={st} value={f.levelId} onChange={(e) => setF({ ...f, levelId: e.target.value })}>
+            <option value="">Level * (required)…</option>
+            {levels.map((l) => <option key={l.id} value={l.id}>{l.label || `Level ${l.ordinal}`}</option>)}
+          </select>
+        )}
+        <input className={inp} style={st} placeholder={isCenter ? 'Course / level name *' : 'Display name (optional)'} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <div className="flex gap-2 justify-end pt-2">
+          <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
+          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (isCenter ? 'Add course' : 'Add class')}</button>
         </div>
       </form>
     </ModalShell>
