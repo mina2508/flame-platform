@@ -1,9 +1,6 @@
 # Reconstructed from the deployed Worker "flame-api" (the original file was not in the repo).
-# CHECK BEFORE THE FIRST DEPLOY against the Cloudflare dashboard:
-#   - [triggers] crons: copy the cron schedule(s) currently set on the Worker (weekly/monthly emails).
-#   - [vars]: copy any plain-text variables (for example APP_URL, EMAIL_FROM) shown under Settings > Variables.
-# Secrets (JWT_SECRET, BREVO_API_KEY, RESEND_API_KEY, GEMINI_API_KEY, HEALTH_PING_KEY) are kept by Cloudflare
-# and are NOT in this file. Deploy with `npm run deploy` (uses --keep-vars so dashboard variables are not wiped).
+# The live Worker has no plain-text variables; it has these secrets, kept by Cloudflare and NOT in this file:
+# JWT_SECRET, BREVO_API_KEY, EMAIL_FROM. Deploy with `npm run deploy` (uses --keep-vars so dashboard variables are not wiped).
 name = "flame-api"
 main = "src/index.js"
 compatibility_date = "2024-11-01"
@@ -18,5 +15,7 @@ database_id = "867973f2-b892-4dcb-8454-bd96fcab4cf7"
 binding = "BUCKET"
 bucket_name = "flame-uploads"
 
-# [triggers]
-# crons = ["0 6 * * 1"]   # <- replace with the real schedule from the dashboard
+# Cron schedules copied from the Cloudflare dashboard on 2026-12-07 (times are UTC):
+#   Sunday 07:00 (weekly subscription emails) and the 1st of the month 07:00 (monthly emails).
+[triggers]
+crons = ["0 7 * * 0", "0 7 1 * *"]
