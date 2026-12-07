@@ -419,6 +419,24 @@ function useDialCode(countryId) {
   return code;
 }
 
+// Phone input with the country's dial code shown as a fixed prefix. The user
+// types only the local number (a typed "+…" or leading 0 is also understood).
+function withDial(raw, dial) {
+  const v = String(raw || '').trim();
+  if (!v) return '';
+  if (v.startsWith('+') || !dial) return v;
+  return dial + v.replace(/^0+/, '');
+}
+function PhoneField({ dial, value, onChange, placeholder, inp, st }) {
+  if (!dial) return <input className={inp} style={st} placeholder={placeholder} value={value} onChange={(e) => onChange(e.target.value)} />;
+  return (
+    <div className="flex items-stretch w-full rounded-xl border overflow-hidden" style={st}>
+      <span className="px-3 py-2 text-sm font-bold flex items-center" style={{ background: '#f7efe5', color: 'var(--ink)', borderRight: '1px solid var(--line)' }}>{dial}</span>
+      <input className="flex-1 min-w-0 px-3 py-2 text-sm outline-none" placeholder={placeholder} inputMode="tel" value={value} onChange={(e) => onChange(e.target.value)} />
+    </div>
+  );
+}
+
 function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
   const noun = position === 'Worker' ? 'worker' : 'teacher';
   const dial = useDialCode(school?.countryId);
@@ -440,7 +458,7 @@ function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
   async function submit(e) {
     e.preventDefault();
     if (!f.fullName.trim()) return toast.error(`${position} name is required`);
-    const ph = validatePhone(f.contact, dial, false);
+    const ph = validatePhone(withDial(f.contact, dial), dial, false);
     if (!ph.ok) return toast.error(ph.error);
     setBusy(true);
     try {
@@ -468,7 +486,7 @@ function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
           <input className={`${inp} flex-1 self-end`} style={st} placeholder="Nationality" value={f.nationality} onChange={(e) => setF({ ...f, nationality: e.target.value })} />
         </div>
         <div className="flex gap-2">
-          <input className={inp} style={st} placeholder={`Contact${dial ? ` (${dial}…)` : ''}`} value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
+          <PhoneField dial={dial} inp={inp} st={st} placeholder="Contact" value={f.contact} onChange={(v) => setF({ ...f, contact: v })} />
           <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </div>
         {!isCenter && (
@@ -664,7 +682,7 @@ function AddCountryPersonModal({ country, onClose, onSaved }) {
   async function submit(e) {
     e.preventDefault();
     if (!f.fullName.trim()) return toast.error('Name is required');
-    const ph = validatePhone(f.contact, dial, true); // priests/residents must have a phone
+    const ph = validatePhone(withDial(f.contact, dial), dial, true); // priests/residents must have a phone
     if (!ph.ok) return toast.error(ph.error.replace('residents', f.position === 'Priest' ? 'priests' : 'residents'));
     setBusy(true);
     try {
@@ -702,7 +720,7 @@ function AddCountryPersonModal({ country, onClose, onSaved }) {
           <input className={`${inp} flex-1 self-end`} style={st} placeholder="Nationality" value={f.nationality} onChange={(e) => setF({ ...f, nationality: e.target.value })} />
         </div>
         <div className="flex gap-2">
-          <input className={inp} style={st} placeholder={`Phone *${dial ? ` (${dial}…)` : ''}`} value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
+          <PhoneField dial={dial} inp={inp} st={st} placeholder="Phone *" value={f.contact} onChange={(v) => setF({ ...f, contact: v })} />
           <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </div>
         <div className="flex gap-2 justify-end pt-2">
