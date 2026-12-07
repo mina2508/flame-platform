@@ -129,9 +129,26 @@ export function registerLogs(app) {
   //   pending   ("started not done")  → some but not all expected sessions
   //   completed ("finished")          → all expected sessions logged
   // Missions (admin-managed) are included as their own category.
+  // Short per-user cache (20 s, per Worker instance): the dashboard is the heaviest
+  // read and many people open it at once. The key includes the user and the full
+  // URL (filters), so scoping is never shared between users.
+  const DASH_TTL_MS = 20000;
+  const dashCache = new Map(); // key -> { at, data }
   app.get('/api/dashboard/summary', requireAuth(), async (c) => {
+    const user = c.get('user');
+    const key = `${user?.id || ''}|${c.req.header('x-lang') || ''}|${c.req.url}`;
+    const hit = dashCache.get(key);
+    if (hit && Date.now() - hit.at < DASH_TTL_MS) return c.json(hit.data);
     const { dashboardSummary } = await import('./dashboard.js');
-    return dashboardSummary(c);
+    const res = await dashboardSummary(c);
+    if (res.status === 200) {
+      try {
+        const data = await res.clone().json();
+        if (dashCache.size >= 200) dashCache.delete(dashCache.keys().next().value);
+        dashCache.set(key, { at: Date.now(), data });
+      } catch { /* not JSON — just don't cache */ }
+    }
+    return res;
   });
 
   // ── /missions ──

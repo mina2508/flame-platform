@@ -104,13 +104,31 @@ export function registerDetails(app) {
     const scope = await resolveScope(c.env, user);
     if (!canSchool(scope, s.id)) return c.json({ error: 'Forbidden' }, 403);
     bools(s, ['active']);
-    const country = s.countryId ? await one(c.env.DB, 'SELECT id, name FROM Country WHERE id = ?', [s.countryId]) : null;
-    const classes = await all(c.env.DB, 'SELECT id, name, stage FROM ClassLevel WHERE schoolId = ? ORDER BY "order" ASC', [s.id]);
     const roles = rolesOf(user);
     const canPeople = roles.includes('admin') || roles.includes('team_member') || roles.includes('resident') || roles.includes('priest') || roles.includes('principal');
 
     // ── Related entities (hub) — lists are light (id + name) for drill-down. ──
-    const teachers = canPeople ? await all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE schoolId = ? AND position IN ('Teacher','Worker','Principal') ORDER BY fullName ASC", [s.id]) : [];
+    // All the independent reads run in PARALLEL (was ~10 sequential round trips).
+    const [country, classes, teachers, students, countryStaff, missionRows, ttRows, logRow] = await Promise.all([
+      s.countryId ? one(c.env.DB, 'SELECT id, name FROM Country WHERE id = ?', [s.countryId]) : null,
+      all(c.env.DB, 'SELECT id, name, stage FROM ClassLevel WHERE schoolId = ? ORDER BY "order" ASC', [s.id]),
+      canPeople ? all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE schoolId = ? AND position IN ('Teacher','Worker','Principal') ORDER BY fullName ASC", [s.id]) : [],
+      canPeople ? all(c.env.DB, 'SELECT id, fullName, classId FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?) ORDER BY fullName ASC', [s.id]) : [],
+      // Priests/residents of this school's country (country-bound staff).
+      (canPeople && s.countryId)
+        ? all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE priestCountryId = ? AND position IN ('Priest','Resident') ORDER BY position ASC, fullName ASC", [s.countryId])
+        : [],
+      // Missions touching this school.
+      all(c.env.DB, 'SELECT m.id, m.title, m.status FROM MissionSchool ms JOIN Mission m ON m.id = ms.missionId WHERE ms.schoolId = ? ORDER BY m.createdAt DESC', [s.id]),
+      // Active timetables — one per class (per-class model); `timetable` kept for back-compat.
+      all(c.env.DB,
+        `SELECT t.id, t.version, t.classId, cl.name AS className,
+                (SELECT COUNT(*) FROM TimetableRow WHERE timetableId = t.id) AS rowCount
+         FROM Timetable t LEFT JOIN ClassLevel cl ON cl.id = t.classId
+         WHERE t.schoolId = ? AND t.active = 1 ORDER BY cl.name ASC`, [s.id]),
+      // Recent structured logs count (FormSubmission) for this school.
+      one(c.env.DB, 'SELECT COUNT(*) AS n FROM FormSubmission WHERE schoolId = ?', [s.id]),
+    ]);
     // Attach form flags (morning_assembly / values / activities) to each teacher
     // so the detail page can mark which forms they may fill. One query, grouped.
     if (teachers.length) {
@@ -121,23 +139,8 @@ export function registerDetails(app) {
       for (const r of flagRows) (byPerson[r.personId] ||= []).push(r.flag);
       for (const t of teachers) t.teacherFlags = byPerson[t.id] || [];
     }
-    const students = canPeople ? await all(c.env.DB, 'SELECT id, fullName, classId FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?) ORDER BY fullName ASC', [s.id]) : [];
-    // Priests/residents of this school's country (country-bound staff).
-    const countryStaff = (canPeople && s.countryId)
-      ? await all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE priestCountryId = ? AND position IN ('Priest','Resident') ORDER BY position ASC, fullName ASC", [s.countryId])
-      : [];
-    // Missions touching this school.
-    const missionRows = await all(c.env.DB, 'SELECT m.id, m.title, m.status FROM MissionSchool ms JOIN Mission m ON m.id = ms.missionId WHERE ms.schoolId = ? ORDER BY m.createdAt DESC', [s.id]);
-    // Active timetables — one per class (per-class model). Also keep a single
-    // `timetable` for back-compat (the most recent active one).
-    const ttRows = await all(c.env.DB,
-      `SELECT t.id, t.version, t.classId, cl.name AS className,
-              (SELECT COUNT(*) FROM TimetableRow WHERE timetableId = t.id) AS rowCount
-       FROM Timetable t LEFT JOIN ClassLevel cl ON cl.id = t.classId
-       WHERE t.schoolId = ? AND t.active = 1 ORDER BY cl.name ASC`, [s.id]);
     const tt = ttRows[0] || null;
-    // Recent structured logs count (FormSubmission) for this school.
-    const logCount = (await one(c.env.DB, 'SELECT COUNT(*) AS n FROM FormSubmission WHERE schoolId = ?', [s.id]))?.n || 0;
+    const logCount = logRow?.n || 0;
 
     return c.json({
       id: s.id, name: s.name,

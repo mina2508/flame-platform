@@ -68,11 +68,11 @@ async function scopedSchoolRows(env, user) {
   return scope.all ? all1 : all1.filter((s) => scope.schoolIds.has(s.id));
 }
 
-async function assemblyLoggedToday(env, schoolId) {
-  const r = await one(env.DB,
-    "SELECT COUNT(*) AS n FROM FormSubmission WHERE formType='morning_assembly' AND schoolId = ? AND substr(sessionDate,1,10) = ?",
-    [schoolId, todayStr()]);
-  return r.n > 0;
+// Set of schoolIds that have at least one FormSubmission matching `where` —
+// a single grouped query instead of one COUNT(*) per school.
+async function schoolIdsWith(env, where, params) {
+  const rows = await all(env.DB, `SELECT DISTINCT schoolId FROM FormSubmission WHERE ${where}`, params);
+  return new Set(rows.map((r) => r.schoolId));
 }
 
 export function registerAttention(app) {
@@ -97,13 +97,16 @@ export function registerAttention(app) {
     // Morning assembly not logged today (resident/priest/team/admin).
     if (isResidentPriest || isTeam || isAdmin) {
       const missing = [];
-      for (const s of schools) { if (!(await assemblyLoggedToday(c.env, s.id))) missing.push(s); }
+      // ONE grouped query for all schools (was one query per school).
+      const logged = await schoolIdsWith(c.env, "formType='morning_assembly' AND substr(sessionDate,1,10) = ?", [todayStr()]);
+      for (const s of schools) { if (!logged.has(s.id)) missing.push(s); }
       if (isAdmin) {
         // roll up per country; clicking shows the specific schools that missed.
         const byCountry = {};
         for (const s of missing) { const cid = s.countryId || 'none'; (byCountry[cid] ||= []).push(s); }
+        const countryNames = Object.fromEntries((await all(c.env.DB, 'SELECT id, name FROM Country')).map((x) => [x.id, x.name]));
         for (const [cid, list] of Object.entries(byCountry)) {
-          const co = cid !== 'none' ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [cid]) : null;
+          const co = cid !== 'none' ? { name: countryNames[cid] } : null;
           const n = list.length;
           items.push({
             severity: 'warn',
@@ -122,24 +125,23 @@ export function registerAttention(app) {
     // No values or formation session in the last N weeks (resident/priest/team).
     if (isResidentPriest || isTeam) {
       const since = weeksAgoStr(weeksN);
+      const has = await schoolIdsWith(c.env, "formType IN ('values','formation') AND substr(sessionDate,1,10) >= ?", [since]);
       for (const s of schools) {
-        const r = await one(c.env.DB,
-          "SELECT COUNT(*) AS n FROM FormSubmission WHERE formType IN ('values','formation') AND schoolId = ? AND substr(sessionDate,1,10) >= ?",
-          [s.id, since]);
-        if (r.n === 0) items.push({ severity: 'info', text: L.noValues(weeksN, s.name), to: `/school/${s.id}` });
+        if (!has.has(s.id)) items.push({ severity: 'info', text: L.noValues(weeksN, s.name), to: `/school/${s.id}` });
       }
     }
 
     // Principal: classes not visited today (own school).
     if (isPrincipal && !isAdmin) {
-      for (const s of schools) {
-        const classes = await all(c.env.DB, 'SELECT id, name FROM ClassLevel WHERE schoolId = ?', [s.id]);
-        for (const cl of classes) {
-          const r = await one(c.env.DB,
-            "SELECT COUNT(*) AS n FROM FormSubmission WHERE formType='classroom_visitation' AND classId = ? AND substr(sessionDate,1,10) = ?",
-            [cl.id, todayStr()]);
-          if (r.n === 0) items.push({ severity: 'info', text: L.notVisited(cl.name, s.name), to: `/school/${s.id}` });
-        }
+      // Two queries total: all classes of the principal's schools + the set visited today.
+      const ids = schools.map((s) => s.id);
+      const classes = ids.length ? await all(c.env.DB, `SELECT id, name, schoolId FROM ClassLevel WHERE schoolId IN (${ids.map(() => '?').join(',')})`, ids) : [];
+      const visited = new Set((await all(c.env.DB,
+        "SELECT DISTINCT classId FROM FormSubmission WHERE formType='classroom_visitation' AND substr(sessionDate,1,10) = ?",
+        [todayStr()])).map((r) => r.classId));
+      const byId = Object.fromEntries(schools.map((s) => [s.id, s]));
+      for (const cl of classes) {
+        if (!visited.has(cl.id)) items.push({ severity: 'info', text: L.notVisited(cl.name, byId[cl.schoolId].name), to: `/school/${cl.schoolId}` });
       }
     }
 
