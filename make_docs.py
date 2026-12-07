@@ -263,7 +263,7 @@ FEATURES = [
             "CAN_EDIT_CONTENT = admin, content_editor. CAN_REVIEW_APPLICATIONS = admin, reviewer. CAN_MANAGE_FORM = admin, form_manager. CAN_MANAGE_USERS = admin only.",
             "requireRole grants access if ANY of the user's roles is permitted.",
             "The JWT carries the roles array; the client attaches it as Authorization: Bearer <token>.",
-            "Seed users: admin@flame.org / Flame@Admin2026 (and content@, reviewer@, forms@).",
+            "Seed users: admin, content, reviewer and forms accounts (credentials held by the project owner).",
         ],
         "frontend": "components/admin/UsersAdmin.jsx, auth context lib/auth.jsx, components/ProtectedRoute.jsx, axios interceptor in api/client.js.",
         "api": [

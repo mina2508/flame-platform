@@ -4,6 +4,7 @@
 export default function Pagination({ page, perPage, total, onPage, onPerPage }) {
   const pages = Math.max(1, Math.ceil((total || 0) / (perPage || 20)));
   if (total == null) return null;
+  if (pages <= 1 && !onPerPage) return null;
   const from = total === 0 ? 0 : (page - 1) * perPage + 1;
   const to = Math.min(total, page * perPage);
 

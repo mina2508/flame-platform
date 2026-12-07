@@ -43,9 +43,9 @@ function LogsBrowser() {
   useEffect(() => { api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {}); }, []);
   useEffect(() => { load(); }, [page, perPage]);
 
-  function load() {
+  function load(pageNum = page) {
     setLoading(true);
-    const params = { page, perPage };
+    const params = { page: pageNum, perPage };
     if (formType) params.formType = formType;
     if (schoolId) params.schoolId = schoolId;
     if (from) params.from = from;
@@ -55,7 +55,7 @@ function LogsBrowser() {
       .catch(() => setData({ items: [], total: 0 }))
       .finally(() => setLoading(false));
   }
-  function applyFilters() { setPage(1); load(); }
+  function applyFilters() { setPage(1); load(1); }
 
   const schoolName = (id) => schools.find((s) => s.id === id)?.name || '';
   const totalPages = Math.max(1, Math.ceil(data.total / perPage));

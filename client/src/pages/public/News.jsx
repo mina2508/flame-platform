@@ -30,6 +30,7 @@ export default function News() {
   function closeEditor() {
     setEditor(null);
     if (sp.get('edit')) { sp.delete('edit'); setSp(sp, { replace: true }); }
+    setPage(1);
     load(1, q, false);
   }
   const [items, setItems] = useState([]);

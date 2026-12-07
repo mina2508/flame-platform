@@ -19,6 +19,11 @@ const STATUS_FLAG = {
   expected: { label: '🕓 Not started', cls: 'badge-info' },
 };
 
+// Local (not UTC) YYYY-MM-DD: toISOString() shifts the day for Africa/Cairo users after 22:00.
+const localISO = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+// First day of the service; the "all time" range starts here. Change in one place.
+const SERVICE_START = '2026-06-15';
+
 export default function Dashboard() {
   const { user } = useAuth();
   const roles = user?.roles || [];
@@ -30,8 +35,8 @@ export default function Dashboard() {
   // workspace, so the launcher duplicated them (and reintroduced the "wall of
   // items" we moved away from).
 
-  const [from, setFrom] = useState('2026-06-15');
-  const [to, setTo] = useState(new Date().toISOString().slice(0, 10));
+  const [from, setFrom] = useState(SERVICE_START);
+  const [to, setTo] = useState(localISO(new Date()));
   const [data, setData] = useState(null);
   const [schools, setSchools] = useState([]);
   const [filterSchool, setFilterSchool] = useState('');
@@ -41,10 +46,10 @@ export default function Dashboard() {
   const [loading, setLoading] = useState(false);
   const [loadError, setLoadError] = useState('');
 
-  const todayStr = () => new Date().toISOString().slice(0, 10);
-  const minusDays = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return d.toISOString().slice(0, 10); };
+  const todayStr = () => localISO(new Date());
+  const minusDays = (n) => { const d = new Date(); d.setDate(d.getDate() - n); return localISO(d); };
   // The widest sensible "all time" start for this service.
-  const ALL_FROM = '2026-06-15';
+  const ALL_FROM = SERVICE_START;
 
   // Period → date range. Selecting a period drives the From/To fields.
   function rangeForPeriod(period) {

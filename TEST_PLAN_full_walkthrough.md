@@ -4,7 +4,7 @@ Covers **every role** and its features. Each case: **Steps**, **Expected**, **Re
 **Validation** (✅ implemented / ⚠️ caveat / ❌ gap).
 
 - Client: `https://flame-platform-ppu3.vercel.app` · API: `https://flame-api.flamefunction.workers.dev`
-- Admin: `admin@flame.org` / `Flame@Admin2026`
+- Admin: credentials held by the project owner (not stored here); export `FLAME_ADMIN_EMAIL` / `FLAME_ADMIN_PASS` for the test scripts
 - 7 roles: **admin, viewer, team_member (Servant), resident, priest, principal, teacher**
 
 > Execution: a Playwright UI run drives the real screens, saves a **per-step screenshot** and

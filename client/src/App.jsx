@@ -3,7 +3,6 @@ import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import GlobalLoader from './components/GlobalLoader.jsx';
 import Loader from './components/Loader.jsx';
-import ProtectedRoute from './components/ProtectedRoute.jsx';
 import SyncBadge from './components/SyncBadge.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import Notify from './components/Notify.jsx';
@@ -44,7 +43,7 @@ function GatedApp() {
   if (loading) {
     return (
       <div className="min-h-screen grid place-items-center">
-        <div className="w-8 h-8 border-3 border-flame border-t-transparent rounded-full animate-spin" />
+        <div className="w-8 h-8 border-[3px] border-flame border-t-transparent rounded-full animate-spin" />
       </div>
     );
   }

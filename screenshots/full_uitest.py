@@ -16,8 +16,8 @@ import os, sys, time
 from playwright.sync_api import sync_playwright
 
 BASE = "https://flame-platform-ppu3.vercel.app"
-ADMIN_EMAIL = "admin@flame.org"
-ADMIN_PASS = "Flame@Admin2026"
+ADMIN_EMAIL = os.environ.get("FLAME_ADMIN_EMAIL", "")
+ADMIN_PASS = os.environ.get("FLAME_ADMIN_PASS", "")  # never commit credentials; export FLAME_ADMIN_EMAIL / FLAME_ADMIN_PASS
 WAIT = "domcontentloaded"
 
 results = []   # (step, ok, detail)
