@@ -67,7 +67,7 @@ function MissionCard({ mission, onChange }) {
     <div className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
       <div className="flex items-start justify-between gap-2 flex-wrap">
         <div>
-          <strong className="text-ink">{mission.title}</strong>
+          <a href={`/mission/${mission.id}`} className="font-bold text-ink hover:underline">{mission.title}</a>
           <span className={`badge ml-2 text-xs ${mission.type === 'Medical' ? 'badge-danger' : 'badge-info'}`}>{mission.type}</span>
           <span className={`badge ml-1 text-xs ${statusColor}`}>{mission.status || 'expected'}</span>
         </div>

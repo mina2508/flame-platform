@@ -35,6 +35,7 @@ export default function DetailPage({ type }) {
     if (type === 'school') return `/details/school/${params.id}`;
     if (type === 'country') return `/details/country/${params.id}`;
     if (type === 'class') return `/details/class/${params.id}`;
+    if (type === 'mission') return `/missions/${params.id}`;
     if (type === 'timetable') return `/timetables/${params.id}`;
     if (type === 'news') return `/details/news/${params.id}`;
     if (type === 'activity') return `/details/activity/${params.kind}/${params.id}`;
@@ -74,6 +75,7 @@ export default function DetailPage({ type }) {
         {type === 'school' && <SchoolView d={data} reload={reload} />}
         {type === 'country' && <CountryView d={data} reload={reload} />}
         {type === 'class' && <ClassView d={data} />}
+        {type === 'mission' && <MissionView d={data} />}
         {type === 'timetable' && <TimetableView d={data} />}
       </Suspense>
 
@@ -103,6 +105,33 @@ export default function DetailPage({ type }) {
           <img src={lightbox} alt="" style={{ maxWidth: '92vw', maxHeight: '92vh', borderRadius: 12 }} />
         </div>
       )}
+    </div>
+  );
+}
+
+function MissionView({ d }) {
+  const day = (v) => (v ? String(v).slice(0, 10) : null);
+  const statusColor = { expected: 'badge-info', pending: 'badge-watch', completed: 'badge-good' }[d.status] || 'badge-info';
+  return (
+    <div className="space-y-4">
+      <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+        <p className="eyebrow">Mission</p>
+        <h1 className="font-serif text-ink text-2xl mb-2">{d.title}</h1>
+        <div className="mb-3">
+          {d.type && <span className={`badge text-xs ${d.type === 'Medical' ? 'badge-danger' : 'badge-info'}`}>{d.type}</span>}
+          <span className={`badge ml-1 text-xs ${statusColor}`}>{d.status || 'expected'}</span>
+        </div>
+        <Rows rows={[
+          ['Dates', [day(d.startDate), day(d.endDate)].filter(Boolean).join(' → ') || null],
+          ['Summary', d.summary],
+          ['People', d.peopleCount ?? (d.people || []).length],
+        ]} />
+      </div>
+      <RelatedList title="🌍 Countries" items={(d.countries || []).map((x) => x.country).filter(Boolean)} to={(x) => `/country/${x.id}`} empty="No countries." />
+      <RelatedList title="🏫 Schools" items={(d.schools || []).map((x) => x.school).filter(Boolean)} to={(x) => `/school/${x.id}`} empty="No schools." />
+      <RelatedList title="👥 People" items={(d.people || []).map((x) => x.person).filter(Boolean)} to={(x) => `/person/${x.id}`} empty="No people selected." />
+      <RelatedList title="🩺 Medical team" items={(d.medicalTeam || []).map((x) => x.member).filter(Boolean)} to={() => '/missions'} empty="No medical team." />
+      <a href="/missions" className="pill-btn text-sm inline-block">Manage missions →</a>
     </div>
   );
 }
@@ -247,7 +276,7 @@ function SchoolView({ d, reload }) {
         </p>
       )}
       <RelatedList title="⛪ Priests & residents (country)" items={d.countryStaff} to={(x) => `/person/${x.id}`} sub={(x) => x.position} empty="None for this country." />
-      <RelatedList title="🚩 Missions" items={d.missions} to={() => '/missions'} sub={(x) => x.status} empty="No missions touch this school." />
+      <RelatedList title="🚩 Missions" items={d.missions} to={(x) => `/mission/${x.id}`} sub={(x) => x.status} empty="No missions touch this school." />
 
       {/* Classes + timetable row. Centers have Courses/Levels and NO timetable. */}
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
