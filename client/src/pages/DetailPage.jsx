@@ -1,6 +1,7 @@
 import { useEffect, useState, lazy, Suspense, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import { api, fileUrl, emitDataChanged } from '../api/client.js';
+import { api, cachedGet, fileUrl, emitDataChanged } from '../api/client.js';
+import { validatePhone } from '../lib/validate.js';
 import { useAuth } from '../lib/auth.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
@@ -317,16 +318,16 @@ function SchoolView({ d, reload }) {
       </div>
 
       {addKind === 'student' && (
-        <AddStudentModal school={d} classes={d.classes || []} onClose={() => setAddKind(null)} onSaved={refresh} />
+        <AddStudentModal school={d} classes={d.classes || []} onClose={() => setAddKind(null)} onSaved={() => { setAddKind(null); refresh(); }} />
       )}
       {addKind === 'teacher' && (
-        <AddTeacherModal school={d} onClose={() => setAddKind(null)} onSaved={refresh} />
+        <AddTeacherModal school={d} onClose={() => setAddKind(null)} onSaved={() => { setAddKind(null); refresh(); }} />
       )}
       {addKind === 'worker' && (
-        <AddTeacherModal school={d} position="Worker" onClose={() => setAddKind(null)} onSaved={refresh} />
+        <AddTeacherModal school={d} position="Worker" onClose={() => setAddKind(null)} onSaved={() => { setAddKind(null); refresh(); }} />
       )}
       {addKind === 'class' && (
-        <AddClassModal school={d} onClose={() => setAddKind(null)} onSaved={refresh} />
+        <AddClassModal school={d} onClose={() => setAddKind(null)} onSaved={() => { setAddKind(null); refresh(); }} />
       )}
     </div>
   );
@@ -404,8 +405,24 @@ function AddStudentModal({ school, classes, onClose, onSaved }) {
   );
 }
 
+// Dial code (e.g. "+233") of a country, so phone numbers are validated per country.
+function useDialCode(countryId) {
+  const [code, setCode] = useState('');
+  useEffect(() => {
+    if (!countryId) { setCode(''); return; }
+    let on = true;
+    cachedGet('/countries').then((r) => {
+      const list = Array.isArray(r) ? r : (r?.items || []);
+      if (on) setCode(list.find((c) => c.id === countryId)?.phoneCode || '');
+    }).catch(() => {});
+    return () => { on = false; };
+  }, [countryId]);
+  return code;
+}
+
 function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
   const noun = position === 'Worker' ? 'worker' : 'teacher';
+  const dial = useDialCode(school?.countryId);
   const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', teacherFlags: [] });
   const [busy, setBusy] = useState(false);
   // Education centers have no morning assembly / values / activities, so the
@@ -424,12 +441,14 @@ function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
   async function submit(e) {
     e.preventDefault();
     if (!f.fullName.trim()) return toast.error(`${position} name is required`);
+    const ph = validatePhone(f.contact, dial, false);
+    if (!ph.ok) return toast.error(ph.error);
     setBusy(true);
     try {
       await api.post('/people', {
         fullName: f.fullName.trim(), position, schoolId: school.id,
         birthdate: f.birthdate || null, nationality: f.nationality || null,
-        contact: f.contact || null, email: f.email || null, teacherFlags: f.teacherFlags,
+        contact: ph.value || null, email: f.email || null, teacherFlags: f.teacherFlags,
       });
       toast.success(`${position} added`); onSaved?.();
     } catch (err) { toast.error(err.response?.data?.error || `Could not add ${noun}.`); setBusy(false); }
@@ -450,7 +469,7 @@ function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
           <input className={`${inp} flex-1 self-end`} style={st} placeholder="Nationality" value={f.nationality} onChange={(e) => setF({ ...f, nationality: e.target.value })} />
         </div>
         <div className="flex gap-2">
-          <input className={inp} style={st} placeholder="Contact" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
+          <input className={inp} style={st} placeholder={`Contact${dial ? ` (${dial}…)` : ''}`} value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
           <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </div>
         {!isCenter && (
@@ -581,10 +600,10 @@ function CountryView({ d, reload }) {
 
       {(addKind === 'school' || addKind === 'center') && (
         <AddInstitutionModal country={d} kind={addKind === 'center' ? 'education_center' : 'school'}
-          onClose={() => setAddKind(null)} onSaved={refresh} />
+          onClose={() => setAddKind(null)} onSaved={() => { setAddKind(null); refresh(); }} />
       )}
       {addKind === 'person' && (
-        <AddCountryPersonModal country={d} onClose={() => setAddKind(null)} onSaved={refresh} />
+        <AddCountryPersonModal country={d} onClose={() => setAddKind(null)} onSaved={() => { setAddKind(null); refresh(); }} />
       )}
     </div>
   );
@@ -640,18 +659,21 @@ function AddCountryPersonModal({ country, onClose, onSaved }) {
   // Country-level person = a Priest or a Resident bound to this country.
   const [f, setF] = useState({ fullName: '', position: 'Priest', birthdate: '', nationality: '', contact: '', email: '' });
   const [busy, setBusy] = useState(false);
+  const dial = useDialCode(country?.id);
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
   async function submit(e) {
     e.preventDefault();
     if (!f.fullName.trim()) return toast.error('Name is required');
+    const ph = validatePhone(f.contact, dial, true); // priests/residents must have a phone
+    if (!ph.ok) return toast.error(ph.error.replace('residents', f.position === 'Priest' ? 'priests' : 'residents'));
     setBusy(true);
     try {
       await api.post('/people', {
         fullName: f.fullName.trim(), position: f.position, priestCountryId: country.id,
         isPriest: f.position === 'Priest',
         birthdate: f.birthdate || null, nationality: f.nationality || null,
-        contact: f.contact || null, email: f.email || null,
+        contact: ph.value || null, email: f.email || null,
       });
       // Signal open lists/hubs to re-fetch in place (no full page reload).
       emitDataChanged({ url: '/people', method: 'post' });
@@ -681,7 +703,7 @@ function AddCountryPersonModal({ country, onClose, onSaved }) {
           <input className={`${inp} flex-1 self-end`} style={st} placeholder="Nationality" value={f.nationality} onChange={(e) => setF({ ...f, nationality: e.target.value })} />
         </div>
         <div className="flex gap-2">
-          <input className={inp} style={st} placeholder="Contact" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
+          <input className={inp} style={st} placeholder={`Phone *${dial ? ` (${dial}…)` : ''}`} value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} />
           <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </div>
         <div className="flex gap-2 justify-end pt-2">
