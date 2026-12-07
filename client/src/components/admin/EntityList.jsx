@@ -1,0 +1,134 @@
+import { useEffect, useRef, useState } from 'react';
+
+// Shared building blocks for every admin list, matching the Schools screen:
+//   <ListHeader>   title line + the "+ Add" button on the right
+//   <ListToolbar>  search box, optional country filter, count chip
+//   <Notice>       the amber "N items need attention" banner
+//   <EntityCard>   one row: name, chips, meta line, warning state, actions
+// Keep the look in ONE place so every entity screen stays identical.
+
+export const inputCls = 'border rounded-xl px-3 py-2 text-sm';
+
+export function ListHeader({ hint, addLabel, showAdd, onToggleAdd }) {
+  return (
+    <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
+      <p className="text-sm" style={{ color: 'var(--muted)', margin: 0 }}>{hint}</p>
+      {addLabel && (
+        <button type="button" onClick={onToggleAdd} className="pill-btn pill-btn-primary text-sm">
+          {showAdd ? 'Close' : addLabel}
+        </button>
+      )}
+    </div>
+  );
+}
+
+export function ListToolbar({ q, onQ, placeholder, countries, country, onCountry, count, noun, children }) {
+  return (
+    <div className="flex items-center gap-3 flex-wrap mb-3">
+      <input value={q} onChange={(e) => onQ(e.target.value)} placeholder={placeholder || '\ud83d\udd0d Search\u2026'}
+        className={`${inputCls} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
+      {countries && <CountrySelect countries={countries} value={country} onChange={onCountry} />}
+      {children}
+      <span className="badge badge-info text-xs">{count} {noun}</span>
+    </div>
+  );
+}
+
+export function Notice({ children }) {
+  if (!children) return null;
+  return (
+    <div className="text-xs px-3 py-2 rounded-xl mb-3" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784' }}>
+      {'\u26a0 '}{children}
+    </div>
+  );
+}
+
+// One list row. `warn` tints the card amber and shows `warnLabel` as a pill.
+// `actions` is rendered at the right, before Manage / Details.
+export function EntityCard({ title, badges, meta, chips, warn, warnLabel, actions, onManage, manageHref, detailsHref, onTitleClick, children }) {
+  return (
+    <div className="rounded-xl border bg-white mb-2"
+      style={{ borderColor: warn ? '#f3c7a0' : 'var(--line)', background: warn ? 'linear-gradient(180deg,#fff8ef,#fff)' : '#fff' }}>
+      <div className="flex items-center justify-between p-3 gap-2 flex-wrap">
+        <div className="text-left flex-1 min-w-[140px]" onClick={onTitleClick} style={{ cursor: onTitleClick ? 'pointer' : 'default' }}>
+          <strong className="text-ink">{title}</strong>
+          {badges}
+          {warn && warnLabel && (
+            <span className="ml-2 text-xs font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '2px 8px' }}>{'\u26a0 '}{warnLabel}</span>
+          )}
+          {meta && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{meta}</span>}
+          {chips && chips.length > 0 && (
+            <div className="flex flex-wrap gap-1 mt-1">
+              {chips.map((c, i) => <span key={i} className="badge badge-good text-xs">{c}</span>)}
+            </div>
+          )}
+        </div>
+        <div className="flex items-center gap-3 shrink-0">
+          {actions}
+          {onManage && <button type="button" onClick={onManage} className="pill-btn pill-btn-primary text-xs">Manage {'\u2192'}</button>}
+          {manageHref && <a href={manageHref} className="pill-btn pill-btn-primary text-xs">Manage {'\u2192'}</a>}
+          {detailsHref && <a href={detailsHref} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>Details {'\u2192'}</a>}
+        </div>
+      </div>
+      {children}
+    </div>
+  );
+}
+
+// Searchable, FLAME-styled country filter. A native <select> is unstyleable and
+// painful at hundreds of countries, so this is a type-ahead popover: a flame-
+// tinted trigger (active state when a country is chosen) + a searchable list.
+export function CountrySelect({ countries, value, onChange }) {
+  const [open, setOpen] = useState(false);
+  const [q, setQ] = useState('');
+  const ref = useRef(null);
+  useEffect(() => {
+    if (!open) return;
+    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    document.addEventListener('mousedown', close);
+    return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+
+  const selected = countries.find((c) => c.id === value) || null;
+  const f = q.trim().toLowerCase();
+  const list = countries.filter((c) => !f || String(c.name).toLowerCase().includes(f));
+
+  const trigStyle = value
+    ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: '2px solid transparent' }
+    : { background: '#eaf3fb', color: 'var(--ink)', border: '2px solid var(--sky)' };
+
+  return (
+    <div className="relative" ref={ref}>
+      <button type="button" onClick={() => { setOpen((o) => !o); setQ(''); }}
+        className="inline-flex items-center gap-2 font-bold text-sm"
+        style={{ borderRadius: 12, padding: '8px 14px', cursor: 'pointer', ...trigStyle }}>
+        <span style={{ fontSize: '1.05rem' }}>🌍</span>
+        <span className="text-xs font-black uppercase" style={{ letterSpacing: '0.06em', opacity: value ? 0.85 : 1, color: value ? 'rgba(255,255,255,.85)' : 'var(--sky)' }}>Country</span>
+        <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected ? selected.name : 'All countries'}</span>
+        <span style={{ fontSize: '.7em', opacity: .7 }}>▾</span>
+      </button>
+      {open && (
+        <div className="absolute z-30" style={{ top: 'calc(100% + 8px)', left: 0, minWidth: 260, background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.2)', overflow: 'hidden' }}>
+          <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--line)', background: '#faf7f3' }}>
+            <span>🔍</span>
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a country…" className="flex-1 text-sm" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
+          </div>
+          <div style={{ maxHeight: 260, overflowY: 'auto', padding: 6 }}>
+            <button type="button" onClick={() => { onChange(''); setOpen(false); }}
+              className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: value ? 'transparent' : '#fff2ec', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: value ? 600 : 800, color: value ? 'var(--ink)' : 'var(--flame-deep)' }}>
+              🌍 All countries
+            </button>
+            {list.map((c) => (
+              <button key={c.id} type="button" onClick={() => { onChange(c.id); setOpen(false); }}
+                className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: c.id === value ? '#fff2ec' : 'transparent', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: c.id === value ? 800 : 600, color: c.id === value ? 'var(--flame-deep)' : 'var(--ink)' }}>
+                <span style={{ flex: 1 }}>{c.name}</span>
+                {c.id === value && <span style={{ color: 'var(--flame-deep)', fontWeight: 900 }}>✓</span>}
+              </button>
+            ))}
+            {!list.length && <div className="text-sm text-center" style={{ color: 'var(--muted)', padding: 16 }}>No match</div>}
+          </div>
+        </div>
+      )}
+    </div>
+  );
+}

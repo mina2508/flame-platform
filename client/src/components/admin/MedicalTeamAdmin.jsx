@@ -4,6 +4,7 @@ import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function MedicalTeamAdmin() {
@@ -86,10 +87,8 @@ export default function MedicalTeamAdmin() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Medical team members. Toggle availability — shown when selecting for missions.</p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Member'}</button>
-      </div>
+      <ListHeader hint="Medical team members. Toggle availability — shown when selecting for missions."
+        addLabel="+ Add Member" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {showAdd && (
       <form onSubmit={add} className="flex gap-2 flex-wrap mb-4 p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -102,17 +101,31 @@ export default function MedicalTeamAdmin() {
       </form>
       )}
 
-      {/* Search */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name or specialty…" className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
-        <span className="badge badge-info text-xs">{total != null ? total : members.length} members</span>
-      </div>
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name or specialty…'}
+        count={total != null ? total : members.length} noun="members" />
+
+      {(() => {
+        const n = members.filter(m => !m.available).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'member is' : 'members are'} marked unavailable for missions.</Notice> : null;
+      })()}
 
       <div className="space-y-2">
         {members.map(m => (
-          <div key={m.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            {editId === m.id ? (
-              <div className="flex gap-2 flex-wrap items-center">
+          <EntityCard key={m.id}
+            title={`🩺 ${m.fullName}`}
+            meta={`${m.specialty || ''}${m.contact ? ` · 📞 ${m.contact}` : ''}`}
+            actions={<>
+              <button onClick={() => toggleAvailable(m)} className="px-3 py-1 rounded-full text-xs font-bold"
+                style={m.available
+                  ? { background: 'rgba(39,149,106,0.12)', color: 'var(--good)', border: 'none', cursor: 'pointer' }
+                  : { background: 'rgba(199,53,53,0.12)', color: 'var(--danger)', border: 'none', cursor: 'pointer' }}>
+                {m.available ? '🟢 Available' : '🔴 Unavailable'}
+              </button>
+              <button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete member">✕</button>
+            </>}
+            onManage={() => (editId === m.id ? setEditId(null) : startEdit(m))}>
+            {editId === m.id && (
+              <div className="px-3 pb-3 flex gap-2 flex-wrap items-center">
                 <input value={editF.fullName} onChange={e => setEditF({ ...editF, fullName: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Full name" />
                 <input value={editF.specialty} onChange={e => setEditF({ ...editF, specialty: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Specialty" />
                 <input value={editF.contact} onChange={e => setEditF({ ...editF, contact: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} placeholder="Contact" />
@@ -121,24 +134,8 @@ export default function MedicalTeamAdmin() {
                 <button onClick={() => saveEdit(m.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
                 <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
               </div>
-            ) : (
-              <div className="flex items-center gap-3 flex-wrap">
-                <div className="flex-1 min-w-[150px]">
-                  <strong className="text-ink text-sm">{m.fullName}</strong>
-                  {m.specialty && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{m.specialty}</span>}
-                  {m.contact && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>📞 {m.contact}</span>}
-                </div>
-                <button onClick={() => toggleAvailable(m)} className="px-3 py-1 rounded-full text-xs font-bold"
-                  style={m.available
-                    ? { background: 'rgba(39,149,106,0.12)', color: 'var(--good)', border: 'none', cursor: 'pointer' }
-                    : { background: 'rgba(199,53,53,0.12)', color: 'var(--danger)', border: 'none', cursor: 'pointer' }}>
-                  {m.available ? '🟢 Available' : '🔴 Unavailable'}
-                </button>
-                <button onClick={() => startEdit(m)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                <button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-              </div>
             )}
-          </div>
+          </EntityCard>
         ))}
         {members.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No members found.</p>}
       </div>

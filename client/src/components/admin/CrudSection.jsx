@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import { useListRefresh } from '../../lib/useListRefresh.js';
@@ -113,15 +114,8 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
       </button>
       {show && (
         <div className="mt-4 space-y-3">
-          <div className="flex items-center gap-2 flex-wrap">
-            {searchable && (
-              <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search…"
-                className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[160px]" style={{ borderColor: 'var(--line)' }} />
-            )}
-            <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">
-              {showAdd ? 'Close' : `+ Add ${title.replace(/s$/, '')}`}
-            </button>
-          </div>
+          <ListHeader hint={hasDetail ? 'Open any item for full details, edit and delete.' : 'Add, edit or remove items.'}
+            addLabel={`+ Add ${title.replace(/^\S+\s/, '').replace(/ies$/, 'y').replace(/s$/, '')}`} showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
           {showAdd && (
           <form onSubmit={add} className="flex gap-2 flex-wrap p-3 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
             {fields.map(f => (
@@ -140,57 +134,47 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
             <button disabled={busy} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save'}</button>
           </form>
           )}
-          <div className="overflow-x-auto">
-            <table className="w-full text-sm">
-              <thead>
-                <tr className="border-b text-left" style={{ borderColor: 'var(--line)' }}>
-                  {fields.map(f => <th key={f.key} className="px-2 py-2 text-xs uppercase font-black" style={{ color: 'var(--muted)' }}>{f.label}</th>)}
-                  <th></th>
-                </tr>
-              </thead>
-              <tbody>
-                {items.map(item => (
-                  <tr key={item.id} className="border-b" style={{ borderColor: 'var(--line)' }}>
-                    {editId === item.id ? (
-                      <>
-                        {fields.map(f => (
-                          <td key={f.key} className="px-2 py-2">
-                            {f.type === 'select' ? (
-                              <select value={editForm[f.key] ?? ''} onChange={e => setEditForm({ ...editForm, [f.key]: e.target.value })}
-                                className="border rounded-lg px-2 py-1 text-sm w-full" style={{ borderColor: 'var(--line)' }}>
-                                <option value="">{f.label}…</option>
-                                {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
-                              </select>
-                            ) : (
-                              <input value={editForm[f.key] ?? ''} onChange={e => setEditForm({ ...editForm, [f.key]: e.target.value })}
-                                className="border rounded-lg px-2 py-1 text-sm w-full" style={{ borderColor: 'var(--line)' }} />
-                            )}
-                          </td>
-                        ))}
-                        <td className="px-2 py-2 whitespace-nowrap">
-                          <button onClick={() => saveEdit(item.id)} className="text-xs font-bold mr-2" style={{ color: 'var(--good)', border: 'none', background: 'none', cursor: 'pointer' }}>Save</button>
-                          <button onClick={() => setEditId(null)} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>Cancel</button>
-                        </td>
-                      </>
-                    ) : (
-                      <>
-                        {fields.map(f => <td key={f.key} className="px-2 py-2">{String(item[f.key] ?? '').slice(0, 40)}</td>)}
-                        <td className="px-2 py-2 whitespace-nowrap text-right">
-                          {hasDetail ? (
-                            <a href={`${detailBase}/${item.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-                          ) : (
-                            <>
-                              <button onClick={() => startEdit(item)} className="text-xs font-bold mr-2" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                              <button onClick={() => remove(item.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-                            </>
-                          )}
-                        </td>
-                      </>
-                    )}
-                  </tr>
-                ))}
-              </tbody>
-            </table>
+          {searchable && (
+            <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search…'} count={total ?? items.length} noun="items" />
+          )}
+          {(() => {
+            const first = fields[0]?.key;
+            const codeKey = fields.find(f => f.key === 'code')?.key;
+            const n = codeKey ? items.filter(i => !i[codeKey]).length : 0;
+            return n > 0 ? <Notice>{n} {n === 1 ? 'item has' : 'items have'} no {fields.find(f => f.key === codeKey)?.label.toLowerCase()}.</Notice> : null;
+          })()}
+          <div className="space-y-2">
+            {items.map(item => (
+              <EntityCard key={item.id}
+                title={String(item[fields[0]?.key] ?? '')}
+                warn={fields.some(f => f.key === 'code') && !item.code} warnLabel="No code"
+                meta={fields.slice(1).map(f => (item[f.key] ? `${f.label}: ${String(item[f.key]).slice(0, 40)}` : '')).filter(Boolean).join(' · ')}
+                manageHref={hasDetail ? `${detailBase}/${item.id}` : undefined}
+                onManage={!hasDetail ? () => (editId === item.id ? setEditId(null) : startEdit(item)) : undefined}
+                actions={!hasDetail ? (
+                  <button onClick={() => remove(item.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete">✕</button>
+                ) : null}>
+                {editId === item.id && (
+                  <div className="px-3 pb-3 flex gap-2 flex-wrap items-center">
+                    {fields.map(f => (
+                      f.type === 'select' ? (
+                        <select key={f.key} value={editForm[f.key] ?? ''} onChange={e => setEditForm({ ...editForm, [f.key]: e.target.value })}
+                          className="border rounded-lg px-2 py-1 text-sm" style={{ borderColor: 'var(--line)' }}>
+                          <option value="">{f.label}…</option>
+                          {f.options.map(o => <option key={o.value} value={o.value}>{o.label}</option>)}
+                        </select>
+                      ) : (
+                        <input key={f.key} placeholder={f.label} value={editForm[f.key] ?? ''} onChange={e => setEditForm({ ...editForm, [f.key]: e.target.value })}
+                          className="border rounded-lg px-2 py-1 text-sm" style={{ borderColor: 'var(--line)' }} />
+                      )
+                    ))}
+                    <button onClick={() => saveEdit(item.id)} className="pill-btn pill-btn-primary text-xs">Save</button>
+                    <button onClick={() => setEditId(null)} className="pill-btn text-xs">Cancel</button>
+                  </div>
+                )}
+              </EntityCard>
+            ))}
+            {items.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>Nothing here yet.</p>}
           </div>
           <Pagination page={page} perPage={perPage} total={total}
             onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />

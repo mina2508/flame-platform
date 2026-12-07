@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard, inputCls } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
@@ -119,10 +120,9 @@ export default function TeachersAdmin() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Teachers are assigned to {isCtr ? 'an education center' : 'a school'}. Open any teacher for full details, edit and delete.</p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Teacher'}</button>
-      </div>
+      <ListHeader
+        hint={`Teachers are assigned to ${isCtr ? 'an education center' : 'a school'}. Open any teacher for full details, edit and delete.`}
+        addLabel="+ Add Teacher" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {/* Create form (toggled by the + Add button) */}
       {showAdd && (
@@ -167,61 +167,46 @@ export default function TeachersAdmin() {
       </form>
       )}
 
-      {/* Search + filters */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
-        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setFSchool(''); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All countries</option>
-          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name…'}
+        countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setFSchool(''); setPage(1); }}
+        count={total != null ? total : teachers.length} noun="teachers">
+        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setPage(1); }} className={inputCls} style={{ borderColor: 'var(--line)' }}>
           <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
           {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{total != null ? total : teachers.length} teachers</span>
-      </div>
+      </ListToolbar>
+
+      {(() => {
+        const n = teachers.filter(t => !t.school?.name).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'teacher is' : 'teachers are'} not assigned to {isCtr ? 'a center' : 'a school'}.</Notice> : null;
+      })()}
 
       {/* List */}
       <div className="space-y-2">
         {teachers.map(t => (
-          <div key={t.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <strong className="text-ink text-sm">👩‍🏫 {t.fullName}</strong>
-                <AccountBadge person={t} />
-                {/* Dual-role: when a Resident/Priest also holds a school role,
-                    show their base identity so it's clear they keep it. */}
-                {t.assignedRole && ['Resident', 'Priest'].includes(t.position) && (
-                  <span className="badge text-xs ml-2" style={{ background: 'rgba(31,45,61,0.08)', color: 'var(--ink)' }}>
-                    {t.position} · also {t.assignedRole}
-                  </span>
-                )}
-                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                  {t.school?.name ? `🏫 ${t.school.name}` : 'Unassigned'}
-                  {t.school?.countryRef?.name ? ` · 🌍 ${t.school.countryRef.name}` : ''}
+          <EntityCard key={t.id}
+            title={`👩‍🏫 ${t.fullName}`}
+            badges={<>
+              <AccountBadge person={t} />
+              {/* Dual-role: when a Resident/Priest also holds a school role,
+                  show their base identity so it's clear they keep it. */}
+              {t.assignedRole && ['Resident', 'Priest'].includes(t.position) && (
+                <span className="badge text-xs ml-2" style={{ background: 'rgba(31,45,61,0.08)', color: 'var(--ink)' }}>
+                  {t.position} · also {t.assignedRole}
                 </span>
-                {Array.isArray(t.teacherFlags) && t.teacherFlags.length > 0 && (
-                  <span className="ml-2">
-                    {t.teacherFlags.map((fl) => (
-                      <span key={fl} className="badge text-xs ml-1" style={{ background: 'rgba(240,74,24,0.12)', color: 'var(--flame-deep)' }}>
-                        {FLAGS.find((x) => x.id === fl)?.label || fl}
-                      </span>
-                    ))}
-                  </span>
-                )}
-              </div>
-              <div className="flex items-center gap-2">
-                {/* Un-assign the school role from a Resident/Priest, reverting
-                    them to their pure base identity. Admin-gated server-side. */}
-                {t.assignedRole && ['Resident', 'Priest'].includes(t.position) && (
-                  <button onClick={() => unassign(t)} className="text-xs font-bold" style={{ color: 'var(--flame)', background: 'none', border: 'none', cursor: 'pointer' }}>
-                    Unassign role
-                  </button>
-                )}
-                <a href={`/person/${t.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-              </div>
-            </div>
-          </div>
+              )}
+            </>}
+            warn={!t.school?.name} warnLabel="Unassigned"
+            meta={`${t.school?.name ? `🏫 ${t.school.name}` : ''}${t.school?.countryRef?.name ? ` · 🌍 ${t.school.countryRef.name}` : ''}`}
+            chips={Array.isArray(t.teacherFlags) ? t.teacherFlags.map((fl) => FLAGS.find((x) => x.id === fl)?.label || fl) : []}
+            actions={t.assignedRole && ['Resident', 'Priest'].includes(t.position) ? (
+              /* Un-assign the school role from a Resident/Priest, reverting
+                 them to their pure base identity. Admin-gated server-side. */
+              <button onClick={() => unassign(t)} className="text-xs font-bold" style={{ color: 'var(--flame)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                Unassign role
+              </button>
+            ) : null}
+            manageHref={`/person/${t.id}`} />
         ))}
         {teachers.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No teachers found.</p>}
       </div>

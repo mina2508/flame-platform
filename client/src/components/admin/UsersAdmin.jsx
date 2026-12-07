@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import { useListRefresh } from '../../lib/useListRefresh.js';
@@ -197,9 +198,8 @@ export default function UsersAdmin() {
         </div>
       )}
 
-      <div className="flex items-center justify-end mb-3">
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add User'}</button>
-      </div>
+      <ListHeader hint="Accounts, roles and access. Open a user's roles below to change what they can do."
+        addLabel="+ Add User" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {showAdd && (
       <form onSubmit={add} className="p-4 rounded-2xl mb-4 space-y-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -312,31 +312,34 @@ export default function UsersAdmin() {
       </form>
       )}
 
-      {/* Search + role filter */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name, username or email…" className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[200px]" style={{ borderColor: 'var(--line)' }} />
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name, username or email…'}
+        count={total != null ? total : users.length} noun="users">
         <select value={fRole} onChange={e => { setFRole(e.target.value); setPage(1); }} className="border rounded-xl px-3 py-2 text-sm" style={{ borderColor: 'var(--line)' }}>
           <option value="">All roles</option>
           {ROLES.map(r => <option key={r} value={r}>{ROLE_LABELS[r] || r}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{total != null ? total : users.length} users</span>
-      </div>
+      </ListToolbar>
+
+      {(() => {
+        const n = users.filter(u => u.mustChangePassword).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'user has' : 'users have'} not signed in for the first time yet.</Notice> : null;
+      })()}
 
       {/* User list */}
       <div className="space-y-2">
         {users.map(u => {
           const uScoped = u.roles.some(r => SCOPED.includes(r));
           return (
-            <div key={u.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)', opacity: u.active ? 1 : 0.55 }}>
-              <div className="flex justify-between items-start gap-2 flex-wrap">
-                <div>
-                  <strong className="text-ink">{u.name}</strong>
+            <div key={u.id} style={{ opacity: u.active ? 1 : 0.55 }}>
+              <EntityCard
+                title={u.name}
+                badges={<>
                   {u.username && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>@{u.username}</span>}
                   {u.email && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{u.email}</span>}
                   {!u.active && <span className="badge badge-warn text-xs ml-2">Inactive</span>}
-                  {u.mustChangePassword && <span className="badge text-xs ml-2" style={{ background: '#fff2ec', color: 'var(--flame-deep)' }}>Pending first login</span>}
-                </div>
-                <div className="flex gap-2">
+                </>}
+                warn={!!u.mustChangePassword} warnLabel="Pending first login"
+                actions={<div className="flex gap-2 flex-wrap">
                   <button onClick={() => resetPw(u)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Reset password</button>
                   <button onClick={() => toggleActive(u)} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>{u.active ? 'Deactivate' : 'Reactivate'}</button>
                   <button onClick={() => toggleSubscriptions(u)} className="text-xs font-bold" style={{ color: u.subscriptionsBlocked ? 'var(--leaf)' : '#9a6a00', border: 'none', background: 'none', cursor: 'pointer' }} title="Allow or block this user from email subscriptions">{u.subscriptionsBlocked ? '🔔 Enable subs' : '🔕 Disable subs'}</button>
@@ -344,8 +347,8 @@ export default function UsersAdmin() {
                     <button onClick={() => toggleCoordinator(u)} className="text-xs font-bold" style={{ color: u.coordinator ? 'var(--flame-deep)' : 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }} title="Coordinator can record team-member attendance">{u.coordinator ? '⭐ Coordinator' : '☆ Make coordinator'}</button>
                   )}
                   <button onClick={() => remove(u.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-                </div>
-              </div>
+                </div>}>
+                <div className="px-3 pb-3">
               <div className="flex flex-wrap gap-1.5 mt-2">
                 {ROLES.map(r => (
                   <button key={r} type="button" onClick={() => toggleUserRole(u, r)}
@@ -373,6 +376,8 @@ export default function UsersAdmin() {
                   })}
                 </div>
               )}
+                </div>
+              </EntityCard>
             </div>
           );
         })}

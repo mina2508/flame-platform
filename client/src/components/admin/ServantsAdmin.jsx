@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 
 export default function ServantsAdmin() {
@@ -73,10 +74,8 @@ export default function ServantsAdmin() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Acting servants. Availability shows when selecting people for missions. Open any servant for full details, edit and delete.</p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Servant'}</button>
-      </div>
+      <ListHeader hint="Acting servants. Availability shows when selecting people for missions. Open any servant for full details, edit and delete."
+        addLabel="+ Add Servant" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {showAdd && (
       <form onSubmit={add} className="grid gap-2 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
@@ -100,34 +99,27 @@ export default function ServantsAdmin() {
       </form>
       )}
 
-      {/* Search + filter */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
-        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All countries</option>
-          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <span className="badge badge-info text-xs">{total != null ? total : servants.length} servants</span>
-      </div>
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name…'}
+        countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setPage(1); }}
+        count={total != null ? total : servants.length} noun="servants" />
+
+      {(() => {
+        const n = servants.filter(p => p.available === false || p.available === 0).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'servant is' : 'servants are'} marked unavailable for missions.</Notice> : null;
+      })()}
 
       <div className="space-y-2">
         {servants.map(p => (
-          <div key={p.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-center gap-3 flex-wrap">
-              <div className="flex-1 min-w-[150px]">
-                <strong className="text-ink text-sm">🙏 {p.fullName}</strong>
-                <AccountBadge person={p} />
-                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                  {p.nationality || ''}{p.priestCountryId ? ` · 🌍 ${countryName(p.priestCountryId) || ''}` : ''}
-                </span>
-              </div>
+          <EntityCard key={p.id}
+            title={`🙏 ${p.fullName}`}
+            badges={<AccountBadge person={p} />}
+            meta={`${p.nationality || ''}${p.priestCountryId ? ` · 🌍 ${countryName(p.priestCountryId) || ''}` : ''}`}
+            actions={
               <button onClick={() => toggleAvailable(p)} className="px-3 py-1 rounded-full text-xs font-bold"
                 style={p.available ? { background: 'rgba(39,149,106,0.12)', color: 'var(--good)', border: 'none', cursor: 'pointer' } : { background: 'rgba(199,53,53,0.12)', color: 'var(--danger)', border: 'none', cursor: 'pointer' }}>
                 {p.available ? '🟢 Available' : '🔴 Unavailable'}
-              </button>
-              <a href={`/person/${p.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-            </div>
-          </div>
+              </button>}
+            manageHref={`/person/${p.id}`} />
         ))}
         {servants.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No servants found.</p>}
       </div>

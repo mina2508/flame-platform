@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard, inputCls } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
@@ -80,10 +81,9 @@ export default function WorkersAdmin() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>Workers have a job description and {isCtr ? 'an education center' : 'a school'}. A worker can be given the Principal role. Open any worker for full details, edit and delete.</p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Worker'}</button>
-      </div>
+      <ListHeader
+        hint={`Workers have a job description and ${isCtr ? 'an education center' : 'a school'}. A worker can be given the Principal role. Open any worker for full details, edit and delete.`}
+        addLabel="+ Add Worker" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {/* Create form (toggled by the + Add button) */}
       {showAdd && (
@@ -108,37 +108,29 @@ export default function WorkersAdmin() {
       </form>
       )}
 
-      {/* Search + filters */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
-        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setFSchool(''); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All countries</option>
-          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name…'}
+        countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setFSchool(''); setPage(1); }}
+        count={total != null ? total : workers.length} noun="workers">
+        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setPage(1); }} className={inputCls} style={{ borderColor: 'var(--line)' }}>
           <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
           {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
-        <span className="badge badge-info text-xs">{total != null ? total : workers.length} workers</span>
-      </div>
+      </ListToolbar>
+
+      {(() => {
+        const n = workers.filter(w => !w.schoolId).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'worker is' : 'workers are'} not assigned to {isCtr ? 'a center' : 'a school'}.</Notice> : null;
+      })()}
 
       {/* List */}
       <div className="space-y-2">
         {workers.map(w => (
-          <div key={w.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-center justify-between flex-wrap gap-2">
-              <div>
-                <strong className="text-ink text-sm">🧑‍🔧 {w.fullName}</strong>
-                <AccountBadge person={w} />
-                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                  {w.jobDescription ? `${w.jobDescription}` : 'No job description'}
-                  {w.school?.name ? ` · 🏫 ${w.school.name}` : (w.schoolId ? '' : ' · Unassigned')}
-                  {w.school?.countryRef?.name ? ` · 🌍 ${w.school.countryRef.name}` : ''}
-                </span>
-              </div>
-              <a href={`/person/${w.id}`} className="text-xs font-bold" style={{ color: 'var(--leaf)' }}>Details →</a>
-            </div>
-          </div>
+          <EntityCard key={w.id}
+            title={`🧑‍🔧 ${w.fullName}`}
+            badges={<AccountBadge person={w} />}
+            warn={!w.schoolId} warnLabel="Unassigned"
+            meta={`${w.jobDescription ? w.jobDescription : 'No job description'}${w.school?.name ? ` · 🏫 ${w.school.name}` : ''}${w.school?.countryRef?.name ? ` · 🌍 ${w.school.countryRef.name}` : ''}`}
+            manageHref={`/person/${w.id}`} />
         ))}
         {workers.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No workers found.</p>}
       </div>

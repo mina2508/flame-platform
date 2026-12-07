@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 
 const SECTIONS = [
@@ -14,6 +15,8 @@ const SECTIONS = [
 
 export default function MorningAssemblyAdmin() {
   const [items, setItems] = useState([]);
+  const [q, setQ] = useState('');
+  const [showAdd, setShowAdd] = useState(false);
   const [schools, setSchools] = useState([]);
   const [form, setForm] = useState({ schoolId: '', date: '' });
   const [texts, setTexts] = useState({});
@@ -46,7 +49,7 @@ export default function MorningAssemblyAdmin() {
     if (tooBig) return;
     try {
       await api.post('/morning-assembly', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      setForm({ schoolId: '', date: '' }); setTexts({}); setFiles({});
+      setForm({ schoolId: '', date: '' }); setTexts({}); setFiles({}); setShowAdd(false);
       load();
       toast.success('Morning assembly saved');
     } catch (err) {
@@ -57,13 +60,15 @@ export default function MorningAssemblyAdmin() {
 
   const inp = "border rounded-xl px-3 py-2 text-sm";
   const schoolName = (id) => schools.find(s => s.id === id)?.name || id;
+  const needle = q.trim().toLowerCase();
+  const shown = needle ? items.filter(a => String(schoolName(a.schoolId)).toLowerCase().includes(needle)) : items;
 
   return (
     <div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>
-        Each section accepts text OR a file (≤2MB). Select a school and date, fill the sections, and submit.
-      </p>
+      <ListHeader hint="Each section accepts text OR a file (≤2MB). Select a school and date, fill the sections, and submit."
+        addLabel="+ Add Morning Assembly" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
+      {showAdd && (
       <form onSubmit={submit} className="grid gap-3 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
           <select value={form.schoolId} onChange={e => setForm({ ...form, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
@@ -89,29 +94,20 @@ export default function MorningAssemblyAdmin() {
 
         <button className="pill-btn pill-btn-primary text-sm justify-self-start">+ Create Morning Assembly</button>
       </form>
+      )}
+
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by school…'} count={shown.length} noun="entries" />
 
       <div className="space-y-2">
-        {items.map(a => (
-          <div key={a.id} className="rounded-xl border p-3 bg-white flex items-start justify-between flex-wrap gap-2" style={{ borderColor: 'var(--line)' }}>
-            <div>
-              <strong className="text-ink text-sm">☀ {schoolName(a.schoolId)}</strong>
-              <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{a.date?.slice(0, 10)}</span>
-              <div className="flex flex-wrap gap-2 mt-1">
-                {SECTIONS.map(s => {
-                  const hasText = a[s.key];
-                  const hasFile = a[`${s.key}File`];
-                  if (!hasText && !hasFile) return null;
-                  return (
-                    <span key={s.key} className="badge badge-info text-xs">
-                      {s.label}{hasFile ? ' 📎' : ''}
-                    </span>
-                  );
-                })}
-              </div>
-            </div>
-            <button onClick={() => remove(a.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-          </div>
+        {shown.map(a => (
+          <EntityCard key={a.id}
+            title={`☀ ${schoolName(a.schoolId)}`}
+            meta={a.date?.slice(0, 10)}
+            chips={SECTIONS.filter(s => a[s.key] || a[`${s.key}File`]).map(s => `${s.label}${a[`${s.key}File`] ? ' 📎' : ''}`)}
+            actions={<button onClick={() => remove(a.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete entry">✕</button>} />
         ))}
+        {items.length > 0 && shown.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No entries match your search.</p>}
+        {items.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No morning assembly entries yet.</p>}
       </div>
     </div>
   );

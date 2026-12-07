@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError, normalizePhone, validatePhone } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 
 // Residents (country-bound people). A resident simply belongs to a country
@@ -127,12 +128,8 @@ export default function ResidentsAdmin() {
 
   return (
     <div>
-      <div className="flex items-center justify-between gap-2 mb-3 flex-wrap">
-        <p className="text-sm" style={{ color: 'var(--muted)' }}>
-          Residents belong to a country. Open any resident for full details, edit and delete.
-        </p>
-        <button type="button" onClick={() => setShowAdd(s => !s)} className="pill-btn pill-btn-primary text-sm">{showAdd ? 'Close' : '+ Add Resident'}</button>
-      </div>
+      <ListHeader hint="Residents belong to a country. Open any resident for full details, edit and delete."
+        addLabel="+ Add Resident" showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
       {/* Create form (toggled by the + Add button) */}
       {showAdd && (
@@ -160,29 +157,23 @@ export default function ResidentsAdmin() {
       </form>
       )}
 
-      {/* Search + filter */}
-      <div className="flex items-center gap-3 flex-wrap mb-3">
-        <input value={q} onChange={e => setQ(e.target.value)} placeholder="🔍 Search by name…" className={`${inp} flex-1 min-w-[180px]`} style={{ borderColor: 'var(--line)' }} />
-        <select value={fCountry} onChange={e => { setFCountry(e.target.value); setPage(1); }} className={inp} style={{ borderColor: 'var(--line)' }}>
-          <option value="">All countries</option>
-          {countries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <span className="badge badge-info text-xs">{total != null ? total : residents.length} residents</span>
-      </div>
+      <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name…'}
+        countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setPage(1); }}
+        count={total != null ? total : residents.length} noun="residents" />
 
-      {/* List */}
+      {(() => {
+        const n = residents.filter(p => !p.priestCountryId).length;
+        return n > 0 ? <Notice>{n} {n === 1 ? 'resident has' : 'residents have'} no country assigned.</Notice> : null;
+      })()}
+
       <div className="space-y-2">
         {residents.map(p => (
-          <div key={p.id} className="rounded-xl border p-3 bg-white flex items-center justify-between flex-wrap gap-2" style={{ borderColor: 'var(--line)' }}>
-            <div>
-              <strong className="text-ink text-sm">🏠 {p.fullName}</strong>
-              <AccountBadge person={p} />
-              <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                {`🌍 ${p.priestCountry?.name || countryName(p.priestCountryId)}`}
-              </span>
-            </div>
-            <a href={`/person/${p.id}`} className="text-xs font-bold shrink-0" style={{ color: 'var(--leaf)' }}>Details →</a>
-          </div>
+          <EntityCard key={p.id}
+            title={`🏠 ${p.fullName}`}
+            badges={<AccountBadge person={p} />}
+            warn={!p.priestCountryId} warnLabel="No country"
+            meta={p.priestCountryId ? `🌍 ${p.priestCountry?.name || countryName(p.priestCountryId) || ''}` : ''}
+            manageHref={`/person/${p.id}`} />
         ))}
         {residents.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No residents found.</p>}
       </div>

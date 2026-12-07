@@ -4,6 +4,7 @@ import { api, cachedGet, fileUrl } from '../../api/client.js';
 // The API may return a plain array or a paged {items} object; never crash on either.
 const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : []);
 import { toast, confirmDialog } from '../Notify.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 
 // Validate a curriculum link client-side (Req 1.2 / 1.5): accept a string iff
 // it parses as a well-formed URL whose scheme is http or https. Mirrors the
@@ -58,7 +59,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
           schoolIds,
           classIds,
         });
-        setForm({ title: '', description: '', language: 'en', fileUrl: '' }); setSchoolIds([]); setClassIds([]);
+        setForm({ title: '', description: '', language: 'en', fileUrl: '' }); setSchoolIds([]); setClassIds([]); setShowAdd(false);
         load();
         toast.success(`${title} saved`);
         if (onUploaded) onUploaded();
@@ -78,7 +79,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
       fd.append('classIds', JSON.stringify(classIds));
       if (file) fd.append('file', file);
       await api.post(`${endpoint}/upload`, fd, { headers: { 'Content-Type': 'multipart/form-data' } });
-      setForm({ title: '', description: '', language: 'en', fileUrl: '' }); setFile(null); setSchoolIds([]); setClassIds([]);
+      setForm({ title: '', description: '', language: 'en', fileUrl: '' }); setFile(null); setSchoolIds([]); setClassIds([]); setShowAdd(false);
       load();
       toast.success(`${title} uploaded`);
       if (onUploaded) onUploaded();
@@ -98,6 +99,8 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
   const inp = "border rounded-xl px-3 py-2 text-sm";
 
   // Inline editor for assigning an existing item to schools (and classes).
+  const [showAdd, setShowAdd] = useState(false);
+  const [q, setQ] = useState('');
   const [editId, setEditId] = useState(null);
   const [editSchools, setEditSchools] = useState([]);
   const [editClasses, setEditClasses] = useState([]);
@@ -117,18 +120,20 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
     }
   }
 
+  const needle = q.trim().toLowerCase();
+  const shownItems = items.filter(it => !needle || String(it.title || '').toLowerCase().includes(needle));
+  const unassigned = items.filter(it => asList(it.schools).length === 0).length;
+
   return (
     <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
-      <div className="flex items-center justify-between mb-1 flex-wrap gap-2">
-        <h2 className="font-serif text-lg text-ink">{title}</h2>
-        <span className="badge badge-info text-xs">{items.length} items</span>
-      </div>
-      <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>
-        {linkMode
+      <h2 className="font-serif text-lg text-ink mb-1">{title}</h2>
+      <ListHeader
+        hint={linkMode
           ? 'Paste an external link (http/https) and assign it to multiple classes and schools.'
           : `Upload a PDF (≤${maxMB}MB) and assign it to multiple classes and schools.`}
-      </p>
+        addLabel={uploadOnly ? null : (linkMode ? '+ Add Link' : '+ Upload Document')} showAdd={showAdd} onToggleAdd={() => setShowAdd(x => !x)} />
 
+      {(showAdd || uploadOnly) && (
       <form onSubmit={submit} className="grid gap-3 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
           <input placeholder="Title *" value={form.title} onChange={e => setForm({ ...form, title: e.target.value })} className={`${inp} flex-1 min-w-[140px]`} style={{ borderColor: 'var(--line)' }} required />
@@ -166,35 +171,22 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
         </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? (linkMode ? 'Saving…' : 'Uploading…') : (linkMode ? '+ Add Link & Assign' : '+ Upload & Assign')}</button>
       </form>
+      )}
 
       {!uploadOnly && (
-      <div className="space-y-2">
-        {items.map(it => (
-          <div key={it.id} className="rounded-xl border p-3 bg-white" style={{ borderColor: 'var(--line)' }}>
-            <div className="flex items-start justify-between flex-wrap gap-2">
-              <div>
-                <strong className="text-ink text-sm">{it.title}</strong>
-                {it.language && <span className="badge badge-info text-xs ml-2">{it.language}</span>}
-                <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                  {asList(it.schools).length} schools · {asList(it.classes).length} classes
-                  {it.fileUrl && <> · <a href={fileUrl(it.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--sky)' }}>📄 PDF</a></>}
-                </div>
-                {asList(it.schools).length > 0 && (
-                  <div className="text-xs mt-1" style={{ color: 'var(--muted)' }}>
-                    Schools: {asList(it.schools).map(s => s.school?.name).filter(Boolean).join(', ')}
-                  </div>
-                )}
-              </div>
-              <div className="flex gap-2">
-                <button onClick={() => editId === it.id ? setEditId(null) : startEdit(it)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>
-                  {editId === it.id ? 'Close' : 'Edit assignments'}
-                </button>
-                <button onClick={() => remove(it.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-              </div>
-            </div>
-
+      <div>
+        <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search documents…'} count={shownItems.length} noun="items" />
+        <Notice>{unassigned > 0 ? `${unassigned} item${unassigned === 1 ? '' : 's'} not assigned to any school` : ''}</Notice>
+        {shownItems.map(it => (
+          <EntityCard key={it.id}
+            title={it.title}
+            badges={it.language && <span className="badge badge-info text-xs ml-2">{it.language}</span>}
+            warn={asList(it.schools).length === 0} warnLabel="Not assigned"
+            meta={<>{asList(it.schools).length} schools · {asList(it.classes).length} classes{it.fileUrl && <> · <a href={fileUrl(it.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--sky)' }}>📄 PDF</a></>}</>}
+            actions={<button type="button" onClick={() => remove(it.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>}
+            onManage={() => editId === it.id ? setEditId(null) : startEdit(it)}>
             {editId === it.id && (
-              <div className="mt-3 p-3 rounded-xl grid gap-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+              <div className="px-3 pb-3"><div className="p-3 rounded-xl grid gap-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
                 <div>
                   <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Schools</span>
                   <div className="flex gap-2 flex-wrap">
@@ -220,9 +212,9 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
                   </div>
                 )}
                 <button onClick={() => saveEdit(it.id)} className="pill-btn pill-btn-primary text-xs justify-self-start">Save assignments</button>
-              </div>
+              </div></div>
             )}
-          </div>
+          </EntityCard>
         ))}
       </div>
       )}
