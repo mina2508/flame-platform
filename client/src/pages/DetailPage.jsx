@@ -712,7 +712,14 @@ function ActivityView({ d, onImg }) {
     <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
       <p className="eyebrow">Activity{d.kind === 'log' ? ' (logged)' : ''}{d.date ? ` · ${String(d.date).slice(0, 10)}` : ''}</p>
       <h1 className="font-serif text-ink text-2xl mb-2">{d.title}</h1>
-      {(d.school?.name || d.country) && <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>{[d.school?.name, d.country].filter(Boolean).join(' · ')}{d.loggedBy ? ` · logged by ${d.loggedBy}` : ''}</p>}
+      {(d.school?.name || d.country) && (
+        <p className="text-sm mb-3" style={{ color: 'var(--muted)' }}>
+          {d.school?.name && (d.canViewSchool && d.school.id
+            ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} />
+            : d.school.name)}
+          {d.school?.name && d.country ? ' · ' : ''}{d.country}{d.loggedBy ? ` · logged by ${d.loggedBy}` : ''}
+        </p>
+      )}
       {d.description && <p className="mb-4" style={{ whiteSpace: 'pre-wrap', color: 'var(--ink)', lineHeight: 1.6 }}>{d.description}</p>}
       {imgs.length > 0 ? (
         <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
