@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
-import { emailError, normalizePhone, validatePhone } from '../../lib/validate.js';
+import { emailError, normalizePhone, validatePhone, dialCodeOf } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
 import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
@@ -29,7 +29,7 @@ export default function ResidentsAdmin() {
   const today = new Date().toISOString().slice(0, 10);
 
   // Dial code (e.g. "+233") for a given country id, from the loaded countries.
-  const dialCodeFor = (countryId) => countries.find(c => c.id === countryId)?.phoneCode || '';
+  const dialCodeFor = (countryId) => dialCodeOf(countries.find(c => c.id === countryId));
 
   async function loadBase() {
     const c = await cachedGet('/countries');

@@ -1,7 +1,7 @@
 import { useEffect, useState, lazy, Suspense, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, cachedGet, fileUrl, emitDataChanged } from '../api/client.js';
-import { validatePhone } from '../lib/validate.js';
+import { validatePhone, dialCodeOf } from '../lib/validate.js';
 import { useAuth } from '../lib/auth.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
@@ -412,7 +412,7 @@ function useDialCode(countryId) {
     let on = true;
     cachedGet('/countries').then((r) => {
       const list = Array.isArray(r) ? r : (r?.items || []);
-      if (on) setCode(list.find((c) => c.id === countryId)?.phoneCode || '');
+      if (on) setCode(dialCodeOf(list.find((c) => c.id === countryId)));
     }).catch(() => {});
     return () => { on = false; };
   }, [countryId]);
