@@ -2,6 +2,8 @@
 
 **If you are a new Claude session: read this whole file, then `ARCHITECTURE.md` and `FEATURES_AND_DATA_MODEL.md` in the repo root, and you will have the full picture. Then ask Mina what she wants next.**
 
+**Standing rule from Mina: before a session ends (or when she says she is closing it), update this file — add what changed to "History", refresh "State" and "Open items", and fix any facts that are now wrong — then open a PR for it. Do this every session.**
+
 Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and working results.
 
 ## Stack
