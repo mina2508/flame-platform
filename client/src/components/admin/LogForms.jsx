@@ -1,3 +1,4 @@
+import { shrinkImages } from '../../lib/imageResize.js';
 import { useEffect, useMemo, useState } from 'react';
 import { api, fileUrl } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
@@ -155,8 +156,8 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
 
   async function uploadPhotos(files) {
     const fd = new FormData();
-    for (const f of files) fd.append('file', f);
     try {
+      for (const f of await shrinkImages(files)) fd.append('file', f);
       const { data } = await api.post('/uploads/photo', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       setPhotoUrls((p) => [...p, ...(data.urls || [])]);
     } catch { setError('Photo upload failed'); }

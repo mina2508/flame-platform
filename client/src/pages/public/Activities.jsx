@@ -111,7 +111,7 @@ export default function Activities() {
                 <>
                   {img && (
                     <div className="overflow-hidden h-52">
-                      <img src={fileUrl(img)} alt={a.title || a.caption} className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
+                      <img src={fileUrl(img)} alt={a.title || a.caption} loading="lazy" decoding="async" className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-110" />
                     </div>
                   )}
                   <div className="p-4">
