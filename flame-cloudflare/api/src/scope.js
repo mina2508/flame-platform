@@ -1,0 +1,88 @@
+// Scope resolution: which schools/countries a user may see/act on.
+// Global roles (admin/viewer/legacy) see everything. Scoped roles are limited
+// to their assigned schools + every school in their assigned countries
+// (country assignment includes future schools automatically).
+import { all } from './db.js';
+import { GLOBAL_ROLES } from './permissions.js';
+
+export function rolesOf(user) {
+  return Array.isArray(user?.roles)
+    ? user.roles
+    : String(user?.role || '').split(',').map(r => r.trim()).filter(Boolean);
+}
+
+export function isGlobal(user) {
+  return rolesOf(user).some(r => GLOBAL_ROLES.includes(r));
+}
+
+// Returns { all: true } for global roles, or { all:false, schoolIds:Set, countryIds:Set }.
+export async function resolveScope(env, user) {
+  if (isGlobal(user)) return { all: true, schoolIds: null, countryIds: null };
+  const schoolRows = await all(env.DB, 'SELECT schoolId FROM UserSchool WHERE userId = ?', [user.id]);
+  const countryRows = await all(env.DB, 'SELECT countryId FROM UserCountry WHERE userId = ?', [user.id]);
+  const countryIds = new Set(countryRows.map(r => r.countryId));
+  const schoolIds = new Set(schoolRows.map(r => r.schoolId));
+  // Expand country assignments to their schools (incl. future — resolved live).
+  if (countryIds.size) {
+    const placeholders = [...countryIds].map(() => '?').join(',');
+    const schoolsInCountries = await all(env.DB, `SELECT id FROM School WHERE countryId IN (${placeholders})`, [...countryIds]);
+    for (const s of schoolsInCountries) schoolIds.add(s.id);
+  }
+  return { all: false, schoolIds, countryIds };
+}
+
+// True if the user may access a given school.
+export function canSchool(scope, schoolId) {
+  return scope.all || (schoolId && scope.schoolIds.has(schoolId));
+}
+
+// True if the user may access a given country (assigned country, or country of
+// an assigned school, or a priest/resident whose priestCountryId matches).
+export function canCountry(scope, countryId) {
+  if (!countryId) return false;
+  if (scope.all) return true;
+  return scope.countryIds?.has(countryId) || false;
+}
+
+// ── Content visibility (spec: login-gated-platform) ──
+// Decide whether a viewer may see a News/Activity item.
+//   item = { isPublic:boolean, countryId, schoolId, schoolCountryId }
+//   viewerCountryId = the viewer's own country (priest/resident) if any.
+// Rules:
+//   - public  → everyone with an account.
+//   - admin   → everything.
+//   - viewer-only → public only.
+//   - school-linked → viewer's scope covers that school, OR priest/resident
+//                     whose country == the school's country.
+//   - country-linked → viewer's scope covers that country (incl. team_member),
+//                     OR priest/resident/teacher/worker/principal in that country.
+//   - unlinked & not public → staff with any scope (admin/team/resident/priest).
+export function canSeeContent(scope, roles, item, viewerCountryId) {
+  if (item.isPublic) return true;
+  if (scope.all || roles.includes('admin')) return true;
+  // viewer with no stronger role → public only
+  const onlyViewer = roles.length > 0 && roles.every((r) => r === 'viewer');
+  if (onlyViewer) return false;
+  const effCountry = item.countryId || item.schoolCountryId || null;
+  if (item.schoolId) {
+    if (scope.schoolIds?.has(item.schoolId)) return true;
+    if ((roles.includes('priest') || roles.includes('resident')) && viewerCountryId && viewerCountryId === item.schoolCountryId) return true;
+    return canCountry(scope, item.schoolCountryId);
+  }
+  if (effCountry) {
+    if (canCountry(scope, effCountry)) return true;
+    if (viewerCountryId && viewerCountryId === effCountry) return true;
+    return false;
+  }
+  // Unlinked, not public → any scoped staff (non-viewer) sees it.
+  return roles.some((r) => ['team_member', 'resident', 'priest'].includes(r));
+}
+
+// Build a SQL "schoolId IN (...)" clause + params for the user's scope, or null
+// if global (no restriction). Use to filter list queries by accessible schools.
+export function schoolInClause(scope, column = 'schoolId') {
+  if (scope.all) return { clause: '', params: [] };
+  const ids = [...scope.schoolIds];
+  if (!ids.length) return { clause: ` AND ${column} IN ('__none__')`, params: [] };
+  return { clause: ` AND ${column} IN (${ids.map(() => '?').join(',')})`, params: ids };
+}

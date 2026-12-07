@@ -1,0 +1,885 @@
+// ─────────────────────────────────────────────────────────────────────────
+// School Academic Module (Model 2) — SCHOOLS ONLY (centers excluded).
+//   Subjects (scale: percent | points | letter; pass threshold; weight;
+//     affectsPromotion) → ClassSubject (attach to a class grade, per-class
+//     overrides) → Marks (per student/subject/semester) → weighted
+//     accumulative % → promotion engine (fails on a promotion-stopper block it).
+//   SchoolYear + Semester organise the marks.
+// ─────────────────────────────────────────────────────────────────────────
+import { all, one, insert, update, del, uuid, nowIso } from './db.js';
+import { requireAuth } from './auth.js';
+import { resolveScope, canSchool, rolesOf } from './scope.js';
+import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE, CAN_EDIT_CONTENT } from './permissions.js';
+
+const has = (roles, list) => roles.some((r) => list.includes(r));
+
+// Effective (per-class) config for a class-subject row, falling back to the
+// subject's own defaults when the override column is null.
+function effective(cs, subj) {
+  const num = (v, d) => (v === null || v === undefined ? d : Number(v));
+  return {
+    // Option A: scale + max are decided per class/level; fall back to the
+    // subject catalog default only when the class override is null.
+    scaleType: cs.scaleType || subj.scaleType || 'percent',
+    maxScore: num(cs.maxScore, Number(subj.maxScore ?? 100)),
+    passThreshold: num(cs.passThreshold, Number(subj.passThreshold ?? 50)),
+    affectsPromotion: cs.affectsPromotion === null || cs.affectsPromotion === undefined
+      ? !!subj.affectsPromotion : !!cs.affectsPromotion,
+    weight: num(cs.weight, Number(subj.weight ?? 1)),
+    letterBands: cs.letterBands || subj.letterBands || null,
+  };
+}
+
+// Parse letterBands JSON safely → [{label,min}], sorted high→low.
+function parseBands(s) {
+  try { const a = JSON.parse(s); if (Array.isArray(a)) return a.filter((b) => b && b.label).sort((x, y) => Number(y.min) - Number(x.min)); } catch {}
+  return [];
+}
+
+// Normalize a raw score to 0..100 % + resolve letter + pass, on the effective config.
+function normalize(raw, eff) {
+  if (raw === null || raw === undefined || raw === '') return { pct: null, letter: null, passed: null };
+  let pct, letter = null;
+  if (eff.scaleType === 'percent') {
+    pct = Number(raw);
+  } else if (eff.scaleType === 'points') {
+    pct = eff.maxScore > 0 ? (Number(raw) / eff.maxScore) * 100 : 0;
+  } else { // letter: the raw IS a letter label; pct = midpoint of its band
+    const bands = parseBands(eff.letterBands);
+    letter = String(raw).trim().toUpperCase();
+    const i = bands.findIndex((b) => String(b.label).toUpperCase() === letter);
+    if (i >= 0) {
+      const lo = Number(bands[i].min);
+      const hi = i === 0 ? 100 : Number(bands[i - 1].min);
+      pct = (lo + hi) / 2;
+    } else { pct = 0; }
+  }
+  pct = Math.max(0, Math.min(100, Math.round(pct * 100) / 100));
+  // pass: letter → pct>=threshold (threshold on the % scale); else raw-vs-threshold on its own scale
+  let passed;
+  if (eff.scaleType === 'letter') passed = pct >= eff.passThreshold ? 1 : 0;
+  else passed = Number(raw) >= eff.passThreshold ? 1 : 0;
+  return { pct, letter, passed };
+}
+
+async function schoolIsCenter(env, schoolId) {
+  const s = await one(env.DB, 'SELECT kind FROM School WHERE id = ?', [schoolId]);
+  return s?.kind === 'education_center';
+}
+
+// ─────────────────────────────────────────────────────────────────────────
+// Center academic restructure — Course / Class_Group / Learner (Req 4).
+//   A Course is a lightweight grouping row owned by a center. A Class_Group is
+//   a ClassLevel row tagged with its parent Course (courseId) that REQUIRES an
+//   assigned teacher and predefined timings. A Learner is a Student whose
+//   classId points at its Class_Group.
+// ─────────────────────────────────────────────────────────────────────────
+
+// Normalize a Class_Group "timings" value to a non-empty trimmed string, else
+// null. Accepts either a `timings` string or the legacy ClassLevel pair
+// (schedule / timeSlot) collapsed to one of them.
+export function normalizeTimings(value) {
+  if (value === null || value === undefined) return null;
+  const s = String(value).trim();
+  return s.length ? s : null;
+}
+
+// Pure validator for a Class_Group create/update payload (Req 4.3, 4.5):
+// a group is valid iff BOTH a teacher AND predefined timings are present.
+// Returns { ok:true, timings } or { ok:false, error }.
+export function validateClassGroup(input = {}) {
+  const teacherId = input.teacherId != null ? String(input.teacherId).trim() : '';
+  const timings = normalizeTimings(input.timings ?? input.schedule ?? input.timeSlot);
+  if (!teacherId) return { ok: false, error: 'An assigned teacher is required for a class group.' };
+  if (!timings) return { ok: false, error: 'Predefined timings are required for a class group.' };
+  return { ok: true, teacherId, timings };
+}
+
+// Register the center Course / Class_Group / structure endpoints (Req 4).
+//   GET    /api/courses?schoolId            Courses of a center + their groups + learner counts.
+//   POST   /api/courses                     { schoolId, name } -> Course (centers only).
+//   POST   /api/class-groups                { courseId, name, teacherId, timings } ; teacher + timings REQUIRED.
+//   PATCH  /api/class-groups/:id            Edit timings/teacher (REQUIRED on the resulting row).
+//   GET    /api/centers/:id/structure       Courses -> groups -> learner counts for the center view.
+function registerCenterStructure(app) {
+  // Serialize a Class_Group (ClassLevel row) with its teacher name + learner count.
+  async function groupView(env, g) {
+    const teacher = g.teacherId
+      ? await one(env.DB, 'SELECT id, fullName FROM Person WHERE id = ?', [g.teacherId])
+      : null;
+    const lc = await one(env.DB, 'SELECT COUNT(*) AS n FROM Student WHERE classId = ?', [g.id]);
+    return {
+      id: g.id,
+      courseId: g.courseId,
+      name: g.name,
+      teacherId: g.teacherId,
+      teacherName: teacher?.fullName || null,
+      timings: g.timeSlot ?? null,
+      schedule: g.schedule ?? null,
+      learnerCount: Number(lc?.n ?? 0),
+    };
+  }
+
+  // Build the full center structure: courses -> groups (+ teacher, learner
+  // count) -> and the center's total learner count (Req 4.6).
+  async function centerStructure(env, schoolId) {
+    const courses = await all(env.DB, 'SELECT * FROM Course WHERE schoolId = ? AND active = 1 ORDER BY "order" ASC, name ASC', [schoolId]);
+    const out = [];
+    for (const course of courses) {
+      const groups = await all(env.DB, 'SELECT * FROM ClassLevel WHERE courseId = ? AND active = 1 ORDER BY "order" ASC, name ASC', [course.id]);
+      const groupViews = [];
+      for (const g of groups) groupViews.push(await groupView(env, g));
+      out.push({
+        id: course.id,
+        name: course.name,
+        order: course.order,
+        groups: groupViews,
+        learnerCount: groupViews.reduce((a, gv) => a + gv.learnerCount, 0),
+      });
+    }
+    const total = out.reduce((a, co) => a + co.learnerCount, 0);
+    return { schoolId, courses: out, learnerCount: total };
+  }
+
+  // ── Courses ──────────────────────────────────────────────────────────────
+  app.get('/api/courses', requireAuth(), async (c) => {
+    const schoolId = c.req.query('schoolId');
+    if (!schoolId) return c.json({ error: 'schoolId required' }, 400);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const struct = await centerStructure(c.env, schoolId);
+    return c.json(struct.courses);
+  });
+
+  app.post('/api/courses', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.schoolId || !b.name) return c.json({ error: 'schoolId and name are required' }, 400);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, b.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    if (!(await schoolIsCenter(c.env, b.schoolId))) return c.json({ error: 'Courses are for education centers, not schools.' }, 400);
+    const id = uuid();
+    await insert(c.env.DB, 'Course', {
+      id, schoolId: b.schoolId, name: String(b.name).trim(),
+      order: b.order ?? 0, active: 1, createdAt: nowIso(),
+    });
+    return c.json(await one(c.env.DB, 'SELECT * FROM Course WHERE id = ?', [id]), 201);
+  });
+
+  // ── Class_Groups (ClassLevel rows tagged with a courseId) ─────────────────
+  app.post('/api/class-groups', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.courseId || !b.name) return c.json({ error: 'courseId and name are required' }, 400);
+    const course = await one(c.env.DB, 'SELECT * FROM Course WHERE id = ?', [b.courseId]);
+    if (!course) return c.json({ error: 'Course not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, course.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    // Req 4.3, 4.5: a Class_Group REQUIRES both an assigned teacher and
+    // predefined timings before it can be saved.
+    const v = validateClassGroup(b);
+    if (!v.ok) return c.json({ error: v.error }, 400);
+    const id = uuid();
+    await insert(c.env.DB, 'ClassLevel', {
+      id, name: String(b.name).trim(), stage: b.stage || null,
+      order: b.order ?? 0, active: 1,
+      schoolId: course.schoolId, teacherId: v.teacherId,
+      courseId: course.id,
+      timeSlot: v.timings,
+      schedule: normalizeTimings(b.schedule),
+      createdAt: nowIso(),
+    });
+    return c.json(await groupView(c.env, await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id])), 201);
+  });
+
+  app.patch('/api/class-groups/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const id = c.req.param('id');
+    const g = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]);
+    if (!g || g.courseId == null) return c.json({ error: 'Class group not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, g.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const b = await c.req.json();
+    // The resulting row must still satisfy the teacher + timings requirement
+    // (Req 4.3): merge the patch over the current row, then validate.
+    const merged = {
+      teacherId: b.teacherId !== undefined ? b.teacherId : g.teacherId,
+      timings: b.timings !== undefined ? b.timings : (b.timeSlot !== undefined ? b.timeSlot : g.timeSlot),
+    };
+    const v = validateClassGroup(merged);
+    if (!v.ok) return c.json({ error: v.error }, 400);
+    const data = { teacherId: v.teacherId, timeSlot: v.timings };
+    if (b.name !== undefined) data.name = String(b.name).trim();
+    if (b.schedule !== undefined) data.schedule = normalizeTimings(b.schedule);
+    if (b.order !== undefined) data.order = b.order;
+    await update(c.env.DB, 'ClassLevel', id, data);
+    return c.json(await groupView(c.env, await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id])));
+  });
+
+  // ── Center structure view (courses -> groups -> learner counts) ───────────
+  app.get('/api/centers/:id/structure', requireAuth(), async (c) => {
+    const schoolId = c.req.param('id');
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    return c.json(await centerStructure(c.env, schoolId));
+  });
+}
+
+export function registerAcademics(app) {
+  registerCenterStructure(app);
+
+  // ═══════════ SUBJECTS (catalog per school) ═══════════
+  app.get('/api/subjects', requireAuth(), async (c) => {
+    const schoolId = c.req.query('schoolId');
+    if (!schoolId) return c.json({ error: 'schoolId required' }, 400);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const rows = await all(c.env.DB, 'SELECT * FROM Subject WHERE schoolId = ? AND active = 1 ORDER BY name ASC', [schoolId]);
+    return c.json(rows);
+  });
+
+  app.post('/api/subjects', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.schoolId || !b.name) return c.json({ error: 'schoolId and name are required' }, 400);
+    if (await schoolIsCenter(c.env, b.schoolId)) return c.json({ error: 'Subjects are for schools, not education centers.' }, 400);
+    const id = uuid();
+    await insert(c.env.DB, 'Subject', {
+      id, schoolId: b.schoolId, name: b.name,
+      scaleType: b.scaleType || 'percent', maxScore: b.maxScore ?? 100,
+      passThreshold: b.passThreshold ?? 50,
+      letterBands: b.letterBands ? (typeof b.letterBands === 'string' ? b.letterBands : JSON.stringify(b.letterBands)) : null,
+      affectsPromotion: b.affectsPromotion === false ? 0 : 1,
+      weight: b.weight ?? 1, active: 1, createdAt: nowIso(),
+    });
+    return c.json(await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [id]), 201);
+  });
+
+  app.patch('/api/subjects/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const id = c.req.param('id'); const b = { ...(await c.req.json()) };
+    if (b.letterBands && typeof b.letterBands !== 'string') b.letterBands = JSON.stringify(b.letterBands);
+    if (b.affectsPromotion !== undefined) b.affectsPromotion = b.affectsPromotion ? 1 : 0;
+    delete b.id; delete b.schoolId;
+    await update(c.env.DB, 'Subject', id, b);
+    return c.json(await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [id]));
+  });
+
+  app.delete('/api/subjects/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    // soft-delete so historical marks keep their subject reference
+    await update(c.env.DB, 'Subject', c.req.param('id'), { active: 0 });
+    return c.body(null, 204);
+  });
+
+  // ═══════════ CLASS-SUBJECTS (attach subject to a class grade) ═══════════
+  // Returns the effective config merged from subject defaults + class overrides.
+  app.get('/api/class-subjects', requireAuth(), async (c) => {
+    const classId = c.req.query('classId');
+    if (!classId) return c.json({ error: 'classId required' }, 400);
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
+    if (!cls) return c.json({ error: 'Class not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const rows = await all(c.env.DB, 'SELECT * FROM ClassSubject WHERE classId = ?', [classId]);
+    const out = [];
+    for (const cs of rows) {
+      const subj = await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
+      if (!subj) continue;
+      // Linked curriculum document (from the curriculum library), if any.
+      const curriculum = cs.curriculumId
+        ? await one(c.env.DB, 'SELECT id, title, fileUrl FROM Curriculum WHERE id = ?', [cs.curriculumId])
+        : null;
+      out.push({ ...cs, subjectName: subj.name, subject: subj, curriculum, effective: effective(cs, subj) });
+    }
+    out.sort((a, b2) => a.subjectName.localeCompare(b2.subjectName));
+    return c.json(out);
+  });
+
+  app.post('/api/class-subjects', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.classId || !b.subjectId) return c.json({ error: 'classId and subjectId are required' }, 400);
+    const exists = await one(c.env.DB, 'SELECT id FROM ClassSubject WHERE classId = ? AND subjectId = ?', [b.classId, b.subjectId]);
+    if (exists) return c.json({ error: 'That subject is already attached to this class.' }, 409);
+    const id = uuid();
+    await insert(c.env.DB, 'ClassSubject', {
+      id, classId: b.classId, subjectId: b.subjectId,
+      scaleType: b.scaleType || null,
+      maxScore: b.maxScore ?? null,
+      curriculumId: b.curriculumId || null,
+      passThreshold: b.passThreshold ?? null,
+      affectsPromotion: b.affectsPromotion === undefined || b.affectsPromotion === null ? null : (b.affectsPromotion ? 1 : 0),
+      weight: b.weight ?? null,
+      letterBands: b.letterBands ? (typeof b.letterBands === 'string' ? b.letterBands : JSON.stringify(b.letterBands)) : null,
+      createdAt: nowIso(),
+    });
+    return c.json(await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [id]), 201);
+  });
+
+  app.patch('/api/class-subjects/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const id = c.req.param('id'); const b = { ...(await c.req.json()) };
+    if (b.letterBands && typeof b.letterBands !== 'string') b.letterBands = JSON.stringify(b.letterBands);
+    if (b.affectsPromotion !== undefined && b.affectsPromotion !== null) b.affectsPromotion = b.affectsPromotion ? 1 : 0;
+    delete b.id; delete b.classId; delete b.subjectId;
+    await update(c.env.DB, 'ClassSubject', id, b);
+    return c.json(await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [id]));
+  });
+
+  app.delete('/api/class-subjects/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    await del(c.env.DB, 'ClassSubject', c.req.param('id'));
+    return c.body(null, 204);
+  });
+
+  // ═══════════ CLASS-SUBJECT TEACHERS (who teaches each subject in a class) ═══════════
+  // A teacher can teach several subjects; a subject can have several teachers.
+  app.get('/api/class-subject-teachers', requireAuth(), async (c) => {
+    const classSubjectId = c.req.query('classSubjectId');
+    if (!classSubjectId) return c.json({ error: 'classSubjectId required' }, 400);
+    const rows = await all(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE classSubjectId = ?', [classSubjectId]);
+    for (const r of rows) { const p = await one(c.env.DB, 'SELECT id, fullName FROM Person WHERE id = ?', [r.teacherId]); r.teacherName = p?.fullName || null; }
+    return c.json(rows);
+  });
+
+  app.post('/api/class-subject-teachers', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.classSubjectId || !b.teacherId) return c.json({ error: 'classSubjectId and teacherId required' }, 400);
+    const exists = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [b.classSubjectId, b.teacherId]);
+    if (exists) return c.json({ error: 'That teacher is already assigned to this subject.' }, 409);
+    const id = uuid();
+    await insert(c.env.DB, 'ClassSubjectTeacher', { id, classSubjectId: b.classSubjectId, teacherId: b.teacherId, createdAt: nowIso() });
+    return c.json(await one(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE id = ?', [id]), 201);
+  });
+
+  app.delete('/api/class-subject-teachers/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    await del(c.env.DB, 'ClassSubjectTeacher', c.req.param('id'));
+    return c.body(null, 204);
+  });
+
+  // ═══════════ GRADE COMPONENTS (per ClassSubject: exam, quizzes, ...) ═══════════
+  app.get('/api/grade-components', requireAuth(), async (c) => {
+    const classSubjectId = c.req.query('classSubjectId');
+    if (!classSubjectId) return c.json({ error: 'classSubjectId required' }, 400);
+    const cs = await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [classSubjectId]);
+    if (!cs) return c.json({ error: 'Not found' }, 404);
+    const comps = await all(c.env.DB, 'SELECT * FROM GradeComponent WHERE classSubjectId = ? ORDER BY "order" ASC, createdAt ASC', [classSubjectId]);
+    return c.json({ weightMode: cs.weightMode || 'percent', components: comps });
+  });
+
+  // Set the weighting mode for a class-subject ('percent' | 'points').
+  app.patch('/api/class-subjects/:id/weight-mode', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    const mode = b.weightMode === 'points' ? 'points' : 'percent';
+    await update(c.env.DB, 'ClassSubject', c.req.param('id'), { weightMode: mode });
+    return c.json({ weightMode: mode });
+  });
+
+  app.post('/api/grade-components', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.classSubjectId || !b.name) return c.json({ error: 'classSubjectId and name required' }, 400);
+    // In percent mode, component weights may not exceed 100 in total.
+    const csRow = await one(c.env.DB, 'SELECT weightMode FROM ClassSubject WHERE id = ?', [b.classSubjectId]);
+    if ((csRow?.weightMode || 'percent') === 'percent') {
+      const cur = (await one(c.env.DB, 'SELECT COALESCE(SUM(weight),0) AS t FROM GradeComponent WHERE classSubjectId = ?', [b.classSubjectId]))?.t || 0;
+      const nw = Number(b.weight ?? 0);
+      if (cur + nw > 100.001) return c.json({ error: `Percent weights can't exceed 100% (current ${cur}% + ${nw}% = ${cur + nw}%). Switch to Points mode or lower the weight.` }, 400);
+    }
+    const id = uuid();
+    await insert(c.env.DB, 'GradeComponent', {
+      id, classSubjectId: b.classSubjectId, name: b.name,
+      weight: Number(b.weight ?? 0), maxScore: Number(b.maxScore ?? 100),
+      entryMode: ['average', 'best', 'latest'].includes(b.entryMode) ? b.entryMode : 'average',
+      bestN: b.bestN != null ? Number(b.bestN) : null,
+      order: b.order ?? 0, createdAt: nowIso(),
+    });
+    return c.json(await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [id]), 201);
+  });
+
+  app.patch('/api/grade-components/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = { ...(await c.req.json()) }; delete b.id; delete b.classSubjectId;
+    if (b.entryMode && !['average', 'best', 'latest'].includes(b.entryMode)) delete b.entryMode;
+    // Percent-mode weight cap (excluding this component's own current weight).
+    if (b.weight != null) {
+      const gc = await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [c.req.param('id')]);
+      if (gc) {
+        const csRow = await one(c.env.DB, 'SELECT weightMode FROM ClassSubject WHERE id = ?', [gc.classSubjectId]);
+        if ((csRow?.weightMode || 'percent') === 'percent') {
+          const others = (await one(c.env.DB, 'SELECT COALESCE(SUM(weight),0) AS t FROM GradeComponent WHERE classSubjectId = ? AND id != ?', [gc.classSubjectId, gc.id]))?.t || 0;
+          if (others + Number(b.weight) > 100.001) return c.json({ error: `Percent weights can't exceed 100% (others ${others}% + ${b.weight}%).` }, 400);
+        }
+      }
+    }
+    await update(c.env.DB, 'GradeComponent', c.req.param('id'), b);
+    return c.json(await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [c.req.param('id')]));
+  });
+
+  app.delete('/api/grade-components/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const id = c.req.param('id');
+    for (const mi of await all(c.env.DB, 'SELECT id FROM MarkItem WHERE componentId = ?', [id])) await del(c.env.DB, 'MarkItem', mi.id);
+    await del(c.env.DB, 'GradeComponent', id);
+    return c.body(null, 204);
+  });
+
+  // ═══════════ SCHOOL YEARS + SEMESTERS ═══════════
+  app.get('/api/school-years', requireAuth(), async (c) => {
+    const schoolId = c.req.query('schoolId');
+    if (!schoolId) return c.json({ error: 'schoolId required' }, 400);
+    const years = await all(c.env.DB, 'SELECT * FROM SchoolYear WHERE schoolId = ? ORDER BY startDate DESC, name DESC', [schoolId]);
+    for (const y of years) y.semesters = await all(c.env.DB, 'SELECT * FROM Semester WHERE schoolYearId = ? ORDER BY "order" ASC', [y.id]);
+    return c.json(years);
+  });
+
+  app.post('/api/school-years', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.schoolId || !b.name) return c.json({ error: 'schoolId and name required' }, 400);
+    const id = uuid();
+    await insert(c.env.DB, 'SchoolYear', { id, schoolId: b.schoolId, name: b.name, startDate: b.startDate || null, endDate: b.endDate || null, active: b.active === false ? 0 : 1, createdAt: nowIso() });
+    // optional: create semesters inline
+    if (Array.isArray(b.semesters)) {
+      let o = 1;
+      for (const sm of b.semesters) await insert(c.env.DB, 'Semester', { id: uuid(), schoolYearId: id, name: sm.name || `Semester ${o}`, order: sm.order ?? o++, startDate: sm.startDate || null, endDate: sm.endDate || null, createdAt: nowIso() });
+    }
+    const y = await one(c.env.DB, 'SELECT * FROM SchoolYear WHERE id = ?', [id]);
+    y.semesters = await all(c.env.DB, 'SELECT * FROM Semester WHERE schoolYearId = ? ORDER BY "order" ASC', [id]);
+    return c.json(y, 201);
+  });
+
+  app.post('/api/semesters', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.schoolYearId || !b.name) return c.json({ error: 'schoolYearId and name required' }, 400);
+    const id = uuid();
+    await insert(c.env.DB, 'Semester', { id, schoolYearId: b.schoolYearId, name: b.name, order: b.order ?? 1, startDate: b.startDate || null, endDate: b.endDate || null, createdAt: nowIso() });
+    return c.json(await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [id]), 201);
+  });
+
+  app.delete('/api/semesters/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    await del(c.env.DB, 'Semester', c.req.param('id'));
+    return c.body(null, 204);
+  });
+  app.delete('/api/school-years/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const id = c.req.param('id');
+    for (const sm of await all(c.env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [id])) await del(c.env.DB, 'Semester', sm.id);
+    await del(c.env.DB, 'SchoolYear', id);
+    return c.body(null, 204);
+  });
+
+  registerMarks(app);
+  registerComponentMarks(app);
+  registerPromotion(app);
+  registerGradeReports(app);
+}
+
+// ═══════════ MARKS ═══════════
+function registerMarks(app) {
+  // Roster: learners of a class + their marks for (semester) across the class's subjects.
+  app.get('/api/marks/roster', requireAuth(), async (c) => {
+    const classId = c.req.query('classId'); const semesterId = c.req.query('semesterId');
+    if (!classId || !semesterId) return c.json({ error: 'classId and semesterId required' }, 400);
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
+    if (!cls) return c.json({ error: 'Class not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+
+    const csRows = await all(c.env.DB, 'SELECT * FROM ClassSubject WHERE classId = ?', [classId]);
+    const subjects = [];
+    for (const cs of csRows) {
+      const subj = await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
+      if (subj && subj.active) {
+        const comps = await all(c.env.DB, 'SELECT id, name FROM GradeComponent WHERE classSubjectId = ? ORDER BY "order" ASC, createdAt ASC', [cs.id]);
+        subjects.push({ classSubjectId: cs.id, name: subj.name, subject: subj, effective: effective(cs, subj), weightMode: cs.weightMode || 'percent', components: comps });
+      }
+    }
+    subjects.sort((a, b) => a.name.localeCompare(b.name));
+    const students = await all(c.env.DB, 'SELECT id AS studentId, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+    const marks = await all(c.env.DB, 'SELECT * FROM Mark WHERE classId = ? AND semesterId = ?', [classId, semesterId]);
+    const byKey = {}; for (const m of marks) byKey[`${m.studentId}:${m.classSubjectId}`] = m;
+    const rows = students.map((st) => ({
+      ...st,
+      marks: subjects.map((su) => {
+        const m = byKey[`${st.studentId}:${su.classSubjectId}`];
+        return { classSubjectId: su.classSubjectId, score: m?.score ?? null, pct: m?.pct ?? null, letter: m?.letter ?? null, passed: m?.passed ?? null };
+      }),
+    }));
+    return c.json({ classId, semesterId, subjects, students: rows });
+  });
+
+  // Bulk upsert marks: { classId, semesterId, marks:[{studentId, classSubjectId, score}] }
+  app.post('/api/marks', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    const { classId, semesterId, marks } = b;
+    if (!classId || !semesterId || !Array.isArray(marks)) return c.json({ error: 'classId, semesterId and marks[] required' }, 400);
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
+    if (!cls) return c.json({ error: 'Class not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+
+    // A plain teacher (not admin/resident/priest) may only enter marks for the
+    // subjects they are assigned to teach in this class. Staff roles bypass this.
+    const roles = rolesOf(c.get('user'));
+    const isStaff = roles.some((r) => ['admin', 'resident', 'priest'].includes(r));
+    let allowedCs = null;
+    if (!isStaff) {
+      const rows = await all(c.env.DB,
+        `SELECT cst.classSubjectId FROM ClassSubjectTeacher cst
+         JOIN ClassSubject cs ON cs.id = cst.classSubjectId
+         WHERE cst.teacherId = ? AND cs.classId = ?`,
+        [c.get('user').id, classId]);
+      allowedCs = new Set(rows.map((r) => r.classSubjectId));
+    }
+
+    // cache effective config per classSubjectId
+    const effCache = {};
+    async function effFor(csId) {
+      if (effCache[csId]) return effCache[csId];
+      const cs = await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [csId]);
+      if (!cs || cs.classId !== classId) return null;
+      const subj = await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
+      if (!subj) return null;
+      return (effCache[csId] = effective(cs, subj));
+    }
+
+    // Subjects that use grade components are computed from entries — reject a
+    // direct single-score save for those.
+    const compCache = {};
+    async function hasComponents(csId) {
+      if (compCache[csId] !== undefined) return compCache[csId];
+      const n = (await one(c.env.DB, 'SELECT COUNT(*) AS n FROM GradeComponent WHERE classSubjectId = ?', [csId])).n || 0;
+      return (compCache[csId] = n > 0);
+    }
+
+    let saved = 0;
+    for (const m of marks) {
+      if (!m.studentId || !m.classSubjectId) continue;
+      if (allowedCs && !allowedCs.has(m.classSubjectId)) {
+        return c.json({ error: 'You can only enter marks for subjects you teach.' }, 403);
+      }
+      if (await hasComponents(m.classSubjectId)) {
+        return c.json({ error: 'This subject uses grade components — enter marks via its components, not a single score.' }, 400);
+      }
+      const eff = await effFor(m.classSubjectId);
+      if (!eff) return c.json({ error: `Subject not attached to this class: ${m.classSubjectId}` }, 400);
+      const { pct, letter, passed } = normalize(m.score, eff);
+      const existing = await one(c.env.DB, 'SELECT id FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId = ?', [m.studentId, m.classSubjectId, semesterId]);
+      const data = { schoolId: cls.schoolId, classId, classSubjectId: m.classSubjectId, studentId: m.studentId, semesterId, score: (m.score === '' || m.score == null) ? null : (eff.scaleType === 'letter' ? null : Number(m.score)), pct, letter, passed, enteredById: c.get('user').id, enteredAt: nowIso() };
+      if (eff.scaleType === 'letter') data.score = null, data.letter = letter;
+      if (existing) await update(c.env.DB, 'Mark', existing.id, data);
+      else await insert(c.env.DB, 'Mark', { id: uuid(), ...data });
+      saved++;
+    }
+    return c.json({ saved });
+  });
+}
+
+// ═══════════ ACCUMULATIVE % + PROMOTION ═══════════
+// Weighted accumulative % for a student across a year's semesters.
+// Exported so the platform-enhancements-v2 promotions flow (promotions.js,
+// §13) can reuse the exact same marks→outcome derivation.
+export async function computeAccumulative(env, studentId, classId, schoolYearId) {
+  const sems = await all(env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [schoolYearId]);
+  const semIds = sems.map((s) => s.id);
+  if (!semIds.length) return { pct: null, perSubject: [], blockers: [] };
+  const csRows = await all(env.DB, 'SELECT * FROM ClassSubject WHERE classId = ?', [classId]);
+  const perSubject = []; const blockers = [];
+  let wSum = 0, wPct = 0;
+  for (const cs of csRows) {
+    const subj = await one(env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
+    if (!subj) continue;
+    const eff = effective(cs, subj);
+    const ph = semIds.map(() => '?').join(',');
+    const marks = await all(env.DB, `SELECT pct, passed FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId IN (${ph}) AND pct IS NOT NULL`, [studentId, cs.id, ...semIds]);
+    if (!marks.length) { perSubject.push({ subject: subj.name, pct: null, passed: null, affectsPromotion: eff.affectsPromotion, weight: eff.weight }); continue; }
+    const avgPct = marks.reduce((a, m) => a + Number(m.pct), 0) / marks.length;
+    // subject passes the year if its average pct meets the threshold on the % scale
+    const threshPct = eff.scaleType === 'percent' ? eff.passThreshold
+      : eff.scaleType === 'points' ? (eff.maxScore > 0 ? (eff.passThreshold / eff.maxScore) * 100 : 50)
+      : eff.passThreshold; // letter threshold already on % scale
+    const passed = avgPct >= threshPct ? 1 : 0;
+    perSubject.push({ subject: subj.name, pct: Math.round(avgPct * 100) / 100, passed, affectsPromotion: eff.affectsPromotion, weight: eff.weight });
+    wSum += eff.weight; wPct += eff.weight * avgPct;
+    if (!passed && eff.affectsPromotion) blockers.push(subj.name);
+  }
+  return { pct: wSum > 0 ? Math.round((wPct / wSum) * 100) / 100 : null, perSubject, blockers };
+}
+
+// ═══════════ GRADE COMPONENTS: entries + roll-up into the cached Mark ═══════════
+// Component score (0..100%) from its entries, per entryMode.
+function componentPct(comp, items) {
+  const vals = items.filter((x) => x.score != null && x.score !== '').map((x) => (comp.maxScore > 0 ? (Number(x.score) / comp.maxScore) * 100 : 0));
+  if (!vals.length) return null;
+  let picked = vals;
+  if (comp.entryMode === 'latest') picked = [vals[vals.length - 1]];
+  else if (comp.entryMode === 'best') { const n = Math.max(1, Number(comp.bestN || 1)); picked = [...vals].sort((a, b) => b - a).slice(0, n); }
+  const avg = picked.reduce((a, b) => a + b, 0) / picked.length;
+  return Math.max(0, Math.min(100, avg));
+}
+
+// Recompute a student's subject % for a semester from its components, and
+// write it into the cached Mark row (so reports/promotion stay unchanged).
+async function recomputeSubjectMark(env, classSubjectId, studentId, semesterId, userId) {
+  const cs = await one(env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [classSubjectId]);
+  if (!cs) return;
+  const subj = await one(env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
+  const eff = effective(cs, subj);
+  const comps = await all(env.DB, 'SELECT * FROM GradeComponent WHERE classSubjectId = ?', [classSubjectId]);
+  if (!comps.length) return; // no components → single-score Mark is managed elsewhere
+  const mode = cs.weightMode || 'percent';
+  let finalPct = null;
+  if (mode === 'points') {
+    let earned = 0, max = 0;
+    for (const comp of comps) {
+      const items = await all(env.DB, 'SELECT * FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ? ORDER BY createdAt ASC', [comp.id, studentId, semesterId]);
+      const cp = componentPct(comp, items);
+      if (cp == null) continue;            // ungraded component contributes nothing yet
+      earned += (cp / 100) * Number(comp.weight);
+      max += Number(comp.weight);
+    }
+    finalPct = max > 0 ? (earned / max) * 100 : null;
+  } else {
+    let wSum = 0, wAcc = 0;
+    for (const comp of comps) {
+      const items = await all(env.DB, 'SELECT * FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ? ORDER BY createdAt ASC', [comp.id, studentId, semesterId]);
+      const cp = componentPct(comp, items);
+      if (cp == null) continue;
+      wSum += Number(comp.weight); wAcc += Number(comp.weight) * cp;
+    }
+    finalPct = wSum > 0 ? wAcc / wSum : null;
+  }
+  if (finalPct == null) return;
+  finalPct = Math.round(finalPct * 100) / 100;
+  // pass judged on the subject's effective threshold, normalized to %
+  const threshPct = eff.scaleType === 'percent' ? eff.passThreshold
+    : eff.scaleType === 'points' ? (eff.maxScore > 0 ? (eff.passThreshold / eff.maxScore) * 100 : 50)
+    : eff.passThreshold;
+  const passed = finalPct >= threshPct ? 1 : 0;
+  const existing = await one(env.DB, 'SELECT id FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId = ?', [studentId, classSubjectId, semesterId]);
+  const data = { schoolId: cs ? (await one(env.DB, 'SELECT schoolId FROM ClassLevel WHERE id = ?', [cs.classId]))?.schoolId : null, classId: cs.classId, classSubjectId, studentId, semesterId, score: null, pct: finalPct, letter: null, passed, enteredById: userId, enteredAt: nowIso() };
+  if (existing) await update(env.DB, 'Mark', existing.id, data);
+  else await insert(env.DB, 'Mark', { id: uuid(), ...data });
+}
+
+function registerComponentMarks(app) {
+  // Roster for component-based entry: students × this component's entries for a semester.
+  app.get('/api/component-marks/roster', requireAuth(), async (c) => {
+    const componentId = c.req.query('componentId'); const semesterId = c.req.query('semesterId');
+    if (!componentId || !semesterId) return c.json({ error: 'componentId and semesterId required' }, 400);
+    const comp = await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [componentId]);
+    if (!comp) return c.json({ error: 'Component not found' }, 404);
+    const cs = await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [comp.classSubjectId]);
+    const scope = await resolveScope(c.env, c.get('user'));
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [cs.classId]);
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const students = await all(c.env.DB, 'SELECT id AS studentId, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [cls.classId]);
+    const rows = [];
+    for (const st of students) {
+      const items = await all(c.env.DB, 'SELECT id, label, score FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ? ORDER BY createdAt ASC', [componentId, st.studentId, semesterId]);
+      rows.push({ ...st, items, computedPct: componentPct(comp, items) });
+    }
+    return c.json({ component: comp, students: rows });
+  });
+
+  // Add one entry (e.g. "Quiz 2") for a student in a component.
+  app.post('/api/component-marks', requireAuth(), async (c) => {
+    const user = c.get('user');
+    if (!has(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.componentId || !b.studentId || !b.semesterId) return c.json({ error: 'componentId, studentId, semesterId required' }, 400);
+    const comp = await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [b.componentId]);
+    if (!comp) return c.json({ error: 'Component not found' }, 404);
+    const cs = await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [comp.classSubjectId]);
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [cs.classId]);
+    const scope = await resolveScope(c.env, user);
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    // teacher gating: non-staff must teach this class-subject
+    const roles = rolesOf(user);
+    if (!roles.some((r) => ['admin', 'resident', 'priest'].includes(r))) {
+      const t = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [comp.classSubjectId, user.id]);
+      if (!t) return c.json({ error: 'You can only enter marks for subjects you teach.' }, 403);
+    }
+    const id = uuid();
+    await insert(c.env.DB, 'MarkItem', { id, componentId: b.componentId, studentId: b.studentId, semesterId: b.semesterId, label: b.label || null, score: (b.score === '' || b.score == null) ? null : Number(b.score), enteredById: user.id, enteredAt: nowIso(), createdAt: nowIso() });
+    await recomputeSubjectMark(c.env, comp.classSubjectId, b.studentId, b.semesterId, user.id);
+    return c.json(await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [id]), 201);
+  });
+
+  // Update or delete one entry.
+  app.patch('/api/component-marks/:id', requireAuth(), async (c) => {
+    const user = c.get('user');
+    if (!has(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
+    const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
+    if (!mi) return c.json({ error: 'Not found' }, 404);
+    const b = await c.req.json();
+    const data = {};
+    if ('score' in b) data.score = (b.score === '' || b.score == null) ? null : Number(b.score);
+    if ('label' in b) data.label = b.label || null;
+    await update(c.env.DB, 'MarkItem', mi.id, data);
+    const comp = await one(c.env.DB, 'SELECT classSubjectId FROM GradeComponent WHERE id = ?', [mi.componentId]);
+    await recomputeSubjectMark(c.env, comp.classSubjectId, mi.studentId, mi.semesterId, user.id);
+    return c.json(await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [mi.id]));
+  });
+
+  app.delete('/api/component-marks/:id', requireAuth(), async (c) => {
+    const user = c.get('user');
+    if (!has(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
+    const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
+    if (!mi) return c.body(null, 204);
+    const comp = await one(c.env.DB, 'SELECT classSubjectId FROM GradeComponent WHERE id = ?', [mi.componentId]);
+    await del(c.env.DB, 'MarkItem', mi.id);
+    await recomputeSubjectMark(c.env, comp.classSubjectId, mi.studentId, mi.semesterId, user.id);
+    return c.body(null, 204);
+  });
+}
+
+function registerPromotion(app) {
+  // Preview promotion decisions for a class in a school year (no writes).
+  app.get('/api/promotion/preview', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_VIEW_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
+    const classId = c.req.query('classId'); const schoolYearId = c.req.query('schoolYearId');
+    if (!classId || !schoolYearId) return c.json({ error: 'classId and schoolYearId required' }, 400);
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
+    if (!cls) return c.json({ error: 'Class not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const nextClass = cls.level != null ? await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE schoolId = ? AND level = ?', [cls.schoolId, cls.level + 1]) : null;
+    const students = await all(c.env.DB, 'SELECT id, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+    const rows = [];
+    for (const st of students) {
+      const acc = await computeAccumulative(c.env, st.id, classId, schoolYearId);
+      rows.push({ studentId: st.id, fullName: st.fullName, accumulativePct: acc.pct, blockers: acc.blockers, decision: acc.blockers.length ? 'hold' : 'promote', perSubject: acc.perSubject });
+    }
+    return c.json({ classId, schoolYearId, nextClass: nextClass ? { id: nextClass.id, name: nextClass.name } : null, students: rows });
+  });
+
+  // Commit: auto-promote the clear passes; failures recorded as 'hold' for manual decision.
+  app.post('/api/promotion/run', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), ['admin', 'team_member'])) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    const { classId, schoolYearId, apply } = b;
+    if (!classId || !schoolYearId) return c.json({ error: 'classId and schoolYearId required' }, 400);
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
+    if (!cls) return c.json({ error: 'Class not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const nextClass = cls.level != null ? await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE schoolId = ? AND level = ?', [cls.schoolId, cls.level + 1]) : null;
+    const students = await all(c.env.DB, 'SELECT id, fullName FROM Student WHERE classId = ?', [classId]);
+    let promoted = 0, held = 0;
+    for (const st of students) {
+      const acc = await computeAccumulative(c.env, st.id, classId, schoolYearId);
+      const blocked = acc.blockers.length > 0;
+      const status = blocked ? 'failed' : (nextClass ? 'promoted' : 'passed');
+      const existing = await one(c.env.DB, 'SELECT id FROM Enrollment WHERE studentId = ? AND schoolYearId = ?', [st.id, schoolYearId]);
+      const data = { classId, status, accumulativePct: acc.pct, promotedToClassId: (!blocked && nextClass && apply) ? nextClass.id : null, blockedBy: acc.blockers.length ? JSON.stringify(acc.blockers) : null, decidedBy: c.get('user').id, decidedAt: nowIso() };
+      if (existing) await update(c.env.DB, 'Enrollment', existing.id, data);
+      else await insert(c.env.DB, 'Enrollment', { id: uuid(), studentId: st.id, schoolYearId, ...data });
+      // Only move the student record when applying AND not blocked AND there is a next class.
+      if (apply && !blocked && nextClass) { await update(c.env.DB, 'Student', st.id, { classId: nextClass.id }); promoted++; }
+      else if (blocked) held++;
+    }
+    return c.json({ promoted, held, applied: !!apply });
+  });
+
+  // Manual override for a held/failed student (repeat / promote-anyway).
+  app.post('/api/promotion/decide', requireAuth(), async (c) => {
+    const roles = rolesOf(c.get('user'));
+    if (!has(roles, ['admin', 'team_member'])) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    const { studentId, schoolYearId, decision, toClassId, note } = b; // decision: 'promote' | 'repeat'
+    if (!studentId || !schoolYearId || !decision) return c.json({ error: 'studentId, schoolYearId, decision required' }, 400);
+    // "Promote anyway" overrides a held/failed student's decision and is
+    // restricted to admins; team_member may still record a repeat.
+    if (decision === 'promote' && !has(roles, ['admin'])) {
+      return c.json({ error: 'Only an admin can promote a failed student (override).' }, 403);
+    }
+    const en = await one(c.env.DB, 'SELECT * FROM Enrollment WHERE studentId = ? AND schoolYearId = ?', [studentId, schoolYearId]);
+    if (!en) return c.json({ error: 'No enrollment to decide' }, 404);
+    if (decision === 'promote' && toClassId) {
+      await update(c.env.DB, 'Enrollment', en.id, { status: 'promoted', promotedToClassId: toClassId, decidedBy: c.get('user').id, decidedAt: nowIso(), note: note || 'manual promote' });
+      await update(c.env.DB, 'Student', studentId, { classId: toClassId });
+    } else {
+      await update(c.env.DB, 'Enrollment', en.id, { status: 'repeating', decidedBy: c.get('user').id, decidedAt: nowIso(), note: note || 'repeat grade' });
+    }
+    return c.json({ ok: true });
+  });
+
+  // Student academic history (enrollments + per-year accumulative, with blockers).
+  app.get('/api/students/:id/academic-history', requireAuth(), async (c) => {
+    const studentId = c.req.param('id');
+    const st = await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [studentId]);
+    if (!st) return c.json({ error: 'Not found' }, 404);
+    const cls = st.classId ? await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [st.classId]) : null;
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (cls && !canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const enr = await all(c.env.DB, 'SELECT * FROM Enrollment WHERE studentId = ? ORDER BY createdAt DESC', [studentId]);
+    for (const e of enr) {
+      e.blockers = e.blockedBy ? JSON.parse(e.blockedBy) : [];
+      const y = await one(c.env.DB, 'SELECT name FROM SchoolYear WHERE id = ?', [e.schoolYearId]);
+      e.yearName = y?.name || null;
+      const cl = await one(c.env.DB, 'SELECT name FROM ClassLevel WHERE id = ?', [e.classId]);
+      e.className = cl?.name || null;
+    }
+    return c.json({ studentId, enrollments: enr });
+  });
+}
+
+// ═══════════ GRADE REPORTS & ANALYSIS ═══════════
+function registerGradeReports(app) {
+  // Class grade report: all students × subjects for a semester (or whole year
+  // if semesterId omitted), with per-subject pass %, class averages, and each
+  // student's weighted accumulative % + promotion flag.
+  app.get('/api/reports/grades', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_VIEW_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
+    const classId = c.req.query('classId'); const schoolYearId = c.req.query('schoolYearId'); const semesterId = c.req.query('semesterId') || null;
+    if (!classId || !schoolYearId) return c.json({ error: 'classId and schoolYearId required' }, 400);
+    const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
+    if (!cls) return c.json({ error: 'Class not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+
+    const csRows = await all(c.env.DB, 'SELECT * FROM ClassSubject WHERE classId = ?', [classId]);
+    const subjects = [];
+    for (const cs of csRows) { const subj = await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]); if (subj) subjects.push({ classSubjectId: cs.id, name: subj.name, eff: effective(cs, subj) }); }
+    subjects.sort((a, b) => a.name.localeCompare(b.name));
+    // A "points" x/y raw score is meaningful only for numeric scales.
+    // Req 19.2: points/percent → raw x/y (achieved over maximum).
+    // Req 19.3: non-points scales (letter) → native label, no numeric x/y.
+    const isNumericScale = (st) => st === 'points' || st === 'percent';
+
+    const sems = semesterId ? [{ id: semesterId }] : await all(c.env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [schoolYearId]);
+    const semIds = sems.map((s) => s.id);
+    const students = await all(c.env.DB, 'SELECT id, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+
+    const perStudent = [];
+    const subjAgg = subjects.map(() => ({ sumPct: 0, n: 0, pass: 0 }));
+    for (const st of students) {
+      const cells = [];
+      for (let i = 0; i < subjects.length; i++) {
+        const su = subjects[i];
+        let pct = null, passed = null, letter = null;
+        if (semIds.length) {
+          const ph = semIds.map(() => '?').join(',');
+          const ms = await all(c.env.DB, `SELECT pct, passed, letter FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId IN (${ph}) AND pct IS NOT NULL`, [st.id, su.classSubjectId, ...semIds]);
+          if (ms.length) { pct = Math.round((ms.reduce((a, m) => a + Number(m.pct), 0) / ms.length) * 100) / 100; letter = ms[0].letter || null; const th = su.eff.scaleType === 'points' && su.eff.maxScore > 0 ? (su.eff.passThreshold / su.eff.maxScore) * 100 : su.eff.passThreshold; passed = pct >= th ? 1 : 0; subjAgg[i].sumPct += pct; subjAgg[i].n++; if (passed) subjAgg[i].pass++; }
+        }
+        cells.push({ pct, passed, letter, affectsPromotion: su.eff.affectsPromotion });
+      }
+      const acc = await computeAccumulative(c.env, st.id, classId, schoolYearId);
+      perStudent.push({ studentId: st.id, fullName: st.fullName, cells, accumulativePct: acc.pct, blockers: acc.blockers, status: acc.blockers.length ? 'at risk' : 'on track' });
+    }
+    const subjectSummary = subjects.map((su, i) => ({ subject: su.name, avgPct: subjAgg[i].n ? Math.round((subjAgg[i].sumPct / subjAgg[i].n) * 100) / 100 : null, passPct: subjAgg[i].n ? Math.round((subjAgg[i].pass / subjAgg[i].n) * 100) : null, graded: subjAgg[i].n, affectsPromotion: su.eff.affectsPromotion }));
+    const classAvg = perStudent.filter((s) => s.accumulativePct != null);
+    const classAccAvg = classAvg.length ? Math.round((classAvg.reduce((a, s) => a + s.accumulativePct, 0) / classAvg.length) * 100) / 100 : null;
+    return c.json({ classId, class: cls.name, schoolYearId, semesterId, subjects: subjects.map((s) => ({ name: s.name, affectsPromotion: s.eff.affectsPromotion })), perStudent, subjectSummary, classAccumulativeAvg: classAccAvg, atRisk: perStudent.filter((s) => s.blockers.length).length });
+  });
+}
