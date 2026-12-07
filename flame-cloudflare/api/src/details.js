@@ -305,6 +305,8 @@ export function registerDetails(app) {
       kind: 'content', id: a.id, title: a.title || a.caption || 'Activity',
       description: a.summary || a.caption || '', date: a.activityDate || null,
       school: school ? { id: school.id, name: school.name } : null,
+      // Only link to the school page when this user may actually open it (same rule as /details/school/:id).
+      canViewSchool: !!(school && canSchool(scope, school.id)),
       country: country?.name || null,
       scope: a.scope || null,
       images,
@@ -327,6 +329,7 @@ export function registerDetails(app) {
     return c.json({
       kind: 'log', id: a.id, title: a.title || 'Activity', description: a.description || '',
       date: a.sessionDate || null, school: school ? { id: school.id, name: school.name } : null,
+      canViewSchool: !!school, // canSchool() already passed above
       images: photos.map((p) => p.fileUrl), loggedBy,
     });
   });
