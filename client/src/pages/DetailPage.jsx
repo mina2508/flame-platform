@@ -628,6 +628,7 @@ function CountryView({ d, reload }) {
 
 // ── Inline "add to this country" modals (country is pre-filled from context) ──
 function AddInstitutionModal({ country, kind, onClose, onSaved }) {
+  const dial = useDialCode(country?.id);
   const isCenter = kind === 'education_center';
   const [f, setF] = useState({ name: '', city: '', address: '', phone: '', email: '' });
   const [busy, setBusy] = useState(false);
@@ -637,10 +638,12 @@ function AddInstitutionModal({ country, kind, onClose, onSaved }) {
     e.preventDefault();
     if (!f.name.trim()) return toast.error(isCenter ? 'Education center name is required' : 'School name is required');
     setBusy(true);
+    const ph = validatePhone(withDial(f.phone, dial), dial, false);
+    if (!ph.ok) return toast.error(ph.error);
     try {
       await api.post('/schools', {
         name: f.name.trim(), city: f.city || null, address: f.address || null,
-        phone: f.phone || null, email: f.email || null, countryId: country.id, kind,
+        phone: ph.value || null, email: f.email || null, countryId: country.id, kind,
       });
       // Signal open lists/hubs to re-fetch in place (no full page reload).
       emitDataChanged({ url: '/schools', method: 'post' });
@@ -660,7 +663,7 @@ function AddInstitutionModal({ country, kind, onClose, onSaved }) {
           <input className={inp} style={st} placeholder="Address" value={f.address} onChange={(e) => setF({ ...f, address: e.target.value })} />
         </div>
         <div className="flex gap-2">
-          <input className={inp} style={st} placeholder="Phone" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
+          <PhoneField dial={dial} inp={inp} st={st} placeholder="Phone" value={f.phone} onChange={(v) => setF({ ...f, phone: v })} />
           <input className={inp} style={st} type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} />
         </div>
         <div className="flex gap-2 justify-end pt-2">
