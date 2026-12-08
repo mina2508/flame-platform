@@ -354,6 +354,16 @@ function SchoolDetail({ school, isCenter = false }) {
     e.preventDefault();
     if (!assignPersonId) { toast.error('Select a person.'); return; }
     try {
+      const picked = allPeople.find((p) => p.id === assignPersonId);
+      const isTeacher = picked && (picked.position === 'Teacher' || picked.assignedRole === 'Teacher');
+      if (assignRole === 'Teacher' && isTeacher && picked.schoolId && picked.schoolId !== school.id) {
+        // A teacher can work at several schools: add this one, keep the main school.
+        await api.post(`/schools/${school.id}/extra-teachers`, { personId: assignPersonId });
+        setAssignPersonId(''); setAssignRole('Principal');
+        load();
+        toast.success('Teacher added to this school too');
+        return;
+      }
       await api.patch(`/people/${assignPersonId}`, { schoolId: school.id, position: assignRole });
       setAssignPersonId(''); setAssignRole('Principal');
       load();
@@ -367,6 +377,11 @@ function SchoolDetail({ school, isCenter = false }) {
   async function setPersonRole(personId, position) {
     await api.patch(`/people/${personId}`, { position });
     load();
+  }
+  async function removeExtra(personId) {
+    if (await confirmDialog({ title: 'Remove from this school?', message: 'The teacher stays at their main school.', confirmLabel: 'Remove' })) {
+      await api.delete(`/schools/${school.id}/extra-teachers/${personId}`); load();
+    }
   }
   async function removeFromSchool(personId) {
     if (await confirmDialog({ title: 'Remove from school?', message: 'This person will be unassigned from the school.', confirmLabel: 'Remove' })) { await api.patch(`/people/${personId}`, { schoolId: null }); load(); toast.success('Removed from school'); }
@@ -567,8 +582,8 @@ function SchoolDetail({ school, isCenter = false }) {
             {allPeople.map(p => {
               // Mark people who already hold a role, with their current role.
               const hasRole = !!(p.position && p.position !== 'Other');
-              const here = p.schoolId === school.id;
-              const roleLabel = hasRole ? ` — ${p.position}${here ? ' (here)' : (p.schoolId ? ' (another school)' : '')}` : '';
+              const here = p.schoolId === school.id || schoolPeople.some((x) => x.id === p.id);
+              const roleLabel = hasRole ? ` — ${p.position}${here ? ' (here)' : (p.schoolId ? (p.position === 'Teacher' ? ' (another school — can also teach here)' : ' (another school)') : '')}` : '';
               return (
                 <option key={p.id} value={p.id}>
                   {hasRole ? '● ' : ''}{p.fullName}{roleLabel}
@@ -589,10 +604,14 @@ function SchoolDetail({ school, isCenter = false }) {
                 <span className="flex-1 truncate">
                   <strong>{p.fullName}</strong>{p.isPriest && <span className="badge badge-info ml-2">Priest</span>}
                 </span>
+                {p.alsoHere ? (
+                  <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>Teacher · also at another school</span>
+                ) : (
                 <select value={p.position || 'Other'} onChange={e => setPersonRole(p.id, e.target.value)} className="border rounded-lg px-2 py-1 text-xs" style={{ borderColor: 'var(--line)' }}>
                   {SCHOOL_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
                 </select>
-                <button onClick={() => removeFromSchool(p.id)} className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                )}
+                <button onClick={() => (p.alsoHere ? removeExtra(p.id) : removeFromSchool(p.id))} className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
               </div>
             ))}
           </div>

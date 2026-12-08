@@ -498,7 +498,7 @@ app.get('/api/people', async (c) => {
   if (!canPeople) return c.json([]);
   const q = c.req.query();
   const conds = []; const params = [];
-  if (q.schoolId) { conds.push('schoolId = ?'); params.push(q.schoolId); }
+  if (q.schoolId) { conds.push('(schoolId = ? OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?))'); params.push(q.schoolId, q.schoolId); }
   if (q.type) {
     // School roles (Teacher/Principal) may be a person's base `position` OR a
     // role layered on a Resident/Priest via `assignedRole` — match either so a
@@ -530,6 +530,8 @@ app.get('/api/people', async (c) => {
   if (q.light === '1') {
     const rows = await all(c.env.DB, `SELECT id, fullName, available, position, assignedRole, isPriest, schoolId, priestCountryId, email, jobDescription FROM Person${where} ORDER BY fullName ASC`, params);
     const out = boolsAll(rows, ['available', 'isPriest']);
+    // Teachers who also work at this school (their main school is elsewhere).
+    if (q.schoolId) for (const r of out) r.alsoHere = r.schoolId !== q.schoolId;
     // Include account linkage so the Users picker can hide people who already
     // have an account (spec: login-gated-platform §6).
     if (q.withAccount === '1') {
@@ -1087,11 +1089,34 @@ async function eligibleTeachersForSchool(env, school) {
   const rows = await all(env.DB,
     `SELECT id, fullName, position FROM Person
        WHERE (position IN ('Teacher','Worker') AND schoolId = ?)
+          OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?)
           OR (position IN ('Priest','Resident') AND priestCountryId = ?)
        ORDER BY position ASC, fullName ASC`,
-    [school.id, school.countryId || '__none__']);
+    [school.id, school.id, school.countryId || '__none__']);
   return rows;
 }
+// ── A teacher can work at several schools: the main school is Person.schoolId,
+// extra schools are rows in PersonSchool (same country only).
+app.post('/api/schools/:id/extra-teachers', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const schoolId = c.req.param('id');
+  const { personId } = await c.req.json();
+  const person = personId ? await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [personId]) : null;
+  if (!person) return c.json({ error: 'Person not found' }, 404);
+  if (!(person.position === 'Teacher' || person.assignedRole === 'Teacher')) return c.json({ error: 'Only teachers can be added to more than one school.' }, 422);
+  if (person.schoolId === schoolId) return c.json({ error: 'This teacher already works here.' }, 409);
+  if (!person.schoolId) {
+    await update(c.env.DB, 'Person', personId, { schoolId });
+    return c.json({ ok: true, main: true }, 201);
+  }
+  try { await assertSameCountry(c.env, person, schoolId); } catch (e) { return c.json({ error: e.message }, e.status || 409); }
+  await run(c.env.DB, 'INSERT OR IGNORE INTO PersonSchool (id, personId, schoolId, createdAt) VALUES (?, ?, ?, ?)', [uuid(), personId, schoolId, nowIso()]);
+  return c.json({ ok: true }, 201);
+});
+app.delete('/api/schools/:id/extra-teachers/:personId', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  await run(c.env.DB, 'DELETE FROM PersonSchool WHERE schoolId = ? AND personId = ?', [c.req.param('id'), c.req.param('personId')]);
+  return c.body(null, 204);
+});
+
 app.get('/api/schools/:id/eligible-teachers', requireAuth(), async (c) => {
   const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [c.req.param('id')]);
   if (!school) return c.json({ error: 'School not found' }, 404);
@@ -1117,7 +1142,8 @@ app.post('/api/classes/:id/teachers', requireAuth(), requireRole(...CAN_EDIT_CON
   const person = await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [teacherId]);
   if (!person) return c.json({ error: 'Teacher not found' }, 404);
   const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cls.schoolId]);
-  const eligible = (['Teacher', 'Worker'].includes(person.position) && person.schoolId === cls.schoolId)
+  const alsoHere = await one(c.env.DB, 'SELECT id FROM PersonSchool WHERE personId = ? AND schoolId = ?', [teacherId, cls.schoolId]);
+  const eligible = (['Teacher', 'Worker'].includes(person.position) && (person.schoolId === cls.schoolId || !!alsoHere))
     || (['Priest', 'Resident'].includes(person.position) && person.priestCountryId && person.priestCountryId === school?.countryId);
   if (!eligible) return c.json({ error: 'Teacher must be a teacher/worker of this school, or a priest/resident of its country' }, 422);
   await run(c.env.DB, 'INSERT OR IGNORE INTO ClassTeacher (id, classId, teacherId, createdAt) VALUES (?, ?, ?, ?)', [uuid(), classId, teacherId, nowIso()]);
@@ -1153,7 +1179,7 @@ app.get('/api/activities', requireAuth(), async (c) => {
   const q = c.req.query();
   const user = c.get('user'); const roles = rolesOf(user); const scope = await resolveScope(c.env, user);
   const conds = []; const params = [];
-  if (q.schoolId) { conds.push('schoolId = ?'); params.push(q.schoolId); }
+  if (q.schoolId) { conds.push('(schoolId = ? OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?))'); params.push(q.schoolId, q.schoolId); }
   if (q.q) { conds.push('(lower(title) LIKE ? OR lower(caption) LIKE ? OR lower(summary) LIKE ?)'); const t = `%${String(q.q).toLowerCase()}%`; params.push(t, t, t); }
   const where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
   // Fetch candidates then filter per viewer's content-visibility scope.

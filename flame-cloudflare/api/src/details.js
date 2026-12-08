@@ -112,7 +112,16 @@ export function registerDetails(app) {
     const [country, classes, teachers, students, countryStaff, missionRows, ttRows, logRow] = await Promise.all([
       s.countryId ? one(c.env.DB, 'SELECT id, name FROM Country WHERE id = ?', [s.countryId]) : null,
       all(c.env.DB, 'SELECT id, name, stage, teacherId, curriculumId FROM ClassLevel WHERE schoolId = ? ORDER BY "order" ASC', [s.id]),
-      canPeople ? all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE schoolId = ? AND position IN ('Teacher','Worker','Principal') ORDER BY fullName ASC", [s.id]) : [],
+      canPeople ? all(c.env.DB,
+        `SELECT id, fullName, position, NULL AS teachesAs FROM Person WHERE schoolId = ? AND position IN ('Teacher','Worker','Principal')
+         UNION
+         SELECT id, fullName, 'Teacher' AS position, position AS teachesAs FROM Person
+          WHERE NOT (IFNULL(schoolId,'') = ? AND position IN ('Teacher','Worker','Principal')) AND (
+                id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?)
+             OR id IN (SELECT cst.teacherId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId = ?)
+             OR id IN (SELECT ct.teacherId FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE cl.schoolId = ?)
+             OR id IN (SELECT teacherId FROM ClassLevel WHERE schoolId = ? AND teacherId IS NOT NULL))
+         ORDER BY fullName ASC`, [s.id, s.id, s.id, s.id, s.id, s.id]) : [],
       canPeople ? all(c.env.DB, 'SELECT id, fullName, classId FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?) ORDER BY fullName ASC', [s.id]) : [],
       // Priests/residents of this school's country (country-bound staff).
       (canPeople && s.countryId)
