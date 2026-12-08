@@ -76,8 +76,12 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
   useEffect(() => {
     setClasses([]); setTeachers([]);
     if (!schoolId) return;
-    api.get(`/classes?schoolId=${schoolId}`)
-      .then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+    // Centers: load courses with their assigned teachers (teacherIds) so the
+    // Teacher dropdown only offers the course's own teachers.
+    (isCenter
+      ? api.get(`/schools/${schoolId}`).then((r) => r.data?.classes || [])
+      : api.get(`/classes?schoolId=${schoolId}`).then((r) => (Array.isArray(r.data) ? r.data : (r.data?.items || []))))
+      .then(setClasses)
       .catch(() => setClasses([]));
     // Eligible teachers: teacher/worker of this school, or priest/resident of its country.
     api.get(`/schools/${schoolId}/eligible-teachers`)
@@ -85,7 +89,14 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
       .catch(() => setTeachers([]));
     // Reset the editor when the school changes so stale class/teacher ids don't linger.
     setRows([emptyRow()]);
-  }, [schoolId]);
+  }, [schoolId, isCenter]);
+
+  // Teachers offered for a row: a center course → only its assigned teachers.
+  function teachersFor(classId) {
+    if (!isCenter || !classId) return teachers;
+    const ids = new Set(classes.find((c) => c.id === classId)?.teacherIds || []);
+    return teachers.filter((t) => ids.has(t.id));
+  }
 
   function setRow(i, patch) {
     setRows((rs) => rs.map((r, idx) => (idx === i ? { ...r, ...patch } : r)));
@@ -170,7 +181,13 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
           <div key={i} className="flex items-end gap-2 flex-wrap p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">{isCenter ? 'Course' : 'Class Grade'}</span>
-              <select className={inp} style={st} value={r.classId} onChange={(e) => { setRow(i, { classId: e.target.value, subject: '' }); if (!isCenter) ensureSubjects(e.target.value); }}>
+              <select className={inp} style={st} value={r.classId} onChange={(e) => {
+                const cid = e.target.value;
+                const opts = teachersFor(cid);
+                const keep = opts.some((t) => t.id === r.teacherId) ? r.teacherId : (isCenter && opts.length === 1 ? opts[0].id : '');
+                setRow(i, { classId: cid, subject: '', teacherId: keep });
+                if (!isCenter) ensureSubjects(cid);
+              }}>
                 <option value="">Select…</option>
                 {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
               </select>
@@ -234,10 +251,20 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
             </label>
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">Teacher</span>
-              <select className={inp} style={st} value={r.teacherId} onChange={(e) => setRow(i, { teacherId: e.target.value })}>
-                <option value="">Select…</option>
-                {teachers.map((t) => <option key={t.id} value={t.id}>{teacherName(t)}</option>)}
-              </select>
+              {(() => {
+                const opts = teachersFor(r.classId);
+                const noneForCourse = isCenter && r.classId && opts.length === 0;
+                return (
+                  <>
+                    <select className={inp} style={st} value={opts.some((t) => t.id === r.teacherId) ? r.teacherId : ''} disabled={noneForCourse}
+                      onChange={(e) => setRow(i, { teacherId: e.target.value })}>
+                      <option value="">{noneForCourse ? 'No teacher on this course' : 'Select…'}</option>
+                      {opts.map((t) => <option key={t.id} value={t.id}>{teacherName(t)}</option>)}
+                    </select>
+                    {noneForCourse && <span className="text-xs" style={{ color: '#9a5a00' }}>⚠ Assign teachers to this course in Courses first.</span>}
+                  </>
+                );
+              })()}
             </label>
             <button onClick={() => removeRow(i)} className="text-xs" title="Remove row"
               style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 900, paddingBottom: 8 }}>✕</button>
