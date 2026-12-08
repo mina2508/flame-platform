@@ -1,6 +1,8 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "🎓 Also the principal": "🎓 Aussi directeur",
+  "Principal of": "Directeur de",
   "👩‍🏫 Also a teacher": "👩‍🏫 Aussi enseignant",
   "👩‍🏫 Teaching": "👩‍🏫 Enseignement",
   "Teaches at": "Enseigne à",
