@@ -149,6 +149,7 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
               nameHint={form.name}
               cityHint={form.city}
               countryHint={countries.find(c => c.id === form.countryId)?.name || ''}
+              countryCode={countries.find(c => c.id === form.countryId)?.code || ''}
             />
             <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : LBL.save}</button>
           </form>

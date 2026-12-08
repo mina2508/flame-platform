@@ -80,12 +80,15 @@ export function parseCoords(text) {
 
 // Photon (komoot) — a second free OpenStreetMap search that is better at
 // schools, shops and other named places than Nominatim alone.
-async function photon(q) {
+async function photon(q, cc = '') {
   try {
-    const r = await fetch('https://photon.komoot.io/api/?limit=8&q=' + encodeURIComponent(q));
+    // Ask for more when filtering by country, since Photon filters client-side.
+    const r = await fetch('https://photon.komoot.io/api/?limit=' + (cc ? 25 : 8) + '&q=' + encodeURIComponent(q));
     if (!r.ok) return [];
     const d = await r.json();
-    return (d.features || []).map((f) => {
+    return (d.features || [])
+      .filter((f) => !cc || String(f.properties?.countrycode || '').toLowerCase() === cc)
+      .map((f) => {
       const p = f.properties || {};
       const [lon, lat] = f.geometry?.coordinates || [];
       const parts = [p.name, p.street, p.district, p.city, p.state, p.country].filter(Boolean);
@@ -101,7 +104,9 @@ async function photon(q) {
  * - Interactive map: click or drag the pin to the exact spot.
  * - Shows the address of wherever the pin currently is (reverse geocode).
  */
-export default function LocationPicker({ value, onChange, nameHint = '', cityHint = '', countryHint = '' }) {
+export default function LocationPicker({ value, onChange, nameHint = '', cityHint = '', countryHint = '', countryCode = '' }) {
+  // ISO-2 code of the school's country (e.g. "EG") — results are limited to it.
+  const cc = /^[A-Za-z]{2}$/.test(countryCode) ? countryCode.toLowerCase() : '';
   const [query, setQuery] = useState('');
   const [results, setResults] = useState([]);
   const [searching, setSearching] = useState(false);
@@ -132,7 +137,8 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
   }
 
   async function nominatim(q) {
-    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8&q=' + encodeURIComponent(q);
+    const url = 'https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&limit=8'
+      + (cc ? '&countrycodes=' + cc : '') + '&q=' + encodeURIComponent(q);
     // Prefer the query's language first, then fall back to English/local names.
     const lang = langForQuery(q);
     const accept = lang === 'en' ? 'en' : `${lang},en;q=0.8`;
@@ -153,7 +159,7 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
       return;
     }
     try {
-      const [nomi, pho] = await Promise.all([nominatim(term).catch(() => []), photon(term)]);
+      const [nomi, pho] = await Promise.all([nominatim(term).catch(() => []), photon(term, cc)]);
       // Merge both sources; drop near-duplicates (same spot within ~50 m).
       let data = [];
       for (const r of [...pho, ...nomi]) {
@@ -185,7 +191,7 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
     }
   }
 
-  const debouncedSearch = useDebouncedCallback(runSearch, 450);
+  const debouncedSearch = useDebouncedCallback(runSearch, 300);
 
   function onType(v) {
     setQuery(v);
