@@ -544,15 +544,27 @@ export function CenterCourseList({ schoolId, classes, onChanged }) {
   if (!classes.length) return <Empty>No courses yet.</Empty>;
   const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
+  const missing = classes.filter((c) => !c.teacherId || !c.curriculumId).length;
   return (
+    <>
+    {missing > 0 && (
+      <div className="mb-2 rounded-xl px-3 py-2 text-sm" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784' }}>
+        ⚠ {missing} course{missing === 1 ? '' : 's'} missing a teacher or a curriculum — use Edit to fix.
+      </div>
+    )}
     <ul className="flex flex-col gap-2">
       {classes.map((cls) => (
-        <li key={cls.id} className="px-3 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+        <li key={cls.id} className="px-3 py-2 rounded-xl" style={(!cls.teacherId || !cls.curriculumId)
+          ? { background: 'linear-gradient(180deg,#fff8ef,#fff)', border: '1px solid #f3c7a0' }
+          : { background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="min-w-0">
               <EntityLink to={`/class/${cls.id}`} label={cls.name} />
               <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                👩‍🏫 {tName(cls.teacherId) || 'No teacher'} · 📚 {cTitle(cls.curriculumId) || 'No curriculum'} · 🎯 out of {cls.gradeScaleMax ?? 20}, pass {cls.gradePassMark ?? 10}
+                {cls.teacherId ? <>👩‍🏫 {tName(cls.teacherId) || 'Teacher'}</> : <span className="font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '1px 8px' }}>⚠ No teacher</span>}
+                {' · '}
+                {cls.curriculumId ? <>📚 {cTitle(cls.curriculumId) || 'Curriculum'}</> : <span className="font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '1px 8px' }}>⚠ No curriculum</span>}
+                {' · '}🎯 out of {cls.gradeScaleMax ?? 20}, pass {cls.gradePassMark ?? 10}
               </span>
             </div>
             <div className="flex items-center gap-3">
@@ -572,6 +584,7 @@ export function CenterCourseList({ schoolId, classes, onChanged }) {
         </li>
       ))}
     </ul>
+    </>
   );
 }
 
