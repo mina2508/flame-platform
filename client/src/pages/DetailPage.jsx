@@ -517,21 +517,41 @@ function AddTeacherModal({ school, onClose, onSaved, position = 'Teacher' }) {
 function AddClassModal({ school, onClose, onSaved }) {
   const isCenter = school?.kind === 'education_center';
   const [levels, setLevels] = useState([]);
-  const [f, setF] = useState({ name: '', levelId: '' });
+  const [teachers, setTeachers] = useState([]);
+  const [curricula, setCurricula] = useState([]);
+  const [f, setF] = useState({ name: '', levelId: '', teacherId: '', curriculumId: '', gradeScaleMax: '', gradePassMark: '' });
   const [busy, setBusy] = useState(false);
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
   useEffect(() => {
-    if (isCenter) return;
+    if (isCenter) {
+      // A center course has one teacher, one curriculum and its own grade scale.
+      api.get(`/schools/${school.id}/eligible-teachers`).then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
+      cachedGet('/curriculum-docs').then((d) => setCurricula(Array.isArray(d) ? d : (d?.items || []))).catch(() => {});
+      return;
+    }
     api.get('/levels').then((r) => setLevels(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
-  }, [isCenter]);
+  }, [isCenter, school.id]);
+  const max = f.gradeScaleMax, pass = f.gradePassMark;
+  const gradeErr = !isCenter ? ''
+    : (max !== '' && !(Number(max) > 0)) ? 'Grade max must be more than 0.'
+    : (pass !== '' && Number(pass) < 0) ? 'Pass mark can’t be negative.'
+    : (pass !== '' && Number(pass) > (max === '' ? 20 : Number(max))) ? `Pass mark can’t be more than the grade max (${max === '' ? 20 : Number(max)}).`
+    : '';
   async function submit(e) {
     e.preventDefault();
     if (isCenter && !f.name.trim()) return toast.error('Name is required');
     if (!isCenter && !f.levelId) return toast.error('Pick a level');
+    if (gradeErr) return toast.error(gradeErr);
     setBusy(true);
     try {
-      await api.post('/classes', { schoolId: school.id, name: f.name.trim() || undefined, levelId: f.levelId || undefined, order: (school.classes || []).length + 1 });
+      await api.post('/classes', {
+        schoolId: school.id, name: f.name.trim() || undefined, levelId: f.levelId || undefined, order: (school.classes || []).length + 1,
+        ...(isCenter ? {
+          teacherId: f.teacherId || null, curriculumId: f.curriculumId || null,
+          gradeScaleMax: max === '' ? null : Number(max), gradePassMark: pass === '' ? null : Number(pass),
+        } : {}),
+      });
       toast.success(isCenter ? 'Course added' : 'Class added'); onSaved?.();
     } catch (err) { toast.error(err.response?.data?.error || 'Could not add class.'); setBusy(false); }
   }
@@ -544,10 +564,30 @@ function AddClassModal({ school, onClose, onSaved }) {
             {levels.map((l) => <option key={l.id} value={l.id}>{l.label || `Level ${l.ordinal}`}</option>)}
           </select>
         )}
-        <input className={inp} style={st} placeholder={isCenter ? 'Course / level name *' : 'Display name (optional)'} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        <input className={inp} style={st} placeholder={isCenter ? 'Course name *' : 'Display name (optional)'} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
+        {isCenter && (
+          <>
+            <select className={inp} style={st} value={f.teacherId} onChange={(e) => setF({ ...f, teacherId: e.target.value })}>
+              <option value="">Teacher…</option>
+              {teachers.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+            </select>
+            <select className={inp} style={st} value={f.curriculumId} onChange={(e) => setF({ ...f, curriculumId: e.target.value })}>
+              <option value="">Curriculum…</option>
+              {curricula.map((cu) => <option key={cu.id} value={cu.id}>{cu.title}</option>)}
+            </select>
+            <div className="flex items-center gap-2 flex-wrap">
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>Grade: out of</span>
+              <input type="number" min="1" step="any" placeholder="20" value={max} onChange={(e) => setF({ ...f, gradeScaleMax: e.target.value })} className="w-24 px-3 py-2 rounded-xl border text-sm outline-none" style={st} />
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>pass mark</span>
+              <input type="number" min="0" step="any" placeholder="10" value={pass} onChange={(e) => setF({ ...f, gradePassMark: e.target.value })} className="w-24 px-3 py-2 rounded-xl border text-sm outline-none" style={{ ...st, borderColor: gradeErr ? 'var(--danger)' : 'var(--line)' }} />
+            </div>
+            {gradeErr && <p className="text-xs" style={{ color: 'var(--danger)' }}>{gradeErr}</p>}
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>Times are set in the Timetable.</p>
+          </>
+        )}
         <div className="flex gap-2 justify-end pt-2">
           <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
-          <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (isCenter ? 'Add course' : 'Add class')}</button>
+          <button type="submit" disabled={busy || !!gradeErr} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : (isCenter ? 'Add course' : 'Add class')}</button>
         </div>
       </form>
     </ModalShell>
