@@ -959,6 +959,16 @@ app.delete('/api/levels/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), a
 // ── Classes: custom POST/PATCH enforce a required, unique-per-school level for
 // real schools. Registered BEFORE the generic crud so these take precedence.
 // Education centers (kind='education_center') keep the free-text name model. ──
+// A center course links to ONE curriculum (ClassLevel.curriculumId). Keep the
+// curriculum's own assignment tables in sync so the Library shows the link too.
+async function syncCourseCurriculum(env, classId, schoolId, oldCur, newCur) {
+  if (oldCur === newCur) return;
+  if (oldCur) await run(env.DB, 'DELETE FROM CurriculumClass WHERE curriculumId = ? AND classId = ?', [oldCur, classId]);
+  if (newCur) {
+    await run(env.DB, 'INSERT OR IGNORE INTO CurriculumClass (curriculumId, classId) VALUES (?, ?)', [newCur, classId]);
+    await run(env.DB, "INSERT OR IGNORE INTO CurriculumSchool (curriculumId, schoolId, status) VALUES (?, ?, 'expected')", [newCur, schoolId]);
+  }
+}
 async function validateClassLevel(env, body, selfId) {
   const schoolId = body.schoolId;
   if (!schoolId) { const e = new Error('schoolId is required'); e.status = 400; throw e; }
@@ -992,7 +1002,9 @@ app.post('/api/classes', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async 
     body = await validateClassLevel(c.env, body, null);
     const id = body.id || uuid();
     if (body.active !== undefined) body.active = b(body.active);
+    if (body.curriculumId === '') body.curriculumId = null;
     await insert(c.env.DB, 'ClassLevel', { id, createdAt: nowIso(), ...body });
+    if (body.curriculumId) await syncCourseCurriculum(c.env, id, body.schoolId, null, body.curriculumId);
     return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']), 201);
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
@@ -1005,7 +1017,11 @@ app.patch('/api/classes/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), a
     const merged = { ...existing, ...body };
     await validateClassLevel(c.env, merged, id);
     if (body.active !== undefined) body.active = b(body.active);
+    if (body.gradeScaleMax !== undefined) body.gradeScaleMax = merged.gradeScaleMax;
+    if (body.gradePassMark !== undefined) body.gradePassMark = merged.gradePassMark;
+    if (body.curriculumId === '') body.curriculumId = null;
     await update(c.env.DB, 'ClassLevel', id, body);
+    if (body.curriculumId !== undefined) await syncCourseCurriculum(c.env, id, existing.schoolId, existing.curriculumId || null, body.curriculumId || null);
     return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']));
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
