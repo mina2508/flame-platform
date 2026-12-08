@@ -976,6 +976,14 @@ async function validateClassLevel(env, body, selfId) {
     // Default the display name from the level label when not provided.
     if (!body.name && lvl.label) body.name = lvl.label;
   }
+  // Monthly-grade scale (center courses): pass mark can never exceed the max.
+  const num = (v) => (v === '' || v === undefined ? null : v === null ? null : Number(v));
+  if (body.gradeScaleMax !== undefined) body.gradeScaleMax = num(body.gradeScaleMax);
+  if (body.gradePassMark !== undefined) body.gradePassMark = num(body.gradePassMark);
+  const max = body.gradeScaleMax, pass = body.gradePassMark;
+  if (max != null && (!Number.isFinite(max) || max <= 0)) { const e = new Error('Grade max must be more than 0.'); e.status = 400; throw e; }
+  if (pass != null && (!Number.isFinite(pass) || pass < 0)) { const e = new Error('Pass mark can\u2019t be negative.'); e.status = 400; throw e; }
+  if (pass != null && pass > (max ?? 20)) { const e = new Error('Pass mark cannot be higher than the grade max.'); e.status = 400; throw e; }
   return body;
 }
 app.post('/api/classes', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
