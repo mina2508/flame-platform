@@ -451,6 +451,13 @@ app.post('/api/schools', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async 
   if (!body.countryId) {
     return c.json({ error: (body.kind === 'education_center' ? 'A country is required for an education center' : 'A country is required for a school') }, 400);
   }
+  // School phone: same country-aware rule as people (optional, but if given it
+  // must match the country's dial code; a local 0-prefix is converted).
+  if (body.phone !== undefined) {
+    const ph = await validatePhoneForPerson(c.env, { position: 'School', priestCountryId: body.countryId }, body.phone);
+    if (!ph.ok) return c.json({ error: ph.error }, 400);
+    body.phone = ph.value;
+  }
   const data = { id, createdAt: nowIso(), ...body };
   data.active = data.active === undefined ? 1 : b(data.active);
   await insert(c.env.DB, 'School', data);
@@ -459,6 +466,12 @@ app.post('/api/schools', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async 
 app.patch('/api/schools/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   const id = c.req.param('id'); const body = await c.req.json();
   if (body.active !== undefined) body.active = b(body.active);
+  if (body.phone !== undefined) {
+    const cur = await one(c.env.DB, 'SELECT countryId FROM School WHERE id = ?', [id]);
+    const ph = await validatePhoneForPerson(c.env, { position: 'School', priestCountryId: body.countryId || cur?.countryId }, body.phone);
+    if (!ph.ok) return c.json({ error: ph.error }, 400);
+    body.phone = ph.value;
+  }
   await update(c.env.DB, 'School', id, body);
   return c.json(bools(await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]), ['active']));
 });
