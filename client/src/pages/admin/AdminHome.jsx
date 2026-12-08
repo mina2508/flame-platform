@@ -37,6 +37,7 @@ const ServantAttendance = lazy(() => import('../../components/admin/ServantAtten
 const ServantAttendanceReport = lazy(() => import('../../components/admin/ServantAttendanceReport.jsx'));
 const TeamAttendance = lazy(() => import('../../components/admin/TeamAttendance.jsx'));
 const FollowUpBuilder = lazy(() => import('../../components/admin/FollowUpBuilder.jsx'));
+const CenterGradesReport = lazy(() => import('../../components/admin/CenterGradesReport.jsx'));
 const CenterCourses = lazy(() => import('../../components/admin/CenterCourses.jsx'));
 const CenterAttendance = lazy(() => import('../../components/admin/CenterAttendance.jsx'));
 
@@ -288,7 +289,7 @@ export default function AdminHome() {
         {active?.id === 'academics' && <AcademicsAdmin institutionType="school" />}
         {active?.id === 'marks' && <GradeEntry institutionType="school" />}
         {active?.id === 'gradereport' && <GradesReport institutionType="school" />}
-        {active?.id === 'centergradereport' && <GradesReport institutionType="education_center" />}
+        {active?.id === 'centergradereport' && <CenterGradesReport />}
         {active?.id === 'centerattreport' && <AttendanceReport institutionType="education_center" />}
         {active?.id === 'promotion' && <Promotion />}
         {/* Legacy: old ?tab=database still lands on People. */}

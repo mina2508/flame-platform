@@ -187,11 +187,12 @@ export function registerGrades(app) {
 
     // Summary: avg score + pass/fail counts.
     const summary = await one(c.env.DB,
-      `SELECT AVG(g.score) AS avgScore,
+      `SELECT AVG(g.score) AS avgScore, AVG(g.score * 100.0 / COALESCE(gx.gradeScaleMax, s.gradeScaleMax, 20)) AS avgPct,
               SUM(CASE WHEN g.passed = 1 THEN 1 ELSE 0 END) AS gold,
               SUM(CASE WHEN g.passed = 0 THEN 1 ELSE 0 END) AS red,
               COUNT(g.score) AS scored
        FROM MonthlyGrade g JOIN School s ON s.id = g.schoolId
+       LEFT JOIN ClassLevel gx ON gx.id = g.classId
        WHERE ${where}${studentClause}`, sp);
 
     const breakdown = await gradeDrilldown(c.env, level, id, where, params, studentClause, sp);
@@ -205,7 +206,7 @@ export function registerGrades(app) {
       subjects = await classSubjectReport(c.env, id);
     }
 
-    return c.json({ level, id, from, to, average: avg, gold: summary?.gold || 0, red: summary?.red || 0, scored: summary?.scored || 0, breakdown, subjects });
+    return c.json({ level, id, from, to, average: avg, averagePct: summary?.avgPct != null ? Math.round(summary.avgPct * 10) / 10 : null, gold: summary?.gold || 0, red: summary?.red || 0, scored: summary?.scored || 0, breakdown, subjects });
   });
 }
 
@@ -250,47 +251,53 @@ async function classSubjectReport(env, classId) {
 async function gradeDrilldown(env, level, id, where, params, studentClause, sp) {
   if (level === 'all') {
     return all(env.DB,
-      `SELECT s.countryId AS id, co.name AS name, AVG(g.score) AS avgScore,
+      `SELECT s.countryId AS id, co.name AS name, AVG(g.score) AS avgScore, AVG(g.score * 100.0 / COALESCE(gx.gradeScaleMax, s.gradeScaleMax, 20)) AS avgPct,
               SUM(CASE WHEN g.passed=1 THEN 1 ELSE 0 END) AS gold,
               SUM(CASE WHEN g.passed=0 THEN 1 ELSE 0 END) AS red, COUNT(g.score) AS scored
        FROM MonthlyGrade g JOIN School s ON s.id = g.schoolId
+       LEFT JOIN ClassLevel gx ON gx.id = g.classId
        LEFT JOIN Country co ON co.id = s.countryId
        WHERE ${where} GROUP BY s.countryId ORDER BY co.name`, params);
   }
   if (level === 'country') {
     return all(env.DB,
-      `SELECT g.schoolId AS id, s.name AS name, AVG(g.score) AS avgScore,
+      `SELECT g.schoolId AS id, s.name AS name, AVG(g.score) AS avgScore, AVG(g.score * 100.0 / COALESCE(gx.gradeScaleMax, s.gradeScaleMax, 20)) AS avgPct,
               SUM(CASE WHEN g.passed=1 THEN 1 ELSE 0 END) AS gold,
               SUM(CASE WHEN g.passed=0 THEN 1 ELSE 0 END) AS red, COUNT(g.score) AS scored
        FROM MonthlyGrade g JOIN School s ON s.id = g.schoolId
+       LEFT JOIN ClassLevel gx ON gx.id = g.classId
        WHERE ${where} GROUP BY g.schoolId ORDER BY s.name`, params);
   }
   if (level === 'school') {
     return all(env.DB,
       `SELECT g.classId AS id, cl.name AS name, p.fullName AS teacher, cl.timeSlot AS timeSlot,
-              AVG(g.score) AS avgScore,
+              AVG(g.score) AS avgScore, AVG(g.score * 100.0 / COALESCE(gx.gradeScaleMax, s.gradeScaleMax, 20)) AS avgPct,
               SUM(CASE WHEN g.passed=1 THEN 1 ELSE 0 END) AS gold,
               SUM(CASE WHEN g.passed=0 THEN 1 ELSE 0 END) AS red, COUNT(g.score) AS scored
        FROM MonthlyGrade g JOIN School s ON s.id = g.schoolId
+       LEFT JOIN ClassLevel gx ON gx.id = g.classId
        LEFT JOIN ClassLevel cl ON cl.id = g.classId
        LEFT JOIN Person p ON p.id = cl.teacherId
        WHERE ${where} GROUP BY g.classId ORDER BY cl.name`, params);
   }
-  if (level === 'class') {
+  if (level === 'class' || (level === 'student' && !id)) {
     return all(env.DB,
       `SELECT g.studentId AS id, COALESCE(st.fullName, rm.name) AS name, (st.id IS NULL) AS removed, st.gender AS gender,
-              AVG(g.score) AS avgScore,
+              AVG(g.score) AS avgScore, AVG(g.score * 100.0 / COALESCE(gx.gradeScaleMax, s.gradeScaleMax, 20)) AS avgPct,
               SUM(CASE WHEN g.passed=1 THEN 1 ELSE 0 END) AS gold,
               SUM(CASE WHEN g.passed=0 THEN 1 ELSE 0 END) AS red, COUNT(g.score) AS scored
        FROM MonthlyGrade g JOIN School s ON s.id = g.schoolId
+       LEFT JOIN ClassLevel gx ON gx.id = g.classId
        LEFT JOIN Student st ON st.id = g.studentId
        LEFT JOIN RemovedEntity rm ON rm.id = g.studentId
        WHERE ${where} GROUP BY g.studentId ORDER BY (st.id IS NULL), COALESCE(st.fullName, rm.name)`, params);
   }
   if (level === 'student') {
     return all(env.DB,
-      `SELECT g.period AS period, g.score AS score, g.passed AS passed, cl.name AS className
+      `SELECT g.period AS period, g.score AS score, g.passed AS passed, cl.name AS className,
+              COALESCE(gx.gradeScaleMax, s.gradeScaleMax, 20) AS scaleMax
        FROM MonthlyGrade g JOIN School s ON s.id = g.schoolId
+       LEFT JOIN ClassLevel gx ON gx.id = g.classId
        LEFT JOIN ClassLevel cl ON cl.id = g.classId
        WHERE ${where}${studentClause} ORDER BY g.period DESC`, sp);
   }
