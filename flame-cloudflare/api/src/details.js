@@ -1,3 +1,4 @@
+import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE } from './staff.js';
 // ─────────────────────────────────────────────────────────────────────────
 // Detail endpoints for search results / list clicks. Each is scope + role
 // aware (requirements §3). Contact details for people are only returned to
@@ -138,16 +139,10 @@ export function registerDetails(app) {
     const [country, classes, teachers, students, countryStaff, missionRows, ttRows, logRow] = await Promise.all([
       s.countryId ? one(c.env.DB, 'SELECT id, name FROM Country WHERE id = ?', [s.countryId]) : null,
       all(c.env.DB, 'SELECT id, name, stage, teacherId, curriculumId FROM ClassLevel WHERE schoolId = ? ORDER BY "order" ASC', [s.id]),
-      canPeople ? all(c.env.DB,
-        `SELECT id, fullName, position, NULL AS teachesAs FROM Person WHERE schoolId = ? AND position IN ('Teacher','Worker','Principal')
-         UNION
-         SELECT id, fullName, 'Teacher' AS position, position AS teachesAs FROM Person
-          WHERE NOT (IFNULL(schoolId,'') = ? AND position IN ('Teacher','Worker','Principal')) AND (
-                id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?)
-             OR id IN (SELECT cst.teacherId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId = ?)
-             OR id IN (SELECT ct.teacherId FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE cl.schoolId = ?)
-             OR id IN (SELECT teacherId FROM ClassLevel WHERE schoolId = ? AND teacherId IS NOT NULL))
-         ORDER BY fullName ASC`, [s.id, s.id, s.id, s.id, s.id, s.id]) : [],
+      // Staff counts only; the lists are paged via GET /api/schools/:id/staff.
+      canPeople ? one(c.env.DB,
+        `SELECT (SELECT COUNT(*) FROM Person p WHERE ${STAFF_TEACHER_WHERE}) AS teachers,
+                (SELECT COUNT(*) FROM Person p WHERE ${STAFF_WORKER_WHERE}) AS workers`, [s.id]) : { teachers: 0, workers: 0 },
       // Only the count: the list is paged via GET /api/schools/:id/students.
       canPeople ? one(c.env.DB, 'SELECT COUNT(*) AS n FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?)', [s.id]) : { n: 0 },
       // Priests/residents of this school's country (country-bound staff).
@@ -165,16 +160,7 @@ export function registerDetails(app) {
       // Recent structured logs count (FormSubmission) for this school.
       one(c.env.DB, 'SELECT COUNT(*) AS n FROM FormSubmission WHERE schoolId = ?', [s.id]),
     ]);
-    // Attach form flags (morning_assembly / values / activities) to each teacher
-    // so the detail page can mark which forms they may fill. One query, grouped.
-    if (teachers.length) {
-      const flagRows = await all(c.env.DB,
-        `SELECT personId, flag FROM TeacherFlag WHERE personId IN (${teachers.map(() => '?').join(',')})`,
-        teachers.map((t) => t.id));
-      const byPerson = {};
-      for (const r of flagRows) (byPerson[r.personId] ||= []).push(r.flag);
-      for (const t of teachers) t.teacherFlags = byPerson[t.id] || [];
-    }
+    // Teacher form flags now come with each row of GET /api/schools/:id/staff.
     const tt = ttRows[0] || null;
     const logCount = logRow?.n || 0;
 
@@ -188,11 +174,11 @@ export function registerDetails(app) {
       latitude: s.latitude, longitude: s.longitude,
       classes,
       counts: {
-        students: students?.n || 0, teachers: teachers.length, classes: classes.length,
+        students: students?.n || 0, teachers: teachers?.teachers || 0, workers: teachers?.workers || 0, classes: classes.length,
         countryStaff: countryStaff.length, missions: missionRows.length, logs: logCount,
       },
       principal: canPeople ? await one(c.env.DB, "SELECT id, fullName, position FROM Person WHERE schoolId = ? AND (position = 'Principal' OR assignedRole = 'Principal') LIMIT 1", [s.id]) : null,
-      teachers, students: [], canListStudents: canPeople, countryStaff,
+      teachers: [], students: [], canListStudents: canPeople, canListStaff: canPeople, countryStaff,
       missions: missionRows,
       timetable: tt ? { id: tt.id, version: tt.version } : null,
       timetables: ttRows.map((t) => ({ id: t.id, version: t.version, classId: t.classId, className: t.className || 'Unassigned', rowCount: t.rowCount })),

@@ -5,6 +5,7 @@ import { validatePhone, dialCodeOf } from '../lib/validate.js';
 import CourseTeacherPicker, { needsTeacherChoice } from '../components/admin/CourseTeacherPicker.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { StudentsCard } from '../components/ui/StudentBrowser.jsx';
+import { StaffCard } from '../components/ui/StaffBrowser.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
 import { Rows, EntityLink, RelatedList } from './detail/DetailShared.jsx';
@@ -292,8 +293,6 @@ function SchoolView({ d, reload }) {
   // page reload.
   const refresh = () => reload?.();
   useListRefresh(() => reload?.());
-  const teachersOnly = (d.teachers || []).filter((x) => x.position === 'Teacher');
-  const workersOnly = (d.teachers || []).filter((x) => x.position !== 'Teacher');
   return (
     <div className="space-y-4">
       {/* Summary card */}
@@ -311,7 +310,7 @@ function SchoolView({ d, reload }) {
         ]} />
         {/* Quick counts */}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4">
-          {[[isCenter ? 'Learners' : 'Students', c.students, 'sec-students'], ['Teachers', teachersOnly.length, 'sec-teachers'], ['Workers', workersOnly.length, 'sec-workers'], [isCenter ? 'Courses' : 'Classes', c.classes, 'sec-classes'],
+          {[[isCenter ? 'Learners' : 'Students', c.students, 'sec-students'], ['Teachers', c.teachers, 'sec-teachers'], ['Workers', c.workers, 'sec-workers'], [isCenter ? 'Courses' : 'Classes', c.classes, 'sec-classes'],
             ['Missions', c.missions, 'sec-missions'], ['Logs', c.logs, null]].map(([label, n, target]) => {
             const cls = 'rounded-xl border p-3 text-center';
             const st = { borderColor: 'var(--line)', background: '#fffaf4' };
@@ -332,12 +331,16 @@ function SchoolView({ d, reload }) {
         <StudentsCard id="sec-students" title={isCenter ? '🎒 Learners' : '🎒 Students'} count={d.counts?.students} schoolId={d.id} center={isCenter}
           onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
       )}
-      <RelatedList id="sec-teachers" title="👩‍🏫 Teachers" items={teachersOnly} to={(x) => `/person/${x.id}`} sub={(x) => (x.teachesAs && x.teachesAs !== 'Teacher' ? `Teacher (${x.teachesAs})` : x.teachesAs === 'Teacher' ? 'Teacher (also at another school)' : x.position)}
-        badges={(x) => <FlagBadges flags={x.teacherFlags} />}
-        onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
-      <RelatedList id="sec-workers" title="🧰 Workers & staff" items={workersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
-        onAdd={d.canManage ? () => setAddKind('worker') : null} addLabel="+ Add worker" empty="No workers yet." />
-      {!isCenter && Array.isArray(d.teachers) && d.teachers.some((t) => (t.teacherFlags || []).length) && (
+      {d.canListStaff !== false && (
+        <>
+          <StaffCard id="sec-teachers" title="👩‍🏫 Teachers" kind="teacher" count={c.teachers} schoolId={d.id}
+            badge={(x) => <FlagBadges flags={x.teacherFlags} />}
+            onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
+          <StaffCard id="sec-workers" title="🧰 Workers & staff" kind="worker" count={c.workers} schoolId={d.id}
+            onAdd={d.canManage ? () => setAddKind('worker') : null} addLabel="+ Add worker" empty="No workers yet." />
+        </>
+      )}
+      {!isCenter && (c.teachers || 0) > 0 && (
         <p className="text-xs -mt-3 px-1" style={{ color: 'var(--muted)' }}>
           Form flags: <span style={{ color: FORM_FLAG_META.morning_assembly.color }}>🌅 Morning Assembly</span> ·{' '}
           <span style={{ color: FORM_FLAG_META.values.color }}>💛 Values</span> ·{' '}

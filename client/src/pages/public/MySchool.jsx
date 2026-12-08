@@ -15,6 +15,7 @@ import { useI18n } from '../../lib/i18n.jsx';
 import { hasRole } from '../../lib/permissions.js';
 import BackButton from '../../components/ui/BackButton.jsx';
 import StudentBrowser from '../../components/ui/StudentBrowser.jsx';
+import StaffBrowser from '../../components/ui/StaffBrowser.jsx';
 
 const Timetables = lazy(() => import('../../components/admin/Timetables.jsx'));
 const AttendanceAdmin = lazy(() => import('../../components/admin/AttendanceAdmin.jsx'));
@@ -174,7 +175,7 @@ function Header({ inst, center, list = [], currentId, onSwitch }) {
   const stats = [
     { label: center ? 'Courses' : 'Classes', value: classes.length },
     { label: center ? 'Learners' : 'Students', value: studentCount },
-    { label: 'People', value: people.length },
+    { label: 'Teachers', value: inst.staffCounts?.teachers ?? 0 },
   ];
   return (
     <div className="glass-card p-5" style={{ borderRadius: 20 }}>
@@ -324,21 +325,9 @@ function TabBody({ tab, inst, kind, center, base, setTab }) {
       // Teachers = people positioned as Teacher OR assigned to one of this
       // school's classes. Principal/priest view read-only; resident/priest/dual
       // may manage via the admin People screen (server enforces own-school scope).
-      const teacherIds = new Set(classes.map((c) => c.teacherId).filter(Boolean));
-      const teachers = people.filter((p) => p.position === 'Teacher' || teacherIds.has(p.id));
       return (
         <Card title="Teachers">
-          {!teachers.length ? <Empty>No teachers linked to this school yet.</Empty> : (
-            <ul className="flex flex-col gap-2">
-              {teachers.map((p) => (
-                <li key={p.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl"
-                  style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
-                  <a href={`/person/${p.id}`} className="text-ink font-semibold" style={{ textDecoration: 'none' }}>{p.fullName || p.name}</a>
-                  {p.contact && <span className="text-xs" style={{ color: 'var(--muted)' }}>{p.contact}</span>}
-                </li>
-              ))}
-            </ul>
-          )}
+          <StaffBrowser schoolId={inst.id} kind="teacher" empty="No teachers linked to this school yet." />
         </Card>
       );
     }
