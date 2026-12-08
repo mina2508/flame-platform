@@ -49,7 +49,17 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Phone: per-country validation, prefix shown inside the field, built-in fallback dial codes.
 - Add modals close after saving.
 - Wiped the live database on Mina's request (kept admin, countries, levels, log types, follow-up questions).
+- Fixes from the resource review: grouped attention queries, parallel detail reads, 20 s dashboard cache, upload content sniffing (`uploads.js`), viewer-only content check.
+- Location picker: Google keyless embed iframe + paste a Maps link/coords (`LocationPicker.jsx`); no autocomplete.
+- Assign principal popup (portal, card list); school phone prefix + validation; residents/priests use `CountryPhoneInput` (Flame servants accept any code).
+- Education centers: no Academics tab and no school years; Center → Courses (`CenterCourses.jsx`). A course has many teachers (ClassTeacher) and many curricula (CurriculumClass), its own grade scale (ClassLevel.gradeScaleMax/gradePassMark, pass ≤ max); amber highlight when a course lacks a teacher/curriculum.
+- Timetables: center parallel sessions (same course/period, different teachers); course-teacher-only picker; saved timetables list; `Timetable.kind` column.
+- Learners in centers pick a course teacher (`Student.courseTeacherId`, `CourseTeacherPicker`). Attendance follows the timetable (`/api/classes/:id/schedule`, `/api/attendance/my-sessions`; a teacher-only user sees only their own sessions). Unique index `uq_att_center_session_t` includes teacherId.
+- Grades: max guard, read-only after save with Edit; Center grades report. Removed learners/people are kept by name in `RemovedEntity` and shown as "removed" in attendance and grade reports.
+- Global Levels moved to Administration (`LevelsAdmin.jsx`).
+- Holidays block attendance: the roster returns `{holiday}` and both attendance screens show `HolidayBanner`; the per-session submit also rejects holidays (PR #64).
+- PRs #22–#64 merged in the 2026-12-07/08 session.
 
-## State as of 2026-12-07
-- The live database was wiped at Mina's request: only the default admin user, 18 countries, levels, log types and follow-up questions remain. Uploaded files in R2 were not deleted.
-- Open items: server-side scope check for resident/priest writes; holidays in dashboard counts; QA countries in the list; admin password rotation (old one is in git history); phone codes for Ghana/Egypt/Burundi/Gabon not saved in the DB.
+## State as of 2026-12-08
+- Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
+- Open items: server-side scope check for resident/priest writes; holidays in dashboard counts; admin password rotation (old one is in git history); editing a learner's course teacher after creation; server-side check of CSV timetable teachers; ElFayoum phone code; leftover "fake grade" level.
