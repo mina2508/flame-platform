@@ -12,9 +12,9 @@ const DocumentsAdmin = lazy(() => import('../../components/admin/DocumentsAdmin.
 
 const LANG = { en: 'English', ar: 'Arabic', fr: 'French' };
 const TABS = [
-  { id: 'curriculum', label: '📚 Curriculum', endpoint: '/curriculum-docs' },
-  { id: 'values', label: '❤ Values Classes', endpoint: '/values-classes' },
-  { id: 'formation', label: '📖 Formation', endpoint: '/formation' },
+  { id: 'curriculum', label: '📚 Curriculum', endpoint: '/curriculum-docs', add: '+ Add curriculum link' },
+  { id: 'values', label: '❤ Values Classes', endpoint: '/values-classes', add: '+ Upload values class' },
+  { id: 'formation', label: '📖 Formation', endpoint: '/formation', add: '+ Upload formation document' },
 ];
 
 export default function Curriculum() {
@@ -61,28 +61,10 @@ export default function Curriculum() {
         <p className="mt-2" style={{ color: 'var(--muted)' }}>Browse curriculum, values classes, and formation materials.</p>
       </div>
 
-      {/* Content roles add documents via a button (upload panel, not shown by
-          default). Editing/deleting an existing document happens inline on its
-          card below. */}
-      {canManage && (
-        <div className="fade-up">
-          <button onClick={() => setShowUpload((s) => !s)} className="pill-btn pill-btn-primary text-sm">
-            {showUpload ? 'Close uploader' : '+ New document'}
-          </button>
-          {showUpload && (
-            <div className="mt-3">
-              <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading uploader…</div>}>
-                <DocumentsAdmin uploadOnly onUploaded={() => { setShowUpload(false); reload(); }} />
-              </Suspense>
-            </div>
-          )}
-        </div>
-      )}
-
       {/* Tabs */}
       <div className="glass-card p-2 flex gap-2 flex-wrap fade-up" style={{ borderRadius: 16 }}>
         {TABS.map(t => (
-          <button key={t.id} onClick={() => { setTab(t.id); setQ(''); }}
+          <button key={t.id} onClick={() => { setTab(t.id); setQ(''); setShowUpload(false); }}
             className="px-4 py-2 rounded-xl text-sm font-bold transition-all"
             style={tab === t.id
               ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
@@ -91,6 +73,22 @@ export default function Curriculum() {
           </button>
         ))}
       </div>
+
+      {/* Add button for the CURRENT tab only — opens just that section's form. */}
+      {canManage && (
+        <div className="fade-up">
+          <button onClick={() => setShowUpload((s) => !s)} className="pill-btn pill-btn-primary text-sm">
+            {showUpload ? 'Cancel' : TABS.find((t) => t.id === tab)?.add}
+          </button>
+          {showUpload && (
+            <div className="mt-3">
+              <Suspense fallback={<div className="glass-card p-4 text-center text-sm" style={{ borderRadius: 16, color: 'var(--muted)' }}>Loading…</div>}>
+                <DocumentsAdmin uploadOnly only={tab} onUploaded={() => { setShowUpload(false); reload(); }} />
+              </Suspense>
+            </div>
+          )}
+        </div>
+      )}
 
       {/* Search */}
       <div className="glass-card p-4 fade-up flex items-center gap-4 flex-wrap" style={{ borderRadius: 20, animationDelay: '0.1s' }}>

@@ -222,20 +222,21 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
   );
 }
 
-export default function DocumentsAdmin({ uploadOnly = false, onUploaded }) {
+export default function DocumentsAdmin({ uploadOnly = false, onUploaded, only = null }) {
   const [schools, setSchools] = useState([]);
   const [classes, setClasses] = useState([]);
   useEffect(() => {
     // Fetch the shared lists once (cached) instead of 3× per DocManager.
-    Promise.all([cachedGet('/schools'), cachedGet('/classes')])
+    Promise.all([cachedGet('/schools', { params: { paged: 0 } }), cachedGet('/classes')])
       .then(([s, c]) => { setSchools(asList(s)); setClasses(asList(c)); })
       .catch(() => {});
   }, []);
   return (
     <div className="space-y-4">
-      <DocManager title="Curriculum" endpoint="/curriculum-docs" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} linkMode />
-      <DocManager title="Values Classes" endpoint="/values-classes" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
-      <DocManager title="Formation" endpoint="/formation" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />
+      {/* `only` = 'curriculum' | 'values' | 'formation' shows just that section's form. */}
+      {(!only || only === 'curriculum') && <DocManager title="Curriculum" endpoint="/curriculum-docs" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} linkMode />}
+      {(!only || only === 'values') && <DocManager title="Values Classes" endpoint="/values-classes" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />}
+      {(!only || only === 'formation') && <DocManager title="Formation" endpoint="/formation" maxMB={12} schools={schools} classes={classes} uploadOnly={uploadOnly} onUploaded={onUploaded} />}
     </div>
   );
 }
