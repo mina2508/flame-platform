@@ -11,6 +11,8 @@ import { toast } from '../Notify.jsx';
 const STATUSES = ['present', 'absent', 'late', 'excused'];
 const REASONS = ['sick', 'unknown', 'other'];
 const todayISO = () => new Date().toISOString().slice(0, 10);
+// A session = one timetable slot: period + teacher (parallel sessions share a period).
+const slotKey = (x) => `${x.period}|${x.teacherId || ''}`;
 const DAYS = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday'];
 // ISO weekday (1=Mon..7=Sun) of a YYYY-MM-DD date.
 const isoWeekday = (d) => { const [y, m, dd] = d.split('-').map(Number); const js = new Date(Date.UTC(y, m - 1, dd)).getUTCDay(); return js === 0 ? 7 : js; };
@@ -34,7 +36,9 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
   const [classId, setClassId] = useState('');
   const [date, setDate] = useState(todayISO());
   const [session, setSession] = useState('');
-  const [slots, setSlots] = useState(null); // course timetable: [{ day, period, startTime, endTime }]
+  const [slots, setSlots] = useState(null); // course timetable: [{ day, period, startTime, endTime, teacherId, teacherName }]
+  const [me, setMe] = useState({ teacherOnly: false, personId: null, courses: [] }); // a teacher sees only their own sessions
+  useEffect(() => { api.get('/attendance/my-sessions').then((r) => setMe(r.data || { teacherOnly: false, courses: [] })).catch(() => {}); }, []);
   const [roster, setRoster] = useState(null); // { locked, students, sessionNo }
   const [marks, setMarks] = useState({});       // studentId -> { status, reason, reasonText }
   const [loading, setLoading] = useState(false);
@@ -54,8 +58,16 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
   useEffect(() => {
     setClasses([]); setClassId('');
     if (!schoolId) return;
-    api.get(`/classes?schoolId=${schoolId}`).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
-  }, [schoolId]);
+    api.get(`/classes?schoolId=${schoolId}`).then((r) => {
+      let list = Array.isArray(r.data) ? r.data : (r.data?.items || []);
+      if (me.teacherOnly) {
+        const mine = new Set(me.courses.map((c) => c.classId));
+        list = list.filter((c) => mine.has(c.id));
+      }
+      setClasses(list);
+      if (me.teacherOnly && list[0]) setClassId(list[0].id); // default: the teacher's course
+    }).catch(() => setClasses([]));
+  }, [schoolId, me]);
 
   // Sessions come from the course's timetable: the date must be a day the
   // course meets and the session is one of that day's periods.
@@ -63,26 +75,28 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
     setSlots(null); setSession('');
     if (!classId) return;
     api.get(`/classes/${classId}/schedule`).then((r) => {
-      const list = Array.isArray(r.data) ? r.data : [];
+      let list = Array.isArray(r.data) ? r.data : [];
+      if (me.teacherOnly) list = list.filter((x) => x.teacherId === me.personId);
       setSlots(list);
       if (list.length) setDate(lastMeetingDate(list.map((x) => Number(x.day))));
     }).catch(() => setSlots([]));
-  }, [classId]);
+  }, [classId, me]);
   const daySlots = (slots || []).filter((x) => date && Number(x.day) === isoWeekday(date));
   useEffect(() => {
     // Pick the day's only session automatically; clear an invalid one.
     if (!daySlots.length) { if (session) setSession(''); return; }
-    if (!daySlots.some((x) => String(x.period) === String(session))) setSession(daySlots.length === 1 ? String(daySlots[0].period) : '');
+    if (!daySlots.some((x) => slotKey(x) === session)) setSession(daySlots.length === 1 ? slotKey(daySlots[0]) : '');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [date, slots]);
-  const meetsText = (slots || []).map((x) => `${DAYS[x.day]} · period ${x.period}${x.startTime ? ` (${x.startTime}${x.endTime ? `–${x.endTime}` : ''})` : ''}`).join(', ');
+  const meetsText = (slots || []).map((x) => `${DAYS[x.day]} · period ${x.period}${x.startTime ? ` (${x.startTime}${x.endTime ? `–${x.endTime}` : ''})` : ''}${x.teacherName ? ` · ${x.teacherName}` : ''}`).join(', ');
+  const [sessPeriod, sessTeacher] = session ? session.split('|') : ['', ''];
 
   // A group AND a session are both required before the roster loads (Req 5.1/5.2).
   async function loadRoster() {
     if (!classId || !date || !session) { setRoster(null); return; }
     setLoading(true); setRoster(null);
     try {
-      const { data } = await api.get('/attendance/roster', { params: { classId, date, session } });
+      const { data } = await api.get('/attendance/roster', { params: { classId, date, session: sessPeriod, ...(sessTeacher ? { teacherId: sessTeacher } : {}) } });
       setRoster(data);
       const seed = {};
       for (const s of (data.students || [])) {
@@ -112,7 +126,7 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
     });
     setSaving(true);
     try {
-      await api.post('/attendance/session', { classId, sessionDate: date, session: Number(session), records });
+      await api.post('/attendance/session', { classId, sessionDate: date, session: Number(sessPeriod), teacherId: sessTeacher || null, records });
       toast.success('Session recorded and locked');
       loadRoster();
     } catch (e) {
@@ -156,7 +170,7 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Session *</span>
             <select className={inp} style={{ ...st, minWidth: 160 }} value={session} onChange={(e) => setSession(e.target.value)} disabled={!daySlots.length}>
               <option value="">{daySlots.length ? 'Select session…' : 'No session this day'}</option>
-              {daySlots.map((x) => <option key={x.period} value={String(x.period)}>Period {x.period}{x.startTime ? ` · ${x.startTime}${x.endTime ? `–${x.endTime}` : ''}` : ''}{x.subject ? ` · ${x.subject}` : ''}</option>)}
+              {daySlots.map((x) => <option key={slotKey(x)} value={slotKey(x)}>Period {x.period}{x.startTime ? ` · ${x.startTime}${x.endTime ? `–${x.endTime}` : ''}` : ''}{x.teacherName ? ` · ${x.teacherName}` : ''}{x.subject ? ` · ${x.subject}` : ''}</option>)}
             </select></label>
         </div>
         {classId && slots && slots.length === 0 && (

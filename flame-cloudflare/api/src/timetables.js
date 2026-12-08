@@ -213,7 +213,12 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
         } else seenTeacher.set(key, r.classId);
       }
       const found = await findSlotConflicts(env, schoolId, r.day, r.period, r.teacherId || null, r.classId, null);
-      for (const cf of found) conflicts.push({ ...cf, day: r.day, period: r.period, incomingClass: r.className, incomingSubject: r.subject });
+      // Centers may run the same course twice at the same time with different
+      // teachers (parallel sessions) — that is not a class conflict there.
+      for (const cf of found) {
+        if (kind === 'education_center' && cf.type === 'class') continue;
+        conflicts.push({ ...cf, day: r.day, period: r.period, incomingClass: r.className, incomingSubject: r.subject });
+      }
     }
     if (conflicts.length) {
       return { conflict: true, conflicts, message: conflictMessage(conflicts) };
@@ -222,9 +227,12 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
 
   for (const r of placed) {
     const tt = await timetableForClass(r.classId);
-    const existing = (r.period != null)
-      ? await one(env.DB, 'SELECT * FROM TimetableRow WHERE timetableId = ? AND day = ? AND period = ?', [tt.id, r.day, r.period])
-      : null;
+    // Schools: one lesson per (day, period). Centers: one per (day, period,
+    // teacher), so a second teacher at the same time adds a parallel session.
+    const existing = (r.period == null) ? null
+      : (kind === 'education_center' && r.teacherId)
+        ? await one(env.DB, 'SELECT * FROM TimetableRow WHERE timetableId = ? AND day = ? AND period = ? AND (teacherId = ? OR teacherId IS NULL) ORDER BY teacherId IS NULL ASC LIMIT 1', [tt.id, r.day, r.period, r.teacherId])
+        : await one(env.DB, 'SELECT * FROM TimetableRow WHERE timetableId = ? AND day = ? AND period = ?', [tt.id, r.day, r.period]);
     if (existing) {
       await archiveRow(env, { ...existing, schoolId }, 'overwrite', userId);
       await run(env.DB,

@@ -2,6 +2,7 @@ import { useEffect, useState, lazy, Suspense, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
 import { api, cachedGet, fileUrl, emitDataChanged } from '../api/client.js';
 import { validatePhone, dialCodeOf } from '../lib/validate.js';
+import CourseTeacherPicker, { needsTeacherChoice } from '../components/admin/CourseTeacherPicker.jsx';
 import { useAuth } from '../lib/auth.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
@@ -354,7 +355,8 @@ function ModalShell({ title, children }) {
 }
 
 function AddStudentModal({ school, classes, onClose, onSaved }) {
-  const [f, setF] = useState({ fullName: '', classId: classes[0]?.id || '', birthday: '', phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+  const isCenter = school?.kind === 'education_center';
+  const [f, setF] = useState({ fullName: '', classId: classes[0]?.id || '', birthday: '', phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
   const [busy, setBusy] = useState(false);
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
@@ -362,9 +364,11 @@ function AddStudentModal({ school, classes, onClose, onSaved }) {
     e.preventDefault();
     if (!f.fullName.trim()) return toast.error('Student name is required');
     if (!f.classId) return toast.error('Pick a class (this school has none — add one first)');
+    if (isCenter && await needsTeacherChoice(f.classId, f.courseTeacherId)) return toast.error('This course has several teachers — pick the learner’s teacher.');
     setBusy(true);
     try {
-      await api.post('/students', { ...f, birthday: f.birthday || null });
+      const { courseTeacherId, ...rest } = f;
+      await api.post('/students', { ...rest, birthday: f.birthday || null, ...(isCenter ? { courseTeacherId: courseTeacherId || null } : {}) });
       // Signal open lists/hubs to re-fetch in place (no full page reload).
       emitDataChanged({ url: '/students', method: 'post' });
       toast.success('Student added'); onSaved?.();
@@ -379,10 +383,13 @@ function AddStudentModal({ school, classes, onClose, onSaved }) {
         </div>
         <div>
           <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Class *</label>
-          <select className={inp} style={st} value={f.classId} onChange={(e) => setF({ ...f, classId: e.target.value })}>
-            <option value="">Select a class…</option>
+          <select className={inp} style={st} value={f.classId} onChange={(e) => setF({ ...f, classId: e.target.value, courseTeacherId: '' })}>
+            <option value="">{isCenter ? 'Select a course…' : 'Select a class…'}</option>
             {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}</option>)}
           </select>
+          {isCenter && f.classId && (
+            <div className="mt-2"><CourseTeacherPicker classId={f.classId} value={f.courseTeacherId} onChange={(v) => setF((x) => ({ ...x, courseTeacherId: v }))} className={inp} style={st} /></div>
+          )}
           {!classes.length && <p className="text-xs mt-1" style={{ color: 'var(--danger)' }}>This school has no classes yet — add one in Database → Schools first.</p>}
         </div>
         <input className={inp} style={st} placeholder="Student name *" value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} />
