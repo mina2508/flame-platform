@@ -63,7 +63,9 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Person screen: "Also a teacher"/"Also the principal" badges, Teaching section (schools, classes, subjects, weekly timetable); school details show the Principal (incl. priest/resident) (PRs #69–#71). Vercel bot PR comments silenced (`github.silent`, PR #72).
 - Long lists: `BrowseList` (client-side search/filter/paging) for staff lists; People & Roles compact list (PR #73).
 - Students are server-paged: `GET /api/schools/:id/students?classId&q&limit&offset` (light rows + per-class counts). `GET /api/schools/:id` now returns `cls.studentCount` (no student rows) and checks school scope; school/class detail payloads send counts only (`canListStudents`). UI: `components/ui/StudentBrowser.jsx` (`StudentsCard`) (PR #75).
-- PRs #22–#75 merged in the 2026-12-07/08 session.
+- Grade components: add form hidden once percent weights reach 100% (PR #77).
+- Teachers/workers are server-paged: `GET /api/schools/:id/staff?kind=teacher|worker|all&q&limit&offset` (predicates in `api/src/staff.js`; contact only for admin/team/resident/priest). `GET /api/schools/:id` `people` = leadership only (principal, priests/residents) + `staffCounts`; school details send staff counts (`canListStaff`). UI: `components/ui/StaffBrowser.jsx` (`StaffCard`, `usePagedStaff`). Manage Schools classes show real student counts (PR #78).
+- PRs #22–#78 merged in the 2026-12-07/08 session.
 
 ## State as of 2026-12-08
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
