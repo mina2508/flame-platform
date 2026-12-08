@@ -58,7 +58,9 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Grades: max guard, read-only after save with Edit; Center grades report. Removed learners/people are kept by name in `RemovedEntity` and shown as "removed" in attendance and grade reports.
 - Global Levels moved to Administration (`LevelsAdmin.jsx`).
 - Holidays block attendance: the roster returns `{holiday}` and both attendance screens show `HolidayBanner`; the per-session submit also rejects holidays (PR #64).
-- PRs #22–#64 merged in the 2026-12-07/08 session.
+- Silent reload after a new deploy (`vite:preloadError`, ErrorBoundary "Loading the latest version…"); missing `/assets/*` return 404; service worker never caches HTML as JS (cache v4) (PR #66).
+- Teachers at several schools: `PersonSchool(personId, schoolId)` = extra schools (main school stays `Person.schoolId`); `POST/DELETE /api/schools/:id/extra-teachers`; school Teachers list also includes anyone teaching a class/subject there (e.g. a resident) (PR #67).
+- PRs #22–#67 merged in the 2026-12-07/08 session.
 
 ## State as of 2026-12-08
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
