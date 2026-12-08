@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "⚠ needs a teacher": "⚠ enseignant requis",
+  "Teacher assigned": "Enseignant affecté",
+  "Teacher removed": "Enseignant retiré",
   "— Not assigned —": "— Non affecté —",
   "needs a teacher": "enseignant requis",
   "Weights reach 100% — no more components can be added. Remove a component (✕) to make room.": "Les coefficients atteignent 100 % — impossible d'ajouter une autre composante. Retirez une composante (✕) pour faire de la place.",
@@ -868,6 +871,7 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["✓ Assigned to {}", "✓ Affecté à {}"],
   ["Only {}% left — the weights can't go over 100%.", "Il ne reste que {} % — les coefficients ne peuvent pas dépasser 100 %."],
   ["Showing {} of {}", "{} affichés sur {}"],
   ["Teacher ({})", "Enseignant ({})"],

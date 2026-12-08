@@ -546,23 +546,38 @@ function TeacherAssign({ classSubjectId, teachers, inp, st }) {
     if (busy) return;
     setBusy(true);
     try {
-      if (!teacherId) { if (current) await api.delete(`/class-subject-teachers/${current.id}`); }
-      else await api.post('/class-subject-teachers', { classSubjectId, teacherId });
+      if (!teacherId) { if (current) await api.delete(`/class-subject-teachers/${current.id}`); toast.success('Teacher removed'); }
+      else { await api.post('/class-subject-teachers', { classSubjectId, teacherId }); toast.success('Teacher assigned'); }
       load();
     } catch (e) { toast.error(e?.response?.data?.error || 'Could not assign.'); }
     finally { setBusy(false); }
   }
   const tName = (t) => t.fullName || t.name;
   const inList = current && teachers.some((t) => t.id === current.teacherId);
+  const currentName = current ? (current.teacherName || tName(teachers.find((t) => t.id === current.teacherId) || {}) || 'Teacher') : '';
+  const [editing, setEditing] = useState(false);
+  if (current && !editing) {
+    return (
+      <div className="flex items-center gap-2 flex-wrap mt-1.5 pl-1">
+        <span className="text-xs" style={{ color: 'var(--muted)' }}>Teacher:</span>
+        <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold" style={{ background: '#e8f4ec', color: '#1a7f4b', border: '1px solid #b7dcc4' }}>
+          ✓ Assigned to {currentName}
+        </span>
+        <button type="button" onClick={() => setEditing(true)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Change</button>
+      </div>
+    );
+  }
   return (
     <div className="flex items-center gap-2 flex-wrap mt-1.5 pl-1">
       <span className="text-xs" style={{ color: 'var(--muted)' }}>Teacher:</span>
-      <select className={inp} style={{ ...st, maxWidth: 220, borderColor: current ? undefined : '#f1c784' }} value={current?.teacherId || ''} disabled={busy} onChange={(e) => change(e.target.value)}>
+      <select className={inp} style={{ ...st, maxWidth: 220, borderColor: current ? undefined : '#f1c784' }} value={current?.teacherId || ''} disabled={busy}
+        onChange={async (e) => { await change(e.target.value); setEditing(false); }}>
         <option value="">— Not assigned —</option>
-        {current && !inList && <option value={current.teacherId}>{current.teacherName || 'Current teacher'}</option>}
+        {current && !inList && <option value={current.teacherId}>{currentName}</option>}
         {teachers.map((t) => <option key={t.id} value={t.id}>{tName(t)}</option>)}
       </select>
-      {!current && <span className="text-xs" style={{ color: '#9a5a00' }}>needs a teacher</span>}
+      {current && <button type="button" onClick={() => setEditing(false)} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>Cancel</button>}
+      {!current && <span className="text-xs" style={{ color: '#9a5a00' }}>⚠ needs a teacher</span>}
     </div>
   );
 }
