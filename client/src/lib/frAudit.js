@@ -1,6 +1,10 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Principal assigned": "Directeur affecté",
+  "No eligible people yet. Add a teacher or worker to this school (or a priest/resident in its country) first.": "Aucune personne éligible. Ajoutez d'abord un enseignant ou un employé à cette école (ou un prêtre/résident de son pays).",
+  "Assign": "Affecter",
+  "Pick a person…": "Choisir une personne…",
   "Phone (local number)": "Téléphone (numéro local)",
   "Phone (choose a country first)": "Téléphone (choisissez d'abord un pays)",
   "📋 Paste link": "📋 Coller le lien",
@@ -730,6 +734,7 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Assign principal · {}", "Affecter un directeur · {}"],
   ["Team members, residents & priests covering {}", "Membres de l'équipe, résidents et prêtres couvrant {}"],
   ["Principal & teachers of {}", "Directeur et enseignants de {}"],
   ["Team members, residents & priests assigned to {}", "Membres de l'équipe, résidents et prêtres affectés à {}"],
