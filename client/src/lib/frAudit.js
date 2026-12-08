@@ -1,6 +1,12 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Search by name…": "Rechercher par nom…",
+  "Search students…": "Rechercher des élèves…",
+  "Search learners…": "Rechercher des apprenants…",
+  "Search people…": "Rechercher des personnes…",
+  "No matches.": "Aucun résultat.",
+  "Show more": "Afficher plus",
   "🎓 Also the principal": "🎓 Aussi directeur",
   "Principal of": "Directeur de",
   "👩‍🏫 Also a teacher": "👩‍🏫 Aussi enseignant",
@@ -858,6 +864,7 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Showing {} of {}", "{} affichés sur {}"],
   ["Teacher ({})", "Enseignant ({})"],
   ["{} (another school — can also teach here)", "{} (autre école — peut aussi enseigner ici)"],
   ["🎉 Holiday — {}", "🎉 Jour férié — {}"],

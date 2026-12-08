@@ -598,23 +598,8 @@ function SchoolDetail({ school, isCenter = false }) {
         </form>
         <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>Only people in this school's country are listed. ● marks people who already hold a role (shown next to their name).</p>
         {schoolPeople.length > 0 && (
-          <div className="grid gap-1.5">
-            {schoolPeople.map(p => (
-              <div key={p.id} className="flex items-center justify-between gap-2 rounded-lg border p-2 bg-white text-xs" style={{ borderColor: 'var(--line)' }}>
-                <span className="flex-1 truncate">
-                  <strong>{p.fullName}</strong>{p.isPriest && <span className="badge badge-info ml-2">Priest</span>}
-                </span>
-                {p.alsoHere ? (
-                  <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>Teacher · also at another school</span>
-                ) : (
-                <select value={p.position || 'Other'} onChange={e => setPersonRole(p.id, e.target.value)} className="border rounded-lg px-2 py-1 text-xs" style={{ borderColor: 'var(--line)' }}>
-                  {SCHOOL_ROLES.map(r => <option key={r} value={r}>{r}</option>)}
-                </select>
-                )}
-                <button onClick={() => (p.alsoHere ? removeExtra(p.id) : removeFromSchool(p.id))} className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
-              </div>
-            ))}
-          </div>
+          <PeopleRolesList people={schoolPeople} roles={SCHOOL_ROLES}
+            onRole={setPersonRole} onRemove={(p) => (p.alsoHere ? removeExtra(p.id) : removeFromSchool(p.id))} />
         )}
       </div>
 
@@ -736,5 +721,60 @@ function StudentForm({ classId, onDone, isCenter = false }) {
       )}
       <button className="pill-btn pill-btn-primary text-sm justify-self-start">{isCenter ? '+ Add Learner' : '+ Add Student'}</button>
     </form>
+  );
+}
+
+
+// Compact, searchable, paged People & Roles list (schools can have many staff).
+function PeopleRolesList({ people, roles, onRole, onRemove }) {
+  const [q, setQ] = useState('');
+  const [role, setRole] = useState('');
+  const [limit, setLimit] = useState(12);
+  const roleOf = (p) => (p.alsoHere ? 'Teacher' : (p.isPriest ? 'Priest' : (p.position || 'Other')));
+  const counts = {};
+  for (const p of people) counts[roleOf(p)] = (counts[roleOf(p)] || 0) + 1;
+  const needle = q.trim().toLowerCase();
+  const filtered = people.filter((p) => (!role || roleOf(p) === role) && (!needle || String(p.fullName || '').toLowerCase().includes(needle)));
+  const shown = filtered.slice(0, limit);
+  const pill = (active) => ({ borderColor: active ? 'var(--flame, #d8431b)' : 'var(--line)', background: active ? 'rgba(216,67,27,0.08)' : '#fff', color: active ? 'var(--flame, #d8431b)' : 'var(--ink)' });
+  return (
+    <div>
+      <div className="flex flex-wrap items-center gap-2 mb-2">
+        {people.length > 6 && (
+          <input value={q} onChange={(e) => { setQ(e.target.value); setLimit(12); }} placeholder="Search people…"
+            className="border rounded-full px-3 py-1.5 text-xs outline-none bg-white" style={{ borderColor: 'var(--line)', flex: '1 1 180px', maxWidth: 280 }} />
+        )}
+        <button type="button" onClick={() => { setRole(''); setLimit(12); }} className="rounded-full border px-2.5 py-1 text-xs font-bold" style={pill(!role)}>All <span style={{ opacity: 0.7 }}>{people.length}</span></button>
+        {Object.entries(counts).map(([r, n]) => (
+          <button type="button" key={r} onClick={() => { setRole(r === role ? '' : r); setLimit(12); }} className="rounded-full border px-2.5 py-1 text-xs font-bold" style={pill(role === r)}>{r} <span style={{ opacity: 0.7 }}>{n}</span></button>
+        ))}
+      </div>
+      {!filtered.length ? <p className="text-xs" style={{ color: 'var(--muted)' }}>No matches.</p> : (
+        <div className="grid gap-1.5" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(300px, 1fr))' }}>
+          {shown.map((p) => (
+            <div key={p.id} className="flex items-center gap-2 rounded-lg border px-2 py-1.5 bg-white text-xs min-w-0" style={{ borderColor: 'var(--line)' }}>
+              <span className="flex-1 truncate min-w-0">
+                <strong>{p.fullName}</strong>
+                {p.assignedRole && p.assignedRole !== p.position && <span style={{ color: 'var(--muted)' }}> · as {p.assignedRole}</span>}
+              </span>
+              {p.alsoHere ? (
+                <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>Teacher · also at another school</span>
+              ) : (
+                <select value={p.position || 'Other'} onChange={(e) => onRole(p.id, e.target.value)} className="border rounded-lg px-1.5 py-0.5 text-xs" style={{ borderColor: 'var(--line)' }}>
+                  {roles.map((r) => <option key={r} value={r}>{r}</option>)}
+                </select>
+              )}
+              <button type="button" onClick={() => onRemove(p)} title="Remove" className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+            </div>
+          ))}
+        </div>
+      )}
+      {filtered.length > 0 && (
+        <div className="flex items-center gap-3 mt-2 text-xs" style={{ color: 'var(--muted)' }}>
+          <span>Showing {shown.length} of {filtered.length}</span>
+          {filtered.length > shown.length && <button type="button" onClick={() => setLimit((l) => l + 24)} className="pill-btn text-xs">Show more</button>}
+        </div>
+      )}
+    </div>
   );
 }

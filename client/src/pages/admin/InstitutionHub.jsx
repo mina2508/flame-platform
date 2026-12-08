@@ -23,6 +23,7 @@ import { validatePhone, dialCodeOf } from '../../lib/validate.js';
 import CourseTeacherPicker, { needsTeacherChoice } from '../../components/admin/CourseTeacherPicker.jsx';
 import { EntityLink } from '../detail/DetailShared.jsx';
 import BackButton from '../../components/ui/BackButton.jsx';
+import BrowseList from '../../components/ui/BrowseList.jsx';
 
 // Shared operational screens hosted pre-scoped inside the hub (Requirement 2.5).
 // They are lazy-loaded so the hub shell stays light and only pulls a screen's
@@ -336,18 +337,14 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
       <ModuleCard title={center ? '🎒 Learners' : '🎒 Students'}>
         {!studentClasses.length && <Empty>No {center ? 'learners' : 'students'} enrolled yet.</Empty>}
         <AddStudentInline inst={inst} classes={classes} center={center} onChanged={onChanged} />
-        {studentClasses.map((cls) => (
-          <div key={cls.id} className="mb-3">
-            <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{cls.name}</p>
-            <ul className="flex flex-col gap-1">
-              {cls.students.map((st) => (
-                <li key={st.id} className="text-sm text-ink">
-                  <EntityLink to={`/student/${st.id}`} label={st.fullName || st.name} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        ))}
+        {studentClasses.length > 0 && (
+          <BrowseList
+            items={studentClasses.flatMap((cls) => (cls.students || []).map((st) => ({
+              id: st.id, label: st.fullName || st.name, group: cls.name, to: `/student/${st.id}`,
+            })))}
+            searchPlaceholder={center ? 'Search learners…' : 'Search students…'}
+          />
+        )}
       </ModuleCard>
     </div>
   );
@@ -1131,10 +1128,16 @@ function PeopleList({ title, people, empty }) {
 
 function PeopleRows({ people, empty }) {
   if (!people.length) return <Empty>{empty}</Empty>;
+  if (people.length <= 1) {
+    return <ul className="flex flex-col gap-1">{people.map((p) => <PersonRow key={p.id} p={p} />)}</ul>;
+  }
   return (
-    <ul className="flex flex-col gap-1">
-      {people.map((p) => <PersonRow key={p.id} p={p} />)}
-    </ul>
+    <BrowseList
+      items={people.map((p) => ({
+        id: p.id, label: p.fullName || p.name, to: `/person/${p.id}`,
+        sub: [p.position, p.assignedRole && p.assignedRole !== p.position ? `as ${p.assignedRole}` : null, p.alsoHere ? 'also at another school' : null].filter(Boolean).join(' · '),
+      }))}
+    />
   );
 }
 
