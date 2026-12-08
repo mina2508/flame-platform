@@ -80,8 +80,9 @@ function CourseGradingSection({ schoolId }) {
   const [edits, setEdits] = useState({}); // courseId -> { max, pass }
   const [saving, setSaving] = useState(null);
   function load() {
-    api.get('/courses', { params: { schoolId } })
-      .then((r) => setCourses(Array.isArray(r.data) ? r.data : []))
+    // A center's courses are its class rows (Courses tab → "Add course").
+    api.get('/classes', { params: { schoolId } })
+      .then((r) => setCourses(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
       .catch(() => setCourses([]));
   }
   useEffect(() => { load(); setEdits({}); /* eslint-disable-next-line */ }, [schoolId]);
@@ -99,7 +100,8 @@ function CourseGradingSection({ schoolId }) {
     const err = problem(co); if (err) { toast.error(err); return; }
     setSaving(co.id);
     try {
-      await api.patch(`/courses/${co.id}`, { gradeScaleMax: val(co, 'max'), gradePassMark: val(co, 'pass') });
+      const n = (v) => (v === '' || v == null ? null : Number(v));
+      await api.patch(`/classes/${co.id}`, { gradeScaleMax: n(val(co, 'max')), gradePassMark: n(val(co, 'pass')) });
       toast.success('Grading saved');
       setEdits((e) => { const n = { ...e }; delete n[co.id]; return n; });
       load();

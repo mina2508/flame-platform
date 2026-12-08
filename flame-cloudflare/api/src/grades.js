@@ -14,14 +14,14 @@ import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE } from './permissions.js';
 const hasAny = (roles, list) => roles.some((r) => list.includes(r));
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
-// Scale for a class group: its course's own setting (Academics → per course),
-// else the center's, else 20 / pass 10.
+// Scale for a center course (a ClassLevel row; set in Academics → per course),
+// else its legacy Course group, else the center's, else 20 / pass 10.
 async function scaleFor(env, cls) {
   const course = cls.courseId ? await one(env.DB, 'SELECT gradeScaleMax, gradePassMark FROM Course WHERE id = ?', [cls.courseId]) : null;
   const school = await one(env.DB, 'SELECT gradeScaleMax, gradePassMark FROM School WHERE id = ?', [cls.schoolId]);
   return {
-    scaleMax: Number(course?.gradeScaleMax ?? school?.gradeScaleMax ?? 20),
-    passMark: Number(course?.gradePassMark ?? school?.gradePassMark ?? 10),
+    scaleMax: Number(cls.gradeScaleMax ?? course?.gradeScaleMax ?? school?.gradeScaleMax ?? 20),
+    passMark: Number(cls.gradePassMark ?? course?.gradePassMark ?? school?.gradePassMark ?? 10),
   };
 }
 
