@@ -158,7 +158,16 @@ async function isHoliday(env, countryId, dateStr) {
 async function courseSlots(env, classId) {
   const tt = await one(env.DB, 'SELECT id FROM Timetable WHERE classId = ? AND active = 1 ORDER BY version DESC LIMIT 1', [classId]);
   if (!tt) return [];
-  return all(env.DB, 'SELECT day, period, startTime, endTime, subject FROM TimetableRow WHERE timetableId = ? ORDER BY day ASC, period ASC', [tt.id]);
+  return all(env.DB, 'SELECT day, period, startTime, endTime, subject, teacherId, teacherName FROM TimetableRow WHERE timetableId = ? ORDER BY day ASC, period ASC, teacherName ASC', [tt.id]);
+}
+// A user who is ONLY a teacher takes attendance for their own sessions: returns
+// their Person id (else null = may pick any teacher/session).
+async function teacherOnlyPersonId(env, user) {
+  const roles = rolesOf(user);
+  if (!roles.includes('teacher')) return null;
+  if (roles.some((r) => ['admin', 'team_member', 'resident', 'priest', 'principal'].includes(r))) return null;
+  const u = await one(env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
+  return u?.personId || '__no_person__';
 }
 // ISO weekday (1=Mon..7=Sun) of a YYYY-MM-DD date.
 function isoWeekday(d) {
@@ -200,11 +209,19 @@ export function registerAttendance(app) {
       if (sessionNo == null) {
         return c.json({ error: 'A valid session is required.' }, 422);
       }
+      // Parallel sessions: the same course/period can run with several teachers;
+      // each teacher's session lists that teacher's learners (plus learners
+      // with no teacher chosen yet).
+      const me = await teacherOnlyPersonId(c.env, user);
+      const teacherId = me || c.req.query('teacherId') || null;
       const sess = await one(c.env.DB,
-        'SELECT * FROM AttendanceSession WHERE classId = ? AND sessionDate = ? AND sessionNo = ? LIMIT 1',
-        [classId, date, sessionNo]);
-      const learners = await all(c.env.DB,
-        'SELECT id AS studentId, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+        "SELECT * FROM AttendanceSession WHERE classId = ? AND sessionDate = ? AND sessionNo = ? AND COALESCE(teacherId, '') = ? LIMIT 1",
+        [classId, date, sessionNo, teacherId || '']);
+      const learners = teacherId
+        ? await all(c.env.DB,
+          'SELECT id AS studentId, fullName, courseTeacherId FROM Student WHERE classId = ? AND (courseTeacherId = ? OR courseTeacherId IS NULL) ORDER BY fullName ASC', [classId, teacherId])
+        : await all(c.env.DB,
+          'SELECT id AS studentId, fullName, courseTeacherId FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
       if (sess) {
         const recs = await all(c.env.DB,
           'SELECT studentId, status, reason, reasonText FROM AttendanceRecord WHERE sessionId = ?', [sess.id]);
@@ -288,6 +305,21 @@ export function registerAttendance(app) {
     return c.json(await courseSlots(c.env, c.req.param('id')));
   });
 
+  // Courses + sessions the signed-in TEACHER teaches (center attendance
+  // defaults to these; teachers can't pick other teachers' sessions).
+  app.get('/api/attendance/my-sessions', requireAuth(), async (c) => {
+    const me = await teacherOnlyPersonId(c.env, c.get('user'));
+    if (!me) return c.json({ teacherOnly: false, personId: null, courses: [] });
+    const rows = await all(c.env.DB,
+      `SELECT tr.classId, cl.name AS className, cl.schoolId, tr.day, tr.period, tr.startTime, tr.endTime, tr.subject, tr.teacherId, tr.teacherName
+         FROM TimetableRow tr JOIN Timetable t ON t.id = tr.timetableId AND t.active = 1
+         JOIN ClassLevel cl ON cl.id = tr.classId
+        WHERE tr.teacherId = ? ORDER BY cl.name ASC, tr.day ASC, tr.period ASC`, [me]);
+    const by = {};
+    for (const r of rows) (by[r.classId] ||= { classId: r.classId, className: r.className, schoolId: r.schoolId, slots: [] }).slots.push(r);
+    return c.json({ teacherOnly: true, personId: me, courses: Object.values(by) });
+  });
+
   app.post('/api/attendance/session', requireAuth(), async (c) => {
     const user = c.get('user');
     if (!hasAny(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
@@ -318,8 +350,17 @@ export function registerAttendance(app) {
       const slots = await courseSlots(c.env, classId);
       if (!slots.length) return c.json({ error: 'This course has no timetable yet. Build its timetable first.' }, 400);
       const wd = isoWeekday(sessionDate);
-      if (!slots.some((r) => Number(r.day) === wd && Number(r.period) === Number(sessionNo))) {
+      const daySlots = slots.filter((r) => Number(r.day) === wd && Number(r.period) === Number(sessionNo));
+      if (!daySlots.length) {
         return c.json({ error: 'This course has no session at that day and period in its timetable.' }, 400);
+      }
+      // Which teacher's session this is. A teacher-only user can only submit
+      // their own; others pick one (required when several teachers share it).
+      const me = await teacherOnlyPersonId(c.env, user);
+      let sessTeacher = me || body.teacherId || null;
+      if (!sessTeacher && daySlots.length === 1) sessTeacher = daySlots[0].teacherId || null;
+      if (daySlots.some((r) => r.teacherId) && !daySlots.some((r) => (r.teacherId || null) === sessTeacher)) {
+        return c.json({ error: me ? 'This is not one of your sessions.' : 'Pick which teacher\'s session this is.' }, me ? 403 : 400);
       }
 
       // Validate record shape (same rules as the per-day/period path).
@@ -333,8 +374,8 @@ export function registerAttendance(app) {
       // touching any record row. A race that slips past this check still
       // surfaces as a 409 via the unique index on insert below.
       const existing = await one(c.env.DB,
-        'SELECT * FROM AttendanceSession WHERE classId = ? AND sessionDate = ? AND sessionNo = ? LIMIT 1',
-        [classId, sessionDate, sessionNo]);
+        "SELECT * FROM AttendanceSession WHERE classId = ? AND sessionDate = ? AND sessionNo = ? AND COALESCE(teacherId, '') = ? LIMIT 1",
+        [classId, sessionDate, sessionNo, sessTeacher || '']);
       if (existing) {
         return c.json({ error: 'Attendance already submitted for this group and session.' }, 409);
       }
@@ -345,7 +386,7 @@ export function registerAttendance(app) {
       try {
         await insert(c.env.DB, 'AttendanceSession', {
           id: sid, schoolId: cls.schoolId, classId, timetableRowId: timetableRowId || null,
-          period: null, sessionNo, subject: subject || null, teacherId: teacherId || null,
+          period: null, sessionNo, subject: subject || daySlots.find((r) => (r.teacherId || null) === sessTeacher)?.subject || null, teacherId: sessTeacher,
           sessionDate, submittedById: user.id, submittedAt: nowIso(), locked: 1, createdAt: nowIso(),
         });
       } catch (err) {

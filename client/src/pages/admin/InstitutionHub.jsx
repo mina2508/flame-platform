@@ -20,6 +20,7 @@ import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../../components/Notify.jsx';
 import { validatePhone, dialCodeOf } from '../../lib/validate.js';
+import CourseTeacherPicker, { needsTeacherChoice } from '../../components/admin/CourseTeacherPicker.jsx';
 import { EntityLink } from '../detail/DetailShared.jsx';
 import BackButton from '../../components/ui/BackButton.jsx';
 
@@ -421,7 +422,7 @@ function AddPersonInline({ inst, position, onChanged }) {
 function AddStudentInline({ inst, classes, center, onChanged }) {
   const noun = center ? 'learner' : 'student';
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ fullName: '', classId: '', gender: '', birthday: '', phone: '' });
+  const [f, setF] = useState({ fullName: '', classId: '', gender: '', birthday: '', phone: '', courseTeacherId: '' });
   const [busy, setBusy] = useState(false);
   const [dial, setDial] = useState('');
   useEffect(() => {
@@ -435,6 +436,7 @@ function AddStudentInline({ inst, classes, center, onChanged }) {
     e.preventDefault();
     if (!f.fullName.trim()) { toast.error(`The ${noun}'s name is required.`); return; }
     if (!f.classId) { toast.error(center ? 'Pick a course.' : 'Pick a class.'); return; }
+    if (center && await needsTeacherChoice(f.classId, f.courseTeacherId)) { toast.error('This course has several teachers — pick the learner’s teacher.'); return; }
     const raw = f.phone.trim();
     const ph = validatePhone(raw && dial && !raw.startsWith('+') ? dial + raw.replace(/^0+/, '') : raw, dial, false);
     if (!ph.ok) { toast.error(ph.error); return; }
@@ -443,9 +445,10 @@ function AddStudentInline({ inst, classes, center, onChanged }) {
       await api.post('/students', {
         fullName: f.fullName.trim(), classId: f.classId, gender: f.gender || null,
         birthday: f.birthday || null, phone: ph.value || null,
+        ...(center ? { courseTeacherId: f.courseTeacherId || null } : {}),
       });
       toast.success(center ? 'Learner added' : 'Student added');
-      setF({ fullName: '', classId: f.classId, gender: '', birthday: '', phone: '' }); setOpen(false);
+      setF({ fullName: '', classId: f.classId, gender: '', birthday: '', phone: '', courseTeacherId: f.courseTeacherId }); setOpen(false);
       onChanged?.();
     } catch (err) { toast.error(err?.response?.data?.error || `Could not add the ${noun}.`); }
     finally { setBusy(false); }
@@ -466,11 +469,14 @@ function AddStudentInline({ inst, classes, center, onChanged }) {
       <p className="text-xs font-bold" style={{ color: 'var(--muted)' }}>New {noun} · {inst.name}</p>
       <div className="flex gap-2 flex-wrap">
         <input placeholder={center ? 'Learner name *' : 'Student name *'} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1 min-w-[180px]`} style={st} autoFocus />
-        <select value={f.classId} onChange={(e) => setF({ ...f, classId: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={st}>
+        <select value={f.classId} onChange={(e) => setF({ ...f, classId: e.target.value, courseTeacherId: '' })} className={`${inp} flex-1 min-w-[160px]`} style={st}>
           <option value="">{center ? 'Course *' : 'Class *'}</option>
           {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
         </select>
       </div>
+      {center && f.classId && (
+        <CourseTeacherPicker classId={f.classId} value={f.courseTeacherId} onChange={(v) => setF((x) => ({ ...x, courseTeacherId: v }))} className={inp} style={st} />
+      )}
       <div className="flex gap-2 flex-wrap">
         <select value={f.gender} onChange={(e) => setF({ ...f, gender: e.target.value })} className={inp} style={st}>
           <option value="">Gender…</option><option value="M">Male</option><option value="F">Female</option>
