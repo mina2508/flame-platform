@@ -1,6 +1,18 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Center grades report": "Rapport des notes du centre",
+  "Monthly grades from all countries down to one learner. Averages are % of each course’s grade max.": "Notes mensuelles, de tous les pays jusqu'à un apprenant. Les moyennes sont en % du barème de chaque cours.",
+  "From month": "Mois de début",
+  "To month": "Mois de fin",
+  "This year": "Cette année",
+  "Monthly grades": "Notes mensuelles",
+  "Learners — pick one to see their months": "Apprenants — choisissez-en un pour voir ses mois",
+  "No grades for this range.": "Aucune note sur cette période.",
+  "Average": "Moyenne",
+  "Result": "Résultat",
+  "Month": "Mois",
+  "Learner": "Apprenant",
   "✓ Grades saved for this month": "✓ Notes enregistrées pour ce mois",
   "✎ Edit grades": "✎ Modifier les notes",
   "Not graded": "Non noté",
@@ -821,6 +833,10 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Average {}", "Moyenne {}"],
+  ["Gold {}", "Or {}"],
+  ["Red {}", "Rouge {}"],
+  ["Graded {}", "Notés {}"],
   ["Scores must be between 0 and {}.", "Les notes doivent être entre 0 et {}."],
   ["Scores must be between 0 and {} — fix the red ones.", "Les notes doivent être entre 0 et {} — corrigez celles en rouge."],
   ["Max {}", "Max {}"],
