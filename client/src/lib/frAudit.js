@@ -1,6 +1,23 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "+ Add learner": "+ Ajouter un apprenant",
+  "+ Add student": "+ Ajouter un élève",
+  "Add learner": "Ajouter l'apprenant",
+  "Add student": "Ajouter l'élève",
+  "Learner name *": "Nom de l'apprenant *",
+  "Student name *": "Nom de l'élève *",
+  "Course *": "Cours *",
+  "Class *": "Classe *",
+  "Gender…": "Genre…",
+  "Male": "Masculin",
+  "Female": "Féminin",
+  "Learner added": "Apprenant ajouté",
+  "Student added": "Élève ajouté",
+  "Pick a course.": "Choisissez un cours.",
+  "Pick a class.": "Choisissez une classe.",
+  "Add a course first": "Ajoutez d'abord un cours",
+  "Add a class first": "Ajoutez d'abord une classe",
   "No timetables for this center yet.": "Aucun emploi du temps pour ce centre.",
   "Unassigned course": "Cours non affecté",
   "No teacher on this course": "Aucun enseignant sur ce cours",
@@ -786,6 +803,8 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["New learner · {}", "Nouvel apprenant · {}"],
+  ["New student · {}", "Nouvel élève · {}"],
   ["⚠ {} course missing a teacher or a curriculum — use Edit to fix.", "⚠ {} cours sans enseignant ou sans programme — utilisez Modifier pour corriger."],
   ["⚠ {} courses missing a teacher or a curriculum — use Edit to fix.", "⚠ {} cours sans enseignant ou sans programme — utilisez Modifier pour corriger."],
   ["Out of {} · pass {}", "Sur {} · passage {}"],
