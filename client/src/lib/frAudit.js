@@ -1,6 +1,13 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Select session…": "Choisir une séance…",
+  "No session this day": "Aucune séance ce jour",
+  "Select course…": "Choisir un cours…",
+  "No courses": "Aucun cours",
+  "Pick a course, a date it meets and its session (from the timetable). Submitting locks the session; a submitted session is read-only.": "Choisissez un cours, une date où il a lieu et sa séance (selon l'emploi du temps). La soumission verrouille la séance ; une séance soumise est en lecture seule.",
+  "Pick a course and one of its timetable sessions.": "Choisissez un cours et une de ses séances de l'emploi du temps.",
+  "⚠ This course has no timetable yet. Build it in Timetables first — attendance follows the timetable.": "⚠ Ce cours n'a pas encore d'emploi du temps. Créez-le d'abord dans Emplois du temps — les présences suivent l'emploi du temps.",
   "+ Add learner": "+ Ajouter un apprenant",
   "+ Add student": "+ Ajouter un élève",
   "Add learner": "Ajouter l'apprenant",
@@ -803,6 +810,8 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["🗓️ This course meets: {}.", "🗓️ Ce cours a lieu : {}."],
+  ["⚠ No session on {}. This course meets: {}.", "⚠ Aucune séance le {}. Ce cours a lieu : {}."],
   ["New learner · {}", "Nouvel apprenant · {}"],
   ["New student · {}", "Nouvel élève · {}"],
   ["⚠ {} course missing a teacher or a curriculum — use Edit to fix.", "⚠ {} cours sans enseignant ou sans programme — utilisez Modifier pour corriger."],

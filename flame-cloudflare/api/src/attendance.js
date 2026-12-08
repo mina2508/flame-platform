@@ -153,6 +153,20 @@ async function isHoliday(env, countryId, dateStr) {
   return !!h;
 }
 
+
+// Active-timetable slots of a class/course: [{ day (1=Mon..7=Sun), period, startTime, endTime, subject }].
+async function courseSlots(env, classId) {
+  const tt = await one(env.DB, 'SELECT id FROM Timetable WHERE classId = ? AND active = 1 ORDER BY version DESC LIMIT 1', [classId]);
+  if (!tt) return [];
+  return all(env.DB, 'SELECT day, period, startTime, endTime, subject FROM TimetableRow WHERE timetableId = ? ORDER BY day ASC, period ASC', [tt.id]);
+}
+// ISO weekday (1=Mon..7=Sun) of a YYYY-MM-DD date.
+function isoWeekday(d) {
+  const [y, m, dd] = String(d).slice(0, 10).split('-').map(Number);
+  const js = new Date(Date.UTC(y, m - 1, dd)).getUTCDay();
+  return js === 0 ? 7 : js;
+}
+
 export function registerAttendance(app) {
   // ── Roster for a class+date (schools) or class+period+date (centers). ──
   // Inverted model: schools record once per day (period omitted → keyed by
@@ -265,6 +279,15 @@ export function registerAttendance(app) {
   //             and locked=1.
   // Duplicate (class, day[, period]) → 409 via the partial unique indexes
   // uq_att_school_day / uq_att_center_period. Outside-scope submitter → 403.
+  // The course's weekly sessions from its active timetable (used by center attendance).
+  app.get('/api/classes/:id/schedule', requireAuth(), async (c) => {
+    const scope = await resolveScope(c.env, c.get('user'));
+    const cls = await one(c.env.DB, 'SELECT schoolId FROM ClassLevel WHERE id = ?', [c.req.param('id')]);
+    if (!cls) return c.json({ error: 'Class not found' }, 404);
+    if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    return c.json(await courseSlots(c.env, c.req.param('id')));
+  });
+
   app.post('/api/attendance/session', requireAuth(), async (c) => {
     const user = c.get('user');
     if (!hasAny(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
@@ -289,6 +312,15 @@ export function registerAttendance(app) {
       const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
       if (!cls) return c.json({ error: 'Class not found' }, 404);
       if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+
+      // The session must be a real slot of the course's timetable: the date's
+      // weekday + period must exist in its active timetable.
+      const slots = await courseSlots(c.env, classId);
+      if (!slots.length) return c.json({ error: 'This course has no timetable yet. Build its timetable first.' }, 400);
+      const wd = isoWeekday(sessionDate);
+      if (!slots.some((r) => Number(r.day) === wd && Number(r.period) === Number(sessionNo))) {
+        return c.json({ error: 'This course has no session at that day and period in its timetable.' }, 400);
+      }
 
       // Validate record shape (same rules as the per-day/period path).
       for (const r of records) {
