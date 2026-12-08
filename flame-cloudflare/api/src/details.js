@@ -268,6 +268,13 @@ export function registerDetails(app) {
       teacher: teacher ? { id: teacher.id, fullName: teacher.fullName } : null,
       // Center course extras: its one linked curriculum + its grade scale.
       curriculum: cls.curriculumId ? await one(c.env.DB, 'SELECT id, title, fileUrl FROM Curriculum WHERE id = ?', [cls.curriculumId]) : null,
+      // All teachers / curricula of a center course (several allowed).
+      teachers: await all(c.env.DB,
+        `SELECT p.id, p.fullName FROM Person p WHERE p.id = ? OR p.id IN (SELECT teacherId FROM ClassTeacher WHERE classId = ?) ORDER BY p.fullName ASC`,
+        [cls.teacherId || '__none__', cls.id]),
+      curricula: await all(c.env.DB,
+        `SELECT cu.id, cu.title, cu.fileUrl FROM Curriculum cu WHERE cu.id = ? OR cu.id IN (SELECT curriculumId FROM CurriculumClass WHERE classId = ?) ORDER BY cu.title ASC`,
+        [cls.curriculumId || '__none__', cls.id]),
       gradeScaleMax: cls.gradeScaleMax ?? null, gradePassMark: cls.gradePassMark ?? null,
       counts: { students: students.length, subjects: subjects.length, timetable: timetable.length, grades: grades.length },
       students, subjects, timetable, grades,

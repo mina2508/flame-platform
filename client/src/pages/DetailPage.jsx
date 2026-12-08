@@ -528,7 +528,7 @@ function AddClassModal({ school, onClose, onSaved }) {
   const [levels, setLevels] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [curricula, setCurricula] = useState([]);
-  const [f, setF] = useState({ name: '', levelId: '', teacherId: '', curriculumId: '', gradeScaleMax: '', gradePassMark: '' });
+  const [f, setF] = useState({ name: '', levelId: '', teacherIds: [], curriculumIds: [], gradeScaleMax: '', gradePassMark: '' });
   const [busy, setBusy] = useState(false);
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
@@ -557,7 +557,7 @@ function AddClassModal({ school, onClose, onSaved }) {
       await api.post('/classes', {
         schoolId: school.id, name: f.name.trim() || undefined, levelId: f.levelId || undefined, order: (school.classes || []).length + 1,
         ...(isCenter ? {
-          teacherId: f.teacherId || null, curriculumId: f.curriculumId || null,
+          teacherIds: f.teacherIds, curriculumIds: f.curriculumIds,
           gradeScaleMax: max === '' ? null : Number(max), gradePassMark: pass === '' ? null : Number(pass),
         } : {}),
       });
@@ -576,14 +576,26 @@ function AddClassModal({ school, onClose, onSaved }) {
         <input className={inp} style={st} placeholder={isCenter ? 'Course name *' : 'Display name (optional)'} value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
         {isCenter && (
           <>
-            <select className={inp} style={st} value={f.teacherId} onChange={(e) => setF({ ...f, teacherId: e.target.value })}>
-              <option value="">Teacher…</option>
-              {teachers.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
-            </select>
-            <select className={inp} style={st} value={f.curriculumId} onChange={(e) => setF({ ...f, curriculumId: e.target.value })}>
-              <option value="">Curriculum…</option>
-              {curricula.map((cu) => <option key={cu.id} value={cu.id}>{cu.title}</option>)}
-            </select>
+            {[['Teachers (one or more)', teachers, 'teacherIds', (p) => p.fullName, 'No teachers at this center yet.'],
+              ['Curricula (one or more)', curricula, 'curriculumIds', (cu) => cu.title, 'No curricula in the Library yet.']].map(([label, items, key, lbl, empty]) => (
+              <div key={key}>
+                <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{label}</p>
+                {items.length === 0 ? <p className="text-xs" style={{ color: 'var(--muted)' }}>{empty}</p> : (
+                  <div className="flex flex-wrap gap-1.5">
+                    {items.map((it) => {
+                      const on = f[key].includes(it.id);
+                      return (
+                        <button key={it.id} type="button" onClick={() => setF({ ...f, [key]: on ? f[key].filter((x) => x !== it.id) : [...f[key], it.id] })}
+                          className="text-xs font-bold px-3 py-1 rounded-full border"
+                          style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)', cursor: 'pointer' } : { background: '#fff', color: 'var(--ink)', borderColor: 'var(--line)', cursor: 'pointer' }}>
+                          {on ? '✓ ' : ''}{lbl(it)}
+                        </button>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+            ))}
             <div className="flex items-center gap-2 flex-wrap">
               <span className="text-xs" style={{ color: 'var(--muted)' }}>Grade: out of</span>
               <input type="number" min="1" step="any" placeholder="20" value={max} onChange={(e) => setF({ ...f, gradeScaleMax: e.target.value })} className="w-24 px-3 py-2 rounded-xl border text-sm outline-none" style={st} />

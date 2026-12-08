@@ -212,9 +212,16 @@ app.get('/api/schools/:id', async (c) => {
   const studentsByClass = await groupByIn(c.env.DB, 'Student', 'classId', s.classes.map((cls) => cls.id));
   const teacherMap = await mapByIn(c.env.DB, 'Person', 'id', s.classes.map((cls) => cls.teacherId));
   for (const t of teacherMap.values()) bools(t, ['isPriest', 'available']);
+  // All teachers / curricula per class (centers can have several of each).
+  const classIds = s.classes.map((cls) => cls.id);
+  const ph = classIds.map(() => '?').join(',');
+  const ctRows = classIds.length ? await all(c.env.DB, `SELECT classId, teacherId FROM ClassTeacher WHERE classId IN (${ph})`, classIds) : [];
+  const ccRows = classIds.length ? await all(c.env.DB, `SELECT classId, curriculumId FROM CurriculumClass WHERE classId IN (${ph})`, classIds) : [];
   for (const cls of s.classes) {
     cls.teacher = cls.teacherId ? (teacherMap.get(cls.teacherId) || null) : null;
     cls.students = studentsByClass.get(cls.id) || [];
+    cls.teacherIds = [...new Set([...(cls.teacherId ? [cls.teacherId] : []), ...ctRows.filter((r) => r.classId === cls.id).map((r) => r.teacherId)])];
+    cls.curriculumIds = [...new Set([...(cls.curriculumId ? [cls.curriculumId] : []), ...ccRows.filter((r) => r.classId === cls.id).map((r) => r.curriculumId)])];
   }
   s.people = boolsAll(await all(c.env.DB, 'SELECT * FROM Person WHERE schoolId = ?', [id]), ['isPriest', 'available']);
   return c.json(s);
@@ -961,6 +968,32 @@ app.delete('/api/levels/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), a
 // Education centers (kind='education_center') keep the free-text name model. ──
 // A center course links to ONE curriculum (ClassLevel.curriculumId). Keep the
 // curriculum's own assignment tables in sync so the Library shows the link too.
+// Center courses can have SEVERAL teachers (ClassTeacher) and SEVERAL curricula
+// (CurriculumClass). ClassLevel.teacherId / curriculumId keep the FIRST one for
+// screens that only know a single value. Pulls teacherIds/curriculumIds out of
+// the body (they are not ClassLevel columns) and returns a function that writes
+// the link tables once the class row exists.
+function takeCourseLinks(body) {
+  const teacherIds = Array.isArray(body.teacherIds) ? [...new Set(body.teacherIds.filter(Boolean))] : null;
+  const curriculumIds = Array.isArray(body.curriculumIds) ? [...new Set(body.curriculumIds.filter(Boolean))] : null;
+  delete body.teacherIds; delete body.curriculumIds;
+  if (teacherIds) body.teacherId = teacherIds[0] || null;
+  if (curriculumIds) body.curriculumId = curriculumIds[0] || null;
+  return async (env, classId, schoolId) => {
+    if (teacherIds) {
+      await run(env.DB, 'DELETE FROM ClassTeacher WHERE classId = ?', [classId]);
+      for (const t of teacherIds) await run(env.DB, 'INSERT OR IGNORE INTO ClassTeacher (id, classId, teacherId, createdAt) VALUES (?, ?, ?, ?)', [uuid(), classId, t, nowIso()]);
+    }
+    if (curriculumIds) {
+      await run(env.DB, 'DELETE FROM CurriculumClass WHERE classId = ?', [classId]);
+      for (const cu of curriculumIds) {
+        await run(env.DB, 'INSERT OR IGNORE INTO CurriculumClass (curriculumId, classId) VALUES (?, ?)', [cu, classId]);
+        await run(env.DB, "INSERT OR IGNORE INTO CurriculumSchool (curriculumId, schoolId, status) VALUES (?, ?, 'expected')", [cu, schoolId]);
+      }
+    }
+    return !!curriculumIds;
+  };
+}
 async function syncCourseCurriculum(env, classId, schoolId, oldCur, newCur) {
   if (oldCur === newCur) return;
   if (oldCur) await run(env.DB, 'DELETE FROM CurriculumClass WHERE curriculumId = ? AND classId = ?', [oldCur, classId]);
@@ -999,18 +1032,21 @@ async function validateClassLevel(env, body, selfId) {
 app.post('/api/classes', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   try {
     let body = await c.req.json();
+    const writeLinks = takeCourseLinks(body);
     body = await validateClassLevel(c.env, body, null);
     const id = body.id || uuid();
     if (body.active !== undefined) body.active = b(body.active);
     if (body.curriculumId === '') body.curriculumId = null;
     await insert(c.env.DB, 'ClassLevel', { id, createdAt: nowIso(), ...body });
-    if (body.curriculumId) await syncCourseCurriculum(c.env, id, body.schoolId, null, body.curriculumId);
+    const curDone = await writeLinks(c.env, id, body.schoolId);
+    if (!curDone && body.curriculumId) await syncCourseCurriculum(c.env, id, body.schoolId, null, body.curriculumId);
     return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']), 201);
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
 app.patch('/api/classes/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   try {
     const id = c.req.param('id'); let body = await c.req.json();
+    const writeLinks = takeCourseLinks(body);
     // Merge with existing so a partial patch (e.g. just name) still validates level/school.
     const existing = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]);
     if (!existing) return c.json({ error: 'Not found' }, 404);
@@ -1021,7 +1057,8 @@ app.patch('/api/classes/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), a
     if (body.gradePassMark !== undefined) body.gradePassMark = merged.gradePassMark;
     if (body.curriculumId === '') body.curriculumId = null;
     await update(c.env.DB, 'ClassLevel', id, body);
-    if (body.curriculumId !== undefined) await syncCourseCurriculum(c.env, id, existing.schoolId, existing.curriculumId || null, body.curriculumId || null);
+    const curDone = await writeLinks(c.env, id, existing.schoolId);
+    if (!curDone && body.curriculumId !== undefined) await syncCourseCurriculum(c.env, id, existing.schoolId, existing.curriculumId || null, body.curriculumId || null);
     return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']));
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
