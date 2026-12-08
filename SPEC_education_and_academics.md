@@ -55,7 +55,7 @@ Tab id: `centers`. Detail labels: "Courses/Levels", "Learners".
 - `Subject { id, schoolId, name, scaleType, maxScore, passThreshold, affectsPromotionDefault }`
 - `ClassLevel` += `level INTEGER` (sequential; next grade = level+1)
 - `ClassSubject { id, classId, subjectId, affectsPromotion }`
-- `ClassSubjectTeacher { id, classId, subjectId, teacherId }` (many teachers↔subjects↔class)
+- `ClassSubjectTeacher { id, classSubjectId, teacherId }` — schools: exactly ONE teacher per subject per class (assigning replaces); centers use ClassTeacher (several per course)
 - `Mark { id, studentId, classId, subjectId, semesterId, teacherId, score, passed, enteredAt }`
   (one per student/subject/semester; editable only by that subject's teacher; admin/servant override)
 - `Enrollment { id, studentId, schoolYearId, classId, status, promotedToClassId, decidedBy, decidedAt }`

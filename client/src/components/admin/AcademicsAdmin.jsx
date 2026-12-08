@@ -534,28 +534,35 @@ function ClassSubjectsSection({ schoolId }) {
 // Teachers assigned to teach a class-subject. These are the only non-staff
 // users who may enter marks for that subject (server-enforced).
 function TeacherAssign({ classSubjectId, teachers, inp, st }) {
-  const [list, setList] = useState([]);
-  const [pick, setPick] = useState('');
-  function load() { api.get('/class-subject-teachers', { params: { classSubjectId } }).then((r) => setList(r.data || [])).catch(() => setList([])); }
+  // Schools: one teacher per subject per class. Picking another replaces them.
+  const [current, setCurrent] = useState(null);
+  const [busy, setBusy] = useState(false);
+  function load() {
+    api.get('/class-subject-teachers', { params: { classSubjectId } })
+      .then((r) => setCurrent((r.data || [])[0] || null)).catch(() => setCurrent(null));
+  }
   useEffect(() => { load(); }, [classSubjectId]);
-  async function add() { if (!pick) return; try { await api.post('/class-subject-teachers', { classSubjectId, teacherId: pick }); setPick(''); load(); } catch (e) { toast.error(e?.response?.data?.error || 'Could not assign.'); } }
-  async function remove(id) { await api.delete(`/class-subject-teachers/${id}`); load(); }
-  const available = teachers.filter((t) => !list.some((x) => x.teacherId === t.id));
+  async function change(teacherId) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      if (!teacherId) { if (current) await api.delete(`/class-subject-teachers/${current.id}`); }
+      else await api.post('/class-subject-teachers', { classSubjectId, teacherId });
+      load();
+    } catch (e) { toast.error(e?.response?.data?.error || 'Could not assign.'); }
+    finally { setBusy(false); }
+  }
   const tName = (t) => t.fullName || t.name;
+  const inList = current && teachers.some((t) => t.id === current.teacherId);
   return (
     <div className="flex items-center gap-2 flex-wrap mt-1.5 pl-1">
-      <span className="text-xs" style={{ color: 'var(--muted)' }}>Teachers:</span>
-      {list.length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>none</span>}
-      {list.map((x) => (
-        <span key={x.id} className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>
-          {x.teacherName || 'teacher'} <button onClick={() => remove(x.id)} style={{ border: 'none', background: 'none', color: 'var(--danger)', cursor: 'pointer', fontWeight: 900 }}>×</button>
-        </span>
-      ))}
-      <select className={inp} style={{ ...st, maxWidth: 170 }} value={pick} onChange={(e) => setPick(e.target.value)}>
-        <option value="">+ Assign teacher…</option>
-        {available.map((t) => <option key={t.id} value={t.id}>{tName(t)}</option>)}
+      <span className="text-xs" style={{ color: 'var(--muted)' }}>Teacher:</span>
+      <select className={inp} style={{ ...st, maxWidth: 220, borderColor: current ? undefined : '#f1c784' }} value={current?.teacherId || ''} disabled={busy} onChange={(e) => change(e.target.value)}>
+        <option value="">— Not assigned —</option>
+        {current && !inList && <option value={current.teacherId}>{current.teacherName || 'Current teacher'}</option>}
+        {teachers.map((t) => <option key={t.id} value={t.id}>{tName(t)}</option>)}
       </select>
-      <button onClick={add} disabled={!pick} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Add</button>
+      {!current && <span className="text-xs" style={{ color: '#9a5a00' }}>needs a teacher</span>}
     </div>
   );
 }

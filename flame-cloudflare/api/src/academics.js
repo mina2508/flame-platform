@@ -6,7 +6,7 @@
 //     accumulative % → promotion engine (fails on a promotion-stopper block it).
 //   SchoolYear + Semester organise the marks.
 // ─────────────────────────────────────────────────────────────────────────
-import { all, one, insert, update, del, uuid, nowIso } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
 import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE, CAN_EDIT_CONTENT } from './permissions.js';
@@ -373,8 +373,10 @@ export function registerAcademics(app) {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
     const b = await c.req.json();
     if (!b.classSubjectId || !b.teacherId) return c.json({ error: 'classSubjectId and teacherId required' }, 400);
-    const exists = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [b.classSubjectId, b.teacherId]);
-    if (exists) return c.json({ error: 'That teacher is already assigned to this subject.' }, 409);
+    // Schools: exactly ONE teacher per subject in a class — assigning replaces.
+    const exists = await one(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [b.classSubjectId, b.teacherId]);
+    await run(c.env.DB, 'DELETE FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId != ?', [b.classSubjectId, b.teacherId]);
+    if (exists) return c.json(exists, 200);
     const id = uuid();
     await insert(c.env.DB, 'ClassSubjectTeacher', { id, classSubjectId: b.classSubjectId, teacherId: b.teacherId, createdAt: nowIso() });
     return c.json(await one(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE id = ?', [id]), 201);
