@@ -1,6 +1,7 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "✅ Location set from the suggestion — check the map below. If it’s not the right building, use steps 2 and 3.": "✅ Emplacement défini depuis la suggestion — vérifiez la carte ci-dessous. Si ce n'est pas le bon bâtiment, utilisez les étapes 2 et 3.",
   "1 · Type the school name (any language)": "1 · Saisissez le nom de l'école (toute langue)",
   "2 · Open in Google Maps ↗": "2 · Ouvrir dans Google Maps ↗",
   "3 · Paste the Google Maps link here (or lat, lng)": "3 · Collez ici le lien Google Maps (ou lat, lng)",
