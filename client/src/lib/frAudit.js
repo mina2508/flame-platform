@@ -1,6 +1,7 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Pick who will be the principal:": "Choisissez le directeur :",
   "Phone * — any country code (e.g. +20…, +233…)": "Téléphone * — tout indicatif (ex. +20…, +233…)",
   "Country phone code": "Indicatif du pays",
   "Center grades report": "Rapport des notes du centre",
