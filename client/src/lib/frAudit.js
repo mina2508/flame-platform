@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "+ Add curriculum link": "+ Ajouter un lien de programme",
+  "+ Upload values class": "+ Téléverser un cours de valeurs",
+  "+ Upload formation document": "+ Téléverser un document de formation",
   "Who will see this?": "Qui verra ceci ?",
   "👁️ Who will see this?": "👁️ Qui verra ceci ?",
   "Everyone who can log in to FLAME": "Toute personne pouvant se connecter à FLAME",
