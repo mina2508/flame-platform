@@ -1,6 +1,8 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Attendance can't be taken on this date. Pick another date.": "Les présences ne peuvent pas être saisies à cette date. Choisissez une autre date.",
+  "That date is a holiday for this country.": "Cette date est un jour férié pour ce pays.",
   "🌐 Class Levels": "🌐 Niveaux de classe",
   "🌐 Class levels (KG1, Grade 1, …) are one list shared by all schools, managed in Administration.": "🌐 Les niveaux de classe (KG1, 1re année, …) forment une liste commune à toutes les écoles, gérée dans Administration.",
   "Manage levels →": "Gérer les niveaux →",
@@ -839,6 +841,7 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["🎉 Holiday — {}", "🎉 Jour férié — {}"],
   ["{} (local number)", "{} (numéro local)"],
   ["{} (choose a country first)", "{} (choisissez d'abord un pays)"],
   ["Average {}", "Moyenne {}"],
