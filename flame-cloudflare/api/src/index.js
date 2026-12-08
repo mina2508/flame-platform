@@ -22,6 +22,7 @@ import { registerAcademics } from './academics.js';
 import { registerPromotions } from './promotions.js';
 import { registerMy } from './my.js';
 import { resolveScope, rolesOf, canSeeContent, canSchool } from './scope.js';
+import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE, STAFF_ALL_WHERE } from './staff.js';
 import { validatePhoneForPerson } from './phone.js';
 import { validateCurriculumUrl } from './curriculum.js';
 import { CAN_POST_NEWS } from './permissions.js';
@@ -227,6 +228,49 @@ app.get('/api/schools/:id/students', async (c) => {
   return c.json({ items, total: tot?.n || 0, classes, limit, offset });
 });
 
+// Paged staff list for a school/center. kind = teacher | worker | all.
+//   teacher: Teacher by position or layered role here, extra-school teachers
+//            (PersonSchool) and anyone teaching a class/subject here.
+//   worker:  this school's Worker/Servant/Other staff.
+//   all:     everyone whose school this is + extra-school teachers (People & Roles).
+app.get('/api/schools/:id/staff', async (c) => {
+  const id = c.req.param('id');
+  const user = c.get('user'); const roles = rolesOf(user);
+  const canPeople = roles.some((r) => ['admin', 'team_member', 'resident', 'priest', 'principal'].includes(r));
+  if (!canPeople) return c.json({ error: 'Forbidden' }, 403);
+  const scope = await resolveScope(c.env, user);
+  if (!canSchool(scope, id)) return c.json({ error: 'Forbidden' }, 403);
+  const showContact = roles.some((r) => ['admin', 'team_member', 'resident', 'priest'].includes(r));
+  const kind = ['teacher', 'worker', 'all'].includes(c.req.query('kind')) ? c.req.query('kind') : 'all';
+  const q = String(c.req.query('q') || '').trim().replace(/[%_]/g, '');
+  const limit = Math.min(100, Math.max(1, Number(c.req.query('limit')) || 24));
+  const offset = Math.max(0, Number(c.req.query('offset')) || 0);
+  const base = kind === 'teacher' ? STAFF_TEACHER_WHERE : kind === 'worker' ? STAFF_WORKER_WHERE : STAFF_ALL_WHERE;
+  const W = q ? `${base} AND p.fullName LIKE ?2` : base;
+  const params = q ? [id, `%${q}%`] : [id];
+  const lp = params.length;
+  const [items, tot, counts] = await Promise.all([
+    all(c.env.DB,
+      `SELECT p.id, p.fullName, p.position, p.assignedRole, p.isPriest, p.schoolId, ${showContact ? 'p.contact' : 'NULL AS contact'},
+              (SELECT group_concat(flag) FROM TeacherFlag tf WHERE tf.personId = p.id) AS flags
+         FROM Person p WHERE ${W} ORDER BY p.fullName COLLATE NOCASE ASC LIMIT ?${lp + 1} OFFSET ?${lp + 2}`,
+      [...params, limit, offset]),
+    one(c.env.DB, `SELECT COUNT(*) AS n FROM Person p WHERE ${W}`, params),
+    offset === 0 && !q
+      ? one(c.env.DB, `SELECT (SELECT COUNT(*) FROM Person p WHERE ${STAFF_TEACHER_WHERE}) AS teachers,
+                              (SELECT COUNT(*) FROM Person p WHERE ${STAFF_WORKER_WHERE}) AS workers,
+                              (SELECT COUNT(*) FROM Person p WHERE ${STAFF_ALL_WHERE}) AS allStaff`, [id])
+      : Promise.resolve(null),
+  ]);
+  for (const r of items) {
+    r.isPriest = !!r.isPriest;
+    r.alsoHere = r.schoolId !== id;
+    r.teacherFlags = r.flags ? String(r.flags).split(',') : [];
+    delete r.flags;
+  }
+  return c.json({ items, total: tot?.n || 0, counts, limit, offset });
+});
+
 app.get('/api/schools/:id', async (c) => {
   const id = c.req.param('id');
   const scope0 = await resolveScope(c.env, c.get('user'));
@@ -258,20 +302,16 @@ app.get('/api/schools/:id', async (c) => {
     cls.teacherIds = [...new Set([...(cls.teacherId ? [cls.teacherId] : []), ...ctRows.filter((r) => r.classId === cls.id).map((r) => r.teacherId)])];
     cls.curriculumIds = [...new Set([...(cls.curriculumId ? [cls.curriculumId] : []), ...ccRows.filter((r) => r.classId === cls.id).map((r) => r.curriculumId)])];
   }
-  s.people = boolsAll(await all(c.env.DB, 'SELECT * FROM Person WHERE schoolId = ?', [id]), ['isPriest', 'available']);
-  // Also people teaching here without this being their school: extra-school
-  // teachers and anyone assigned to one of this school's classes/subjects.
-  const teachingIds = new Set((await all(c.env.DB,
-    `SELECT personId AS id FROM PersonSchool WHERE schoolId = ?1
-     UNION SELECT cst.teacherId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId = ?1
-     UNION SELECT ct.teacherId FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE cl.schoolId = ?1
-     UNION SELECT teacherId FROM ClassLevel WHERE schoolId = ?1 AND teacherId IS NOT NULL`, [id])).map((r) => r.id));
-  for (const p of s.people) if (teachingIds.has(p.id)) p.teachesHere = true;
-  const missing = [...teachingIds].filter((pid) => pid && !s.people.some((p) => p.id === pid));
-  if (missing.length) {
-    const extra = boolsAll(await all(c.env.DB, `SELECT * FROM Person WHERE id IN (${missing.map(() => '?').join(',')})`, missing), ['isPriest', 'available']);
-    for (const p of extra) { p.teachesHere = true; p.alsoHere = true; s.people.push(p); }
-  }
+  // Leadership only (principal, priests/residents placed here); teachers and
+  // workers are paged via GET /api/schools/:id/staff. Counts for headers.
+  s.people = boolsAll(await all(c.env.DB,
+    `SELECT id, fullName, position, assignedRole, isPriest, schoolId, priestCountryId FROM Person
+      WHERE schoolId = ? AND (position IN ('Principal','Priest','Resident') OR assignedRole = 'Principal' OR isPriest = 1)
+      ORDER BY fullName ASC`, [id]), ['isPriest']);
+  s.staffCounts = await one(c.env.DB,
+    `SELECT (SELECT COUNT(*) FROM Person p WHERE ${STAFF_TEACHER_WHERE}) AS teachers,
+            (SELECT COUNT(*) FROM Person p WHERE ${STAFF_WORKER_WHERE}) AS workers,
+            (SELECT COUNT(*) FROM Person p WHERE ${STAFF_ALL_WHERE}) AS allStaff`, [id]);
   return c.json(s);
 });
 app.get('/api/schools/:id/tasks', async (c) => {

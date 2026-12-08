@@ -25,6 +25,7 @@ import { EntityLink } from '../detail/DetailShared.jsx';
 import BackButton from '../../components/ui/BackButton.jsx';
 import BrowseList from '../../components/ui/BrowseList.jsx';
 import StudentBrowser from '../../components/ui/StudentBrowser.jsx';
+import StaffBrowser from '../../components/ui/StaffBrowser.jsx';
 
 // Shared operational screens hosted pre-scoped inside the hub (Requirement 2.5).
 // They are lazy-loaded so the hub shell stays light and only pulls a screen's
@@ -164,7 +165,8 @@ function HubHeader({ inst, center }) {
   const stats = [
     { label: center ? 'Courses' : 'Classes', value: classes.length },
     { label: center ? 'Learners' : 'Students', value: studentCount },
-    { label: 'People', value: people.length },
+    { label: 'Teachers', value: inst.staffCounts?.teachers ?? 0 },
+    { label: 'Workers', value: inst.staffCounts?.workers ?? 0 },
   ];
 
   return (
@@ -309,7 +311,7 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
 
       {/* Teachers */}
       <ModuleCard title="👩‍🏫 Teachers">
-        <PeopleRows people={teachers} empty="No teachers linked yet." />
+        <StaffBrowser schoolId={inst.id} kind="teacher" refreshKey={inst.staffCounts?.teachers} empty="No teachers linked yet." />
         <RoleAssign
           schoolId={inst.id}
           role="Teacher"
@@ -323,7 +325,7 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
 
       {/* Workers */}
       <ModuleCard title="🙏 Workers">
-        <PeopleRows people={workers} empty="No workers linked yet." />
+        <StaffBrowser schoolId={inst.id} kind="worker" refreshKey={inst.staffCounts?.workers} empty="No workers linked yet." />
         <AddPersonInline inst={inst} position="Worker" onChanged={onChanged} />
       </ModuleCard>
 
