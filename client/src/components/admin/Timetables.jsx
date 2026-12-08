@@ -157,12 +157,40 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
             the builder targets the right institution and tags center builds
             (Requirements 2.5, 3.3, 10.1). */}
         <TimetableBuilder
-          onSaved={() => loadList(schoolId)}
+          onSaved={(sid) => { if (sid && sid !== schoolId) setSchoolId(sid); else loadList(schoolId); }}
           schoolId={scopedSchoolId}
           institutionType={institutionType}
         />
       </div>
 
+      {/* Saved versions */}
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
+        <h3 className="font-serif text-ink text-lg mb-2">Saved timetables</h3>
+        {list.length === 0 ? (
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>{isCenter ? 'No timetables for this center yet.' : 'No timetables uploaded for this school yet.'}</p>
+        ) : (
+          <ul className="text-sm space-y-2">
+            {list.map((t) => (
+              <li key={t.id} className="flex items-center justify-between gap-2 p-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
+                <span style={{ color: 'var(--ink)' }}>
+                  <strong>{isCenter ? '🎓' : '🏫'} {t.schoolName || (isCenter ? 'Center' : 'School')}</strong> · {t.className || (isCenter ? 'Unassigned course' : 'Unassigned class')}
+                  <span className="ml-2" style={{ color: 'var(--muted)' }}>{t.rowCount} slots</span>
+                  {t.active && <span className="ml-2 px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--flame)', color: '#fff' }}>Active</span>}
+                </span>
+                <span className="flex gap-2">
+                  <a href={`/timetable/${t.id}`} className="text-xs underline" style={{ color: 'var(--flame)' }}>View</a>
+                  {canUpload && <button onClick={() => remove(t.id)} className="text-xs underline" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>}
+                </span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {grid && (
+          <div className="mt-4">
+            <GridTable rows={grid.rows} title={`${grid.school?.name || ''} — v${grid.version}`} />
+          </div>
+        )}
+      </div>
       {/* Holidays — per-country date ranges that block attendance. */}
       <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
         <div>
@@ -265,34 +293,6 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
         )}
       </div>
 
-      {/* Saved versions */}
-      <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
-        <h3 className="font-serif text-ink text-lg mb-2">Saved timetables</h3>
-        {list.length === 0 ? (
-          <p className="text-sm" style={{ color: 'var(--muted)' }}>No timetables uploaded for this school yet.</p>
-        ) : (
-          <ul className="text-sm space-y-2">
-            {list.map((t) => (
-              <li key={t.id} className="flex items-center justify-between gap-2 p-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
-                <span style={{ color: 'var(--ink)' }}>
-                  <strong>🏫 {t.schoolName || 'School'}</strong> · {t.className || 'Unassigned class'}
-                  <span className="ml-2" style={{ color: 'var(--muted)' }}>{t.rowCount} slots</span>
-                  {t.active && <span className="ml-2 px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--flame)', color: '#fff' }}>Active</span>}
-                </span>
-                <span className="flex gap-2">
-                  <a href={`/timetable/${t.id}`} className="text-xs underline" style={{ color: 'var(--flame)' }}>View</a>
-                  {canUpload && <button onClick={() => remove(t.id)} className="text-xs underline" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Delete</button>}
-                </span>
-              </li>
-            ))}
-          </ul>
-        )}
-        {grid && (
-          <div className="mt-4">
-            <GridTable rows={grid.rows} title={`${grid.school?.name || ''} — v${grid.version}`} />
-          </div>
-        )}
-      </div>
     </div>
   );
 }

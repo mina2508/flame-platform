@@ -135,7 +135,7 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
       const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows, confirm, kind: institutionType });
       toast.success(`Saved ${data?.saved || 0} new, ${data?.updated || 0} updated`);
       setRows([emptyRow()]);
-      onSaved?.(); // refresh the parent "Saved timetables" list immediately
+      onSaved?.(schoolId); // refresh the parent "Saved timetables" list (same institution)
     } catch (e) {
       const d = e.response?.data;
       if (e.response?.status === 409 && d?.conflict) {

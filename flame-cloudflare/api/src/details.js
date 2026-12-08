@@ -229,7 +229,7 @@ export function registerDetails(app) {
 
     // Timetable slots for this class (active timetable), with curriculum per slot.
     let timetable = [];
-    if (!isCenter) {
+    {  // schools AND center courses have a per-class timetable
       const tt = await one(c.env.DB, 'SELECT id FROM Timetable WHERE classId = ? AND active = 1 ORDER BY version DESC LIMIT 1', [cls.id]);
       if (tt) {
         const DAY = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
