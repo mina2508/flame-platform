@@ -1,6 +1,8 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "No timetables for this center yet.": "Aucun emploi du temps pour ce centre.",
+  "Unassigned course": "Cours non affecté",
   "No teacher on this course": "Aucun enseignant sur ce cours",
   "⚠ Assign teachers to this course in Courses first.": "⚠ Affectez d'abord des enseignants à ce cours dans Cours.",
   "Teachers (one or more)": "Enseignants (un ou plusieurs)",

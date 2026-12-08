@@ -108,8 +108,8 @@ export default function ClassView({ d: initial }) {
         </div>
       )}
 
-      {/* Timetable slots for this class (schools). */}
-      {!d.isCenter && (
+      {/* Timetable slots for this class / course. */}
+      {(
         <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
           <h3 className="font-serif text-ink text-lg mb-2">🗓️ Timetable <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.timetable || []).length})</span></h3>
           {(d.timetable || []).length === 0 ? (
