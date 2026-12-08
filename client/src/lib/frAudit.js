@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "📘 Courses": "📘 Cours",
+  "Each course has one teacher, one curriculum and its own grade scale. Times are set in Timetables.": "Chaque cours a un enseignant, un programme et son propre barème. Les horaires se règlent dans Emplois du temps.",
+  "No education centers yet. Add one in Education Centers first.": "Aucun centre éducatif. Ajoutez-en un d'abord dans Centres éducatifs.",
   "Each course has one teacher, one curriculum and its own grade scale. Its times are set in the Timetable tab.": "Chaque cours a un enseignant, un programme et son propre barème. Ses horaires se règlent dans l'onglet Emploi du temps.",
   "Curriculum…": "Programme…",
   "Grade: out of": "Note : sur",

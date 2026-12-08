@@ -443,7 +443,7 @@ function CourseFields({ form, setForm, teachers, curricula, inp, st }) {
   );
 }
 
-function CenterCourseList({ schoolId, classes, onChanged }) {
+export function CenterCourseList({ schoolId, classes, onChanged }) {
   const [teachers, setTeachers] = useState([]);
   const curricula = useCurricula(true);
   const [editId, setEditId] = useState(null);
@@ -537,7 +537,7 @@ function ClassList({ classes, center }) {
 // and call onChanged() so the hub re-fetches in place (no full page reload).
 const EMPTY_CLASS = { name: '', levelId: '', teacherId: '', curriculumId: '', gradeScaleMax: '', gradePassMark: '' };
 
-function ClassCreateForm({ schoolId, center, classes, onChanged }) {
+export function ClassCreateForm({ schoolId, center, classes, onChanged }) {
   const [form, setForm] = useState(EMPTY_CLASS);
   const [levels, setLevels] = useState([]);       // global level catalog (schools)
   const [teachers, setTeachers] = useState([]);   // eligible teachers (centers)
