@@ -856,7 +856,8 @@ async function drilldown(env, level, id, where, params, studentClause) {
        LEFT JOIN ClassLevel cl ON cl.id = a.classId
        WHERE ${where} GROUP BY a.classId ORDER BY cl.name`, params);
   }
-  if (level === 'class') {
+  // 'student' with no id = list every student in range (pick one to see sessions).
+  if (level === 'class' || (level === 'student' && !id)) {
     return all(env.DB,
       `SELECT r.studentId AS id, st.fullName AS name,
               SUM(CASE WHEN r.status IN ('present','late') THEN 1 ELSE 0 END) AS attended,
