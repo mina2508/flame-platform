@@ -111,7 +111,7 @@ export function registerDetails(app) {
     // All the independent reads run in PARALLEL (was ~10 sequential round trips).
     const [country, classes, teachers, students, countryStaff, missionRows, ttRows, logRow] = await Promise.all([
       s.countryId ? one(c.env.DB, 'SELECT id, name FROM Country WHERE id = ?', [s.countryId]) : null,
-      all(c.env.DB, 'SELECT id, name, stage FROM ClassLevel WHERE schoolId = ? ORDER BY "order" ASC', [s.id]),
+      all(c.env.DB, 'SELECT id, name, stage, teacherId, curriculumId FROM ClassLevel WHERE schoolId = ? ORDER BY "order" ASC', [s.id]),
       canPeople ? all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE schoolId = ? AND position IN ('Teacher','Worker','Principal') ORDER BY fullName ASC", [s.id]) : [],
       canPeople ? all(c.env.DB, 'SELECT id, fullName, classId FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?) ORDER BY fullName ASC', [s.id]) : [],
       // Priests/residents of this school's country (country-bound staff).
@@ -266,6 +266,9 @@ export function registerDetails(app) {
       school: school ? { id: school.id, name: school.name } : null,
       country: country ? { id: country.id, name: country.name } : null,
       teacher: teacher ? { id: teacher.id, fullName: teacher.fullName } : null,
+      // Center course extras: its one linked curriculum + its grade scale.
+      curriculum: cls.curriculumId ? await one(c.env.DB, 'SELECT id, title, fileUrl FROM Curriculum WHERE id = ?', [cls.curriculumId]) : null,
+      gradeScaleMax: cls.gradeScaleMax ?? null, gradePassMark: cls.gradePassMark ?? null,
       counts: { students: students.length, subjects: subjects.length, timetable: timetable.length, grades: grades.length },
       students, subjects, timetable, grades,
       canManage: roles.includes('admin'),

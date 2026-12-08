@@ -287,12 +287,21 @@ function SchoolView({ d, reload }) {
       {/* Classes + timetable row. Centers have Courses/Levels and NO timetable. */}
       <div id="sec-classes" className="glass-card p-5 fade-up" style={{ borderRadius: 18, scrollMarginTop: 80 }}>
         <div className="flex items-center justify-between gap-2 mb-2">
-          <h3 className="font-serif text-ink text-lg">📚 {isCenter ? 'Courses / Levels' : 'Classes'} <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.classes || []).length})</span></h3>
+          <h3 className="font-serif text-ink text-lg">📚 {isCenter ? 'Courses' : 'Classes'} <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.classes || []).length})</span></h3>
           {d.canManage && <button onClick={() => setAddKind('class')} className="pill-btn text-xs">{isCenter ? '+ Add course' : '+ Add class'}</button>}
         </div>
         <div className="flex flex-wrap gap-2">
           {(d.classes || []).map((cl) => (
-            <a key={cl.id} href={`/class/${cl.id}`} className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5" style={{ borderColor: 'var(--line)', color: 'var(--ink)' }}>{cl.name}</a>
+            (() => {
+              const warn = isCenter ? [!cl.teacherId && 'no teacher', !cl.curriculumId && 'no curriculum'].filter(Boolean) : [];
+              return (
+                <a key={cl.id} href={`/class/${cl.id}`} title={warn.length ? `⚠ ${warn.join(', ')}` : undefined}
+                  className="rounded-full border px-3 py-1 text-sm transition-colors hover:bg-black/5"
+                  style={warn.length ? { borderColor: '#f1c784', background: '#fff3e0', color: '#9a5a00' } : { borderColor: 'var(--line)', color: 'var(--ink)' }}>
+                  {warn.length ? '⚠ ' : ''}{cl.name}{warn.length ? <span className="text-xs"> · {warn.join(', ')}</span> : null}
+                </a>
+              );
+            })()
           ))}
           {!(d.classes || []).length && <span className="text-sm" style={{ color: 'var(--muted)' }}>{isCenter ? 'No courses.' : 'No classes.'}</span>}
         </div>

@@ -1,6 +1,16 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "⚠ No teacher": "⚠ Aucun enseignant",
+  "⚠ No curriculum": "⚠ Aucun programme",
+  "⚠ Not assigned": "⚠ Non affecté",
+  "⚠ Not linked": "⚠ Non lié",
+  "Fix in Courses →": "Corriger dans Cours →",
+  "Grade scale": "Barème",
+  "Course": "Cours",
+  "Center": "Centre",
+  "Curriculum": "Programme",
+  "Learners": "Apprenants",
   "Course name *": "Nom du cours *",
   "Times are set in the Timetable.": "Les horaires se règlent dans l'emploi du temps.",
   "+ Add teacher": "+ Ajouter un enseignant",
@@ -765,6 +775,9 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["⚠ {} course missing a teacher or a curriculum — use Edit to fix.", "⚠ {} cours sans enseignant ou sans programme — utilisez Modifier pour corriger."],
+  ["⚠ {} courses missing a teacher or a curriculum — use Edit to fix.", "⚠ {} cours sans enseignant ou sans programme — utilisez Modifier pour corriger."],
+  ["Out of {} · pass {}", "Sur {} · passage {}"],
   ["New teacher · {}", "Nouvel enseignant · {}"],
   ["New worker · {}", "Nouvel employé · {}"],
   ["out of {}, pass {}", "sur {}, passage {}"],

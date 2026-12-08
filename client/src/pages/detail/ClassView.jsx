@@ -32,12 +32,27 @@ export default function ClassView({ d: initial }) {
   return (
     <div className="space-y-4">
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
-        <p className="eyebrow">{d.isCenter ? 'Course / Level' : 'Level'}</p>
+        <p className="eyebrow">{d.isCenter ? 'Course' : 'Level'}</p>
         <h1 className="font-serif text-ink text-2xl mb-3">
           {d.name}
           {d.level?.label && <span className="badge text-sm ml-2" style={{ background: 'rgba(240,74,24,0.12)', color: 'var(--flame-deep)' }}>{d.level.label}</span>}
         </h1>
-        <Rows rows={[
+        {d.isCenter && (!d.teacher || !d.curriculum) && (
+          <div className="mb-3 rounded-xl px-3 py-2 text-sm flex items-center justify-between gap-2 flex-wrap" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784' }}>
+            <span>⚠ {[!d.teacher && 'No teacher assigned', !d.curriculum && 'not linked to a curriculum'].filter(Boolean).join(' · ').replace(/^n/, 'N')}</span>
+            {d.canManage && <a href="/admin?tab=centercourses" className="font-bold" style={{ color: '#9a5a00' }}>Fix in Courses →</a>}
+          </div>
+        )}
+        <Rows rows={d.isCenter ? [
+          ['Center', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
+          ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
+          ['Teacher', d.teacher ? <EntityLink to={`/person/${d.teacher.id}`} label={d.teacher.fullName} /> : <span style={{ color: '#9a5a00', fontWeight: 700 }}>⚠ Not assigned</span>],
+          ['Curriculum', d.curriculum
+            ? (d.curriculum.fileUrl ? <a href={d.curriculum.fileUrl.startsWith('http') ? d.curriculum.fileUrl : fileUrl(d.curriculum.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--sky)', fontWeight: 700 }}>{d.curriculum.title}</a> : d.curriculum.title)
+            : <span style={{ color: '#9a5a00', fontWeight: 700 }}>⚠ Not linked</span>],
+          ['Grade scale', `Out of ${d.gradeScaleMax ?? 20} · pass ${d.gradePassMark ?? 10}`],
+          ['Learners', d.counts?.students],
+        ] : [
           ['Level', d.level?.label || d.stage || '—'],
           ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
           ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
