@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import LocationPicker from './LocationPicker.jsx';
@@ -267,7 +268,10 @@ function AssignPrincipalPopup({ school, onClose, onDone }) {
       onDone();
     } catch (err) { toast.error(err?.response?.data?.error || 'Could not assign.'); setBusy(false); }
   }
-  return (
+  const none = eligible !== null && eligible.length === 0;
+  // Portal to <body> so the popup centres on screen (an animated ancestor's
+  // transform would otherwise trap position:fixed inside the list card).
+  return createPortal(
     <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4" style={{ background: 'rgba(15,23,42,0.45)' }} onClick={onClose}>
       <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="glass-card p-5 w-full max-w-md space-y-3" style={{ borderRadius: 18, background: '#fff' }}>
         <h3 className="font-serif text-ink text-lg">Assign principal · {school.name}</h3>
@@ -282,11 +286,16 @@ function AssignPrincipalPopup({ school, onClose, onDone }) {
           </select>
         )}
         <div className="flex gap-2 justify-end">
-          <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
-          <button type="submit" disabled={busy || !eligible?.length} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Assign'}</button>
+          <button type="button" onClick={onClose} className="pill-btn text-sm">{none ? 'Close' : 'Cancel'}</button>
+          {none ? (
+            <a href={`/school/${school.id}#sec-teachers`} className="pill-btn pill-btn-primary text-sm">+ Add a teacher</a>
+          ) : (
+            <button type="submit" disabled={busy || !personId} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy || !personId ? 0.5 : 1 }}>{busy ? 'Saving…' : 'Assign'}</button>
+          )}
         </div>
       </form>
-    </div>
+    </div>,
+    document.body,
   );
 }
 
