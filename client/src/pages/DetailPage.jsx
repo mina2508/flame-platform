@@ -271,7 +271,7 @@ function SchoolView({ d, reload }) {
       {/* Related sections */}
       <RelatedList id="sec-students" title={isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
         onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
-      <RelatedList id="sec-teachers" title="👩‍🏫 Teachers" items={teachersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}
+      <RelatedList id="sec-teachers" title="👩‍🏫 Teachers" items={teachersOnly} to={(x) => `/person/${x.id}`} sub={(x) => (x.teachesAs && x.teachesAs !== 'Teacher' ? `Teacher (${x.teachesAs})` : x.teachesAs === 'Teacher' ? 'Teacher (also at another school)' : x.position)}
         badges={(x) => <FlagBadges flags={x.teacherFlags} />}
         onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
       <RelatedList id="sec-workers" title="🧰 Workers & staff" items={workersOnly} to={(x) => `/person/${x.id}`} sub={(x) => x.position}

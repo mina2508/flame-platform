@@ -1,6 +1,13 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Teacher added to this school too": "Enseignant ajouté aussi à cette école",
+  "Teacher · also at another school": "Enseignant · aussi dans une autre école",
+  "Teacher (also at another school)": "Enseignant (aussi dans une autre école)",
+  "Remove from this school?": "Retirer de cette école ?",
+  "The teacher stays at their main school.": "L'enseignant reste dans son école principale.",
+  "Only teachers can be added to more than one school.": "Seuls les enseignants peuvent être ajoutés à plusieurs écoles.",
+  "This teacher already works here.": "Cet enseignant travaille déjà ici.",
   "Loading the latest version…": "Chargement de la dernière version…",
   "Attendance can't be taken on this date. Pick another date.": "Les présences ne peuvent pas être saisies à cette date. Choisissez une autre date.",
   "That date is a holiday for this country.": "Cette date est un jour férié pour ce pays.",
@@ -842,6 +849,8 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Teacher ({})", "Enseignant ({})"],
+  ["{} (another school — can also teach here)", "{} (autre école — peut aussi enseigner ici)"],
   ["🎉 Holiday — {}", "🎉 Jour férié — {}"],
   ["{} (local number)", "{} (numéro local)"],
   ["{} (choose a country first)", "{} (choisissez d'abord un pays)"],
