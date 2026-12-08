@@ -224,6 +224,19 @@ app.get('/api/schools/:id', async (c) => {
     cls.curriculumIds = [...new Set([...(cls.curriculumId ? [cls.curriculumId] : []), ...ccRows.filter((r) => r.classId === cls.id).map((r) => r.curriculumId)])];
   }
   s.people = boolsAll(await all(c.env.DB, 'SELECT * FROM Person WHERE schoolId = ?', [id]), ['isPriest', 'available']);
+  // Also people teaching here without this being their school: extra-school
+  // teachers and anyone assigned to one of this school's classes/subjects.
+  const teachingIds = new Set((await all(c.env.DB,
+    `SELECT personId AS id FROM PersonSchool WHERE schoolId = ?1
+     UNION SELECT cst.teacherId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId = ?1
+     UNION SELECT ct.teacherId FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE cl.schoolId = ?1
+     UNION SELECT teacherId FROM ClassLevel WHERE schoolId = ?1 AND teacherId IS NOT NULL`, [id])).map((r) => r.id));
+  for (const p of s.people) if (teachingIds.has(p.id)) p.teachesHere = true;
+  const missing = [...teachingIds].filter((pid) => pid && !s.people.some((p) => p.id === pid));
+  if (missing.length) {
+    const extra = boolsAll(await all(c.env.DB, `SELECT * FROM Person WHERE id IN (${missing.map(() => '?').join(',')})`, missing), ['isPriest', 'available']);
+    for (const p of extra) { p.teachesHere = true; p.alsoHere = true; s.people.push(p); }
+  }
   return c.json(s);
 });
 app.get('/api/schools/:id/tasks', async (c) => {
