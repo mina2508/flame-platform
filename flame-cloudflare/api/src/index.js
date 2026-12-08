@@ -199,8 +199,38 @@ app.get('/api/schools', async (c) => {
   }
   return c.json(pg ? { items: schools, total: pg.total, page: pg.page, perPage: pg.perPage } : schools);
 });
+// Paged student list for a school/center (optionally one class, name search).
+// Returns { items, total, classes:[{id,name,count}] } — only light columns.
+app.get('/api/schools/:id/students', async (c) => {
+  const id = c.req.param('id');
+  const user = c.get('user'); const roles = rolesOf(user);
+  if (roles.includes('viewer') && !roles.some((r) => r !== 'viewer')) return c.json({ error: 'Forbidden' }, 403);
+  const scope = await resolveScope(c.env, user);
+  if (!canSchool(scope, id)) return c.json({ error: 'Forbidden' }, 403);
+  const classId = c.req.query('classId') || '';
+  const q = String(c.req.query('q') || '').trim();
+  const limit = Math.min(100, Math.max(1, Number(c.req.query('limit')) || 24));
+  const offset = Math.max(0, Number(c.req.query('offset')) || 0);
+  const where = ['cl.schoolId = ?']; const params = [id];
+  if (classId) { where.push('st.classId = ?'); params.push(classId); }
+  if (q) { where.push('st.fullName LIKE ?'); params.push(`%${q.replace(/[%_]/g, '')}%`); }
+  const W = where.join(' AND ');
+  const [items, tot, classes] = await Promise.all([
+    all(c.env.DB, `SELECT st.id, st.fullName, st.classId, cl.name AS className FROM Student st JOIN ClassLevel cl ON cl.id = st.classId
+                    WHERE ${W} ORDER BY st.fullName COLLATE NOCASE ASC LIMIT ? OFFSET ?`, [...params, limit, offset]),
+    one(c.env.DB, `SELECT COUNT(*) AS n FROM Student st JOIN ClassLevel cl ON cl.id = st.classId WHERE ${W}`, params),
+    offset === 0
+      ? all(c.env.DB, `SELECT cl.id, cl.name, COUNT(st.id) AS count FROM ClassLevel cl LEFT JOIN Student st ON st.classId = cl.id
+                        WHERE cl.schoolId = ? GROUP BY cl.id ORDER BY cl."order" ASC, cl.name ASC`, [id])
+      : Promise.resolve(null),
+  ]);
+  return c.json({ items, total: tot?.n || 0, classes, limit, offset });
+});
+
 app.get('/api/schools/:id', async (c) => {
   const id = c.req.param('id');
+  const scope0 = await resolveScope(c.env, c.get('user'));
+  if (!canSchool(scope0, id)) return c.json({ error: 'Forbidden' }, 403);
   const s = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]);
   if (!s) return c.json({ error: 'Not found' }, 404);
   bools(s, ['active']);
@@ -209,7 +239,12 @@ app.get('/api/schools/:id', async (c) => {
   // Batched hydration (requirements §16.3): fetch students and teachers for all
   // classes in two `WHERE … IN (…)` queries grouped by classId, so the query
   // count is independent of the number of classes (2 queries instead of 2N).
-  const studentsByClass = await groupByIn(c.env.DB, 'Student', 'classId', s.classes.map((cls) => cls.id));
+  // Student COUNTS only (a school can have thousands); the list itself is
+  // paged via GET /api/schools/:id/students.
+  const countRows = s.classes.length
+    ? await all(c.env.DB, `SELECT classId, COUNT(*) AS n FROM Student WHERE classId IN (${s.classes.map(() => '?').join(',')}) GROUP BY classId`, s.classes.map((cls) => cls.id))
+    : [];
+  const countByClass = new Map(countRows.map((r) => [r.classId, r.n]));
   const teacherMap = await mapByIn(c.env.DB, 'Person', 'id', s.classes.map((cls) => cls.teacherId));
   for (const t of teacherMap.values()) bools(t, ['isPriest', 'available']);
   // All teachers / curricula per class (centers can have several of each).
@@ -219,7 +254,7 @@ app.get('/api/schools/:id', async (c) => {
   const ccRows = classIds.length ? await all(c.env.DB, `SELECT classId, curriculumId FROM CurriculumClass WHERE classId IN (${ph})`, classIds) : [];
   for (const cls of s.classes) {
     cls.teacher = cls.teacherId ? (teacherMap.get(cls.teacherId) || null) : null;
-    cls.students = studentsByClass.get(cls.id) || [];
+    cls.studentCount = countByClass.get(cls.id) || 0;
     cls.teacherIds = [...new Set([...(cls.teacherId ? [cls.teacherId] : []), ...ctRows.filter((r) => r.classId === cls.id).map((r) => r.teacherId)])];
     cls.curriculumIds = [...new Set([...(cls.curriculumId ? [cls.curriculumId] : []), ...ccRows.filter((r) => r.classId === cls.id).map((r) => r.curriculumId)])];
   }

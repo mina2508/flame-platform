@@ -3,6 +3,7 @@ import { api, fileUrl, emitDataChanged } from '../../api/client.js';
 import { toast } from '../../components/Notify.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { Rows, EntityLink, RelatedList } from './DetailShared.jsx';
+import { StudentsCard } from '../../components/ui/StudentBrowser.jsx';
 
 // Class / course detail: summary, students, subjects, timetable and grades
 // tables. Table-heavy, so it is code-split into its own chunk and loaded on
@@ -69,10 +70,11 @@ export default function ClassView({ d: initial }) {
       {/* Inline add-student is scoped to THIS class: the card opens the modal
           (classId pre-filled) and refreshes in place on success. Falls back to
           the people admin link when the user can't manage this institution. */}
-      <RelatedList title={d.isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`}
-        onAdd={d.canManage ? () => setAdding(true) : null}
-        addTo={d.canManage ? undefined : '/admin?tab=people'}
-        addLabel={d.isCenter ? '+ Add learner' : '+ Add student'} empty={d.isCenter ? 'No learners in this course.' : 'No students in this class.'} />
+      {d.canListStudents !== false && d.school?.id && (
+        <StudentsCard title={d.isCenter ? '🎒 Learners' : '🎒 Students'} count={d.counts?.students} schoolId={d.school.id} classId={d.id} center={d.isCenter}
+          onAdd={d.canManage ? () => setAdding(true) : null}
+          addLabel={d.isCenter ? '+ Add learner' : '+ Add student'} empty={d.isCenter ? 'No learners in this course.' : 'No students in this class.'} />
+      )}
 
       {/* Subjects attached to this class with their per-class config + curriculum. */}
       {!d.isCenter && (

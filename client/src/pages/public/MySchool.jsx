@@ -14,6 +14,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { useI18n } from '../../lib/i18n.jsx';
 import { hasRole } from '../../lib/permissions.js';
 import BackButton from '../../components/ui/BackButton.jsx';
+import StudentBrowser from '../../components/ui/StudentBrowser.jsx';
 
 const Timetables = lazy(() => import('../../components/admin/Timetables.jsx'));
 const AttendanceAdmin = lazy(() => import('../../components/admin/AttendanceAdmin.jsx'));
@@ -168,7 +169,7 @@ export default function MySchool() {
 function Header({ inst, center, list = [], currentId, onSwitch }) {
   const classes = inst.classes || [];
   const people = inst.people || [];
-  const studentCount = classes.reduce((n, cls) => n + (cls.students?.length || 0), 0);
+  const studentCount = classes.reduce((n, cls) => n + (cls.studentCount || 0), 0);
   const location = [inst.city, inst.region, inst.countryRef?.name].filter(Boolean).join(', ');
   const stats = [
     { label: center ? 'Courses' : 'Classes', value: classes.length },
@@ -301,7 +302,7 @@ function TabBody({ tab, inst, kind, center, base, setTab }) {
                 <li key={cls.id} className="flex items-center justify-between gap-2 px-3 py-2 rounded-xl"
                   style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
                   <a href={`/class/${cls.id}`} className="text-ink font-semibold" style={{ textDecoration: 'none' }}>{cls.name}</a>
-                  <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.students?.length || 0} {center ? 'learners' : 'students'}</span>
+                  <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.studentCount || 0} {center ? 'learners' : 'students'}</span>
                 </li>
               ))}
             </ul>
@@ -310,20 +311,11 @@ function TabBody({ tab, inst, kind, center, base, setTab }) {
       );
 
     case 'students': {
-      const hasAny = classes.some((c) => (c.students?.length || 0) > 0);
+      const hasAny = classes.some((c) => (c.studentCount || 0) > 0);
       return (
         <Card title={center ? 'Learners' : 'Students'}>
           {!hasAny && <Empty>{`No ${center ? 'learners' : 'students'} enrolled yet.`}</Empty>}
-          {classes.map((cls) => ((cls.students?.length || 0) > 0 && (
-            <div key={cls.id} className="mb-3">
-              <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{cls.name}</p>
-              <ul className="flex flex-col gap-1">
-                {cls.students.map((st) => (
-                  <li key={st.id} className="text-sm"><a href={`/student/${st.id}`} className="text-ink" style={{ textDecoration: 'none' }}>{st.fullName || st.name}</a></li>
-                ))}
-              </ul>
-            </div>
-          )))}
+          {hasAny && <StudentBrowser schoolId={inst.id} center={center} />}
         </Card>
       );
     }

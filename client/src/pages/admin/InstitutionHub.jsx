@@ -24,6 +24,7 @@ import CourseTeacherPicker, { needsTeacherChoice } from '../../components/admin/
 import { EntityLink } from '../detail/DetailShared.jsx';
 import BackButton from '../../components/ui/BackButton.jsx';
 import BrowseList from '../../components/ui/BrowseList.jsx';
+import StudentBrowser from '../../components/ui/StudentBrowser.jsx';
 
 // Shared operational screens hosted pre-scoped inside the hub (Requirement 2.5).
 // They are lazy-loaded so the hub shell stays light and only pulls a screen's
@@ -157,7 +158,7 @@ export default function InstitutionHub({ kind, id, onBack }) {
 function HubHeader({ inst, center }) {
   const classes = inst.classes || [];
   const people = inst.people || [];
-  const studentCount = classes.reduce((n, cls) => n + (cls.students?.length || 0), 0);
+  const studentCount = classes.reduce((n, cls) => n + (cls.studentCount || 0), 0);
   const location = [inst.city, inst.region, inst.countryRef?.name].filter(Boolean).join(', ');
 
   const stats = [
@@ -294,7 +295,7 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
   const teachers = people.filter(isTeacher);
   const workers = people.filter(isWorker);
   const priests = people.filter(isPriest);
-  const studentClasses = classes.filter((c) => (c.students?.length || 0) > 0);
+  const studentClasses = classes.filter((c) => (c.studentCount || 0) > 0);
 
   return (
     <div className="space-y-4">
@@ -337,14 +338,7 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
       <ModuleCard title={center ? '🎒 Learners' : '🎒 Students'}>
         {!studentClasses.length && <Empty>No {center ? 'learners' : 'students'} enrolled yet.</Empty>}
         <AddStudentInline inst={inst} classes={classes} center={center} onChanged={onChanged} />
-        {studentClasses.length > 0 && (
-          <BrowseList
-            items={studentClasses.flatMap((cls) => (cls.students || []).map((st) => ({
-              id: st.id, label: st.fullName || st.name, group: cls.name, to: `/student/${st.id}`,
-            })))}
-            searchPlaceholder={center ? 'Search learners…' : 'Search students…'}
-          />
-        )}
+        {studentClasses.length > 0 && <StudentBrowser schoolId={inst.id} center={center} refreshKey={classes.reduce((n, c) => n + (c.studentCount || 0), 0)} />}
       </ModuleCard>
     </div>
   );
@@ -519,24 +513,11 @@ function OverviewModule({ inst, center }) {
 
 // Students grouped by their class/course so the hub reads like the institution.
 function ClassStudentList({ classes, center }) {
-  const hasAny = classes.some((c) => (c.students?.length || 0) > 0);
+  const hasAny = classes.some((c) => (c.studentCount || 0) > 0);
   return (
     <ModuleCard title={center ? 'Learners' : 'Students'}>
       {!hasAny && <Empty>No {center ? 'learners' : 'students'} enrolled yet.</Empty>}
-      {classes.map((cls) => (
-        (cls.students?.length || 0) > 0 && (
-          <div key={cls.id} className="mb-3">
-            <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{cls.name}</p>
-            <ul className="flex flex-col gap-1">
-              {cls.students.map((st) => (
-                <li key={st.id} className="text-sm text-ink">
-                  <EntityLink to={`/student/${st.id}`} label={st.fullName || st.name} />
-                </li>
-              ))}
-            </ul>
-          </div>
-        )
-      ))}
+      {hasAny && <StudentBrowser schoolId={classes[0]?.schoolId} center={center} refreshKey={classes.reduce((n, c) => n + (c.studentCount || 0), 0)} />}
       {/* Mount point — task 15.2 wires inline add-student scoped to a class. */}
     </ModuleCard>
   );
@@ -668,7 +649,7 @@ export function CenterCourseList({ schoolId, classes, onChanged }) {
               </span>
             </div>
             <div className="flex items-center gap-3">
-              <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.students?.length || 0} learners</span>
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.studentCount || 0} learners</span>
               <button type="button" onClick={() => (editId === cls.id ? setEditId(null) : startEdit(cls))} className="text-xs font-bold" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>
                 {editId === cls.id ? 'Close' : 'Edit'}
               </button>
@@ -698,7 +679,7 @@ function ClassList({ classes, center }) {
             <EntityLink to={`/class/${cls.id}`} label={cls.name} />
             {center && cls.schedule && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{cls.schedule}{cls.timeSlot ? ` · ${cls.timeSlot}` : ''}</span>}
           </div>
-          <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.students?.length || 0} {center ? 'learners' : 'students'}</span>
+          <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.studentCount || 0} {center ? 'learners' : 'students'}</span>
         </li>
       ))}
     </ul>

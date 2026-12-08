@@ -6,6 +6,7 @@ import LocationPicker from './LocationPicker.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError, validatePhone, dialCodeOf } from '../../lib/validate.js';
 import Pagination from './Pagination.jsx';
+import StudentBrowser from '../ui/StudentBrowser.jsx';
 import { CountrySelect } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 
@@ -652,7 +653,7 @@ function SchoolDetail({ school, isCenter = false }) {
             <div>
               <strong className="text-ink text-sm">{c.name}</strong>
               {!isCenter && c.levelId && (() => { const lv = levels.find(l => l.id === c.levelId); return lv ? <span className="badge text-xs ml-2" style={{ background: 'rgba(240,74,24,0.12)', color: 'var(--flame-deep)' }}>{lv.label || `Level ${lv.ordinal}`}</span> : null; })()}
-              <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>· {c.students?.length || 0} {isCenter ? 'learners' : 'students'}</span>
+              <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>· {c.studentCount || 0} {isCenter ? 'learners' : 'students'}</span>
               {isCenter && (c.timeSlot || c.teacher || c.schedule) && (
                 <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
                   {c.teacher?.fullName ? `· ${c.teacher.fullName}` : ''}{c.timeSlot ? ` · ${c.timeSlot}` : ''}{c.schedule ? ` · ${c.schedule === 'weekend' ? 'Weekend' : 'Weekdays'}` : ''}
@@ -665,14 +666,11 @@ function SchoolDetail({ school, isCenter = false }) {
             </div>
           </div>
           {studentFor === c.id && <StudentForm classId={c.id} onDone={load} isCenter={isCenter} />}
-          {c.students?.length > 0 && (
-            <div className="mt-2 grid gap-1">
-              {c.students.map(st => (
-                <div key={st.id} className="text-xs rounded-lg px-2 py-1" style={{ background: '#fffaf4', color: 'var(--muted)' }}>
-                  {st.fullName}{st.phone ? ` · ${st.phone}` : ''}
-                </div>
-              ))}
-            </div>
+          {(c.studentCount || 0) > 0 && (
+            <details className="mt-2">
+              <summary className="text-xs font-bold cursor-pointer" style={{ color: 'var(--sky)' }}>View {isCenter ? 'learners' : 'students'} ({c.studentCount})</summary>
+              <div className="mt-2"><StudentBrowser schoolId={school.id} classId={c.id} center={isCenter} refreshKey={c.studentCount} /></div>
+            </details>
           )}
         </div>
       ))}
