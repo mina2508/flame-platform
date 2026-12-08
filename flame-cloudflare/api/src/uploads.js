@@ -8,13 +8,31 @@ import { CAN_EDIT_CONTENT } from './permissions.js';
 // Anyone who can fill a form may upload its photos (incl. flagged teachers).
 const CAN_UPLOAD_PHOTO = ['admin', 'resident', 'priest', 'team_member', 'teacher', 'principal', 'content_editor'];
 
+// Detect the REAL file type from its first bytes. Browsers/OSes sometimes label
+// files by extension only (e.g. an SVG saved as "photo.png"), and an <img> then
+// fails because the bytes don't match the declared type.
+function sniffType(bytes, fallback) {
+  const b = bytes;
+  const starts = (...sig) => sig.every((v, i) => b[i] === v);
+  if (starts(0x89, 0x50, 0x4e, 0x47)) return 'image/png';
+  if (starts(0xff, 0xd8, 0xff)) return 'image/jpeg';
+  if (starts(0x47, 0x49, 0x46, 0x38)) return 'image/gif';
+  if (starts(0x52, 0x49, 0x46, 0x46) && b[8] === 0x57 && b[9] === 0x45 && b[10] === 0x42 && b[11] === 0x50) return 'image/webp';
+  if (starts(0x25, 0x50, 0x44, 0x46)) return 'application/pdf';
+  const head = new TextDecoder().decode(b.slice(0, 512)).trimStart().toLowerCase();
+  if (head.startsWith('<svg') || (head.startsWith('<?xml') && head.includes('<svg'))) return 'image/svg+xml';
+  return fallback || 'application/octet-stream';
+}
+const EXT_FOR = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'application/pdf': '.pdf', 'image/svg+xml': '.svg' };
+
 // Store a File (from multipart form-data) in R2; return the public path.
 async function putFile(env, file) {
-  const ext = (file.name && file.name.includes('.')) ? file.name.slice(file.name.lastIndexOf('.')) : '';
+  const buf = new Uint8Array(await file.arrayBuffer());
+  const type = sniffType(buf, file.type);
+  const nameExt = (file.name && file.name.includes('.')) ? file.name.slice(file.name.lastIndexOf('.')) : '';
+  const ext = EXT_FOR[type] || nameExt;
   const key = `${uuid()}${ext}`;
-  await env.BUCKET.put(key, file.stream(), {
-    httpMetadata: { contentType: file.type || 'application/octet-stream' },
-  });
+  await env.BUCKET.put(key, buf, { httpMetadata: { contentType: type } });
   return `/uploads/${key}`;
 }
 
@@ -115,7 +133,14 @@ export function registerUploads(app) {
     obj.writeHttpMetadata(headers);
     headers.set('etag', obj.httpEtag);
     headers.set('Cache-Control', 'public, max-age=31536000');
-    return new Response(obj.body, { headers });
+    // Serve with the REAL type (fixes files stored before type sniffing, e.g. an
+    // SVG uploaded as .png). Lock down active content: an SVG opened directly
+    // must not run scripts.
+    const buf = new Uint8Array(await obj.arrayBuffer());
+    headers.set('Content-Type', sniffType(buf, headers.get('Content-Type')));
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+    return new Response(buf, { headers });
   });
 
   // ── Curriculum / Values / Formation: create WITH file (multipart) ──
