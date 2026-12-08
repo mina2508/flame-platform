@@ -19,6 +19,7 @@
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../../components/Notify.jsx';
+import { validatePhone, dialCodeOf } from '../../lib/validate.js';
 import { EntityLink } from '../detail/DetailShared.jsx';
 import BackButton from '../../components/ui/BackButton.jsx';
 
@@ -311,14 +312,16 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
           role="Teacher"
           eligiblePath={`/schools/${inst.id}/eligible-teachers`}
           createLabel="+ Assign teacher"
-          emptyEligible="No eligible people in this country yet. Add a teacher in the People directory first."
+          emptyEligible="No eligible people in this country yet. Use + Add teacher to create one."
           onChanged={onChanged}
         />
+        <AddPersonInline inst={inst} position="Teacher" onChanged={onChanged} />
       </ModuleCard>
 
       {/* Workers */}
       <ModuleCard title="🙏 Workers">
         <PeopleRows people={workers} empty="No workers linked yet." />
+        <AddPersonInline inst={inst} position="Worker" onChanged={onChanged} />
       </ModuleCard>
 
       {/* Priests — country-level people. Assign an existing country priest a
@@ -345,6 +348,70 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
         ))}
       </ModuleCard>
     </div>
+  );
+}
+
+// Create a NEW teacher or worker directly on this institution (name, phone
+// with the country's dial code, email; workers also need a job description).
+function AddPersonInline({ inst, position, onChanged }) {
+  const isWorker = position === 'Worker';
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ fullName: '', contact: '', email: '', jobDescription: '' });
+  const [busy, setBusy] = useState(false);
+  const [dial, setDial] = useState('');
+  useEffect(() => {
+    if (!open || !inst.countryId) return;
+    cachedGet('/countries').then((d) => {
+      const list = Array.isArray(d) ? d : (d?.items || []);
+      setDial(dialCodeOf(list.find((c) => c.id === inst.countryId)));
+    }).catch(() => {});
+  }, [open, inst.countryId]);
+  async function submit(e) {
+    e.preventDefault();
+    if (!f.fullName.trim()) { toast.error(`${position} name is required.`); return; }
+    if (isWorker && !f.jobDescription.trim()) { toast.error('Job description is required for workers.'); return; }
+    const raw = f.contact.trim();
+    const ph = validatePhone(raw && dial && !raw.startsWith('+') ? dial + raw.replace(/^0+/, '') : raw, dial, false);
+    if (!ph.ok) { toast.error(ph.error); return; }
+    setBusy(true);
+    try {
+      await api.post('/people', {
+        fullName: f.fullName.trim(), position, schoolId: inst.id,
+        contact: ph.value || null, email: f.email.trim() || null,
+        ...(isWorker ? { jobDescription: f.jobDescription.trim() } : {}),
+      });
+      toast.success(`${position} added`);
+      setF({ fullName: '', contact: '', email: '', jobDescription: '' }); setOpen(false);
+      onChanged?.();
+    } catch (err) { toast.error(err?.response?.data?.error || `Could not add ${position.toLowerCase()}.`); }
+    finally { setBusy(false); }
+  }
+  const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} className="pill-btn text-sm mt-3 ml-2">
+        + Add {position.toLowerCase()}
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="grid gap-2 mt-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+      <p className="text-xs font-bold" style={{ color: 'var(--muted)' }}>New {position.toLowerCase()} · {inst.name}</p>
+      <input placeholder={`${position} name *`} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} className={inp} style={st} autoFocus />
+      {isWorker && <input placeholder="Job description *" value={f.jobDescription} onChange={(e) => setF({ ...f, jobDescription: e.target.value })} className={inp} style={st} />}
+      <div className="flex gap-2 flex-wrap">
+        <div className="flex items-stretch flex-1 min-w-[180px] rounded-lg border overflow-hidden" style={st}>
+          {dial && <span className="px-3 py-2 text-sm font-bold flex items-center" style={{ background: '#f7efe5', borderRight: '1px solid var(--line)' }}>{dial}</span>}
+          <input placeholder="Phone" inputMode="tel" value={f.contact} onChange={(e) => setF({ ...f, contact: e.target.value })} className="flex-1 min-w-0 px-3 py-2 text-sm outline-none" />
+        </div>
+        <input type="email" placeholder="Email" value={f.email} onChange={(e) => setF({ ...f, email: e.target.value })} className={`${inp} flex-1 min-w-[180px]`} style={st} />
+      </div>
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : `Add ${position.toLowerCase()}`}</button>
+        <button type="button" onClick={() => setOpen(false)} className="pill-btn text-sm">Cancel</button>
+      </div>
+    </form>
   );
 }
 

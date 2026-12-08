@@ -1,6 +1,13 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "+ Add teacher": "+ Ajouter un enseignant",
+  "+ Add worker": "+ Ajouter un employé",
+  "Add teacher": "Ajouter l'enseignant",
+  "Add worker": "Ajouter l'employé",
+  "Job description *": "Description du poste *",
+  "Job description is required for workers.": "La description du poste est obligatoire pour les employés.",
+  "No eligible people in this country yet. Use + Add teacher to create one.": "Aucune personne éligible dans ce pays. Utilisez + Ajouter un enseignant pour en créer une.",
   "📘 Courses": "📘 Cours",
   "Each course has one teacher, one curriculum and its own grade scale. Times are set in Timetables.": "Chaque cours a un enseignant, un programme et son propre barème. Les horaires se règlent dans Emplois du temps.",
   "No education centers yet. Add one in Education Centers first.": "Aucun centre éducatif. Ajoutez-en un d'abord dans Centres éducatifs.",
@@ -756,6 +763,8 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["New teacher · {}", "Nouvel enseignant · {}"],
+  ["New worker · {}", "Nouvel employé · {}"],
   ["out of {}, pass {}", "sur {}, passage {}"],
   ["Pass mark can’t be more than the grade max ({}).", "La note de passage ne peut pas dépasser le barème ({})."],
   ["Assign principal · {}", "Affecter un directeur · {}"],
