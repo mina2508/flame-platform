@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "✓ Grades saved for this month": "✓ Notes enregistrées pour ce mois",
+  "✎ Edit grades": "✎ Modifier les notes",
+  "Not graded": "Non noté",
   "Removed": "Supprimé",
   "Removed learner": "Apprenant supprimé",
   "Removed person": "Personne supprimée",
