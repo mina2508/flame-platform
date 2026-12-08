@@ -32,27 +32,6 @@ export function parseCoords(text) {
   return null;
 }
 
-// Free live suggestions while typing (OpenStreetMap via Photon + Nominatim, all
-// countries). Google's own suggestions need a paid API key.
-async function suggest(q) {
-  const [pho, nomi] = await Promise.all([
-    fetch('https://photon.komoot.io/api/?limit=8&q=' + encodeURIComponent(q)).then((r) => (r.ok ? r.json() : {})).then((d) =>
-      (d.features || []).map((f) => {
-        const p = f.properties || {}; const [lon, lat] = f.geometry?.coordinates || [];
-        const parts = [...new Set([p.name, p.street, p.district, p.city, p.state, p.country].filter(Boolean))];
-        return { lat, lon, name: p.name || parts[0], sub: parts.slice(1).join(', ') };
-      })).catch(() => []),
-    fetch('https://nominatim.openstreetmap.org/search?format=jsonv2&limit=6&q=' + encodeURIComponent(q)).then((r) => (r.ok ? r.json() : [])).then((d) =>
-      d.map((x) => ({ lat: +x.lat, lon: +x.lon, name: x.name || x.display_name.split(',')[0], sub: x.display_name }))).catch(() => []),
-  ]);
-  const out = [];
-  for (const r of [...pho, ...nomi]) {
-    if (r.lat == null || r.lon == null) continue;
-    if (!out.some((x) => Math.abs(x.lat - r.lat) < 0.0005 && Math.abs(x.lon - r.lon) < 0.0005)) out.push(r);
-  }
-  return out.slice(0, 10);
-}
-
 const embed = (q, z) => `https://maps.google.com/maps?q=${encodeURIComponent(q)}&z=${z}&output=embed`;
 
 export default function LocationPicker({ value, onChange, nameHint = '', cityHint = '', countryHint = '' }) {
@@ -65,9 +44,6 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
   const [link, setLink] = useState('');
   const [note, setNote] = useState('');
   const touched = useRef(false);
-  const [sugs, setSugs] = useState([]);
-  const [open, setOpen] = useState(false);
-  const skipNext = useRef(false); // don't re-suggest right after a pick
 
   // Prefill the search from the form (name, city, country) until the user types.
   useEffect(() => {
@@ -81,24 +57,6 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
     const t = setTimeout(() => setShownQuery(query.trim()), 600);
     return () => clearTimeout(t);
   }, [query]);
-
-  // Live suggestions 300 ms after typing stops (only once the user has typed).
-  useEffect(() => {
-    const q = query.trim();
-    if (skipNext.current) { skipNext.current = false; return; }
-    if (!touched.current || q.length < 3) { setSugs([]); return; }
-    let live = true;
-    const t = setTimeout(() => { suggest(q).then((r) => { if (live) { setSugs(r); setOpen(true); } }); }, 300);
-    return () => { live = false; clearTimeout(t); };
-  }, [query]);
-
-  function pickSuggestion(r) {
-    onChange(Number(r.lat), Number(r.lon));
-    skipNext.current = true;
-    setQuery(r.name || query);
-    setOpen(false); setSugs([]);
-    setNote('\u2705 Location set from the suggestion — check the map below. If it\u2019s not the right building, use steps 2 and 3.');
-  }
 
   function onPaste(v) {
     setLink(v);
@@ -128,37 +86,23 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
       </div>
 
       <div className="flex gap-2 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <input value={query} dir="auto"
-            onChange={(e) => { touched.current = true; setQuery(e.target.value); }}
-            onFocus={() => sugs.length && setOpen(true)}
-            onBlur={() => setTimeout(() => setOpen(false), 200)}
-            placeholder="1 · Type the school name (any language)"
-            className="border rounded-xl px-3 py-2 text-sm w-full" style={{ borderColor: 'var(--line)' }} />
-          {open && sugs.length > 0 && (
-            <ul className="absolute z-[1000] left-0 right-0 mt-1 rounded-xl border bg-white shadow-lg max-h-64 overflow-auto divide-y" style={{ borderColor: 'var(--line)' }}>
-              <li className="px-3 py-1.5 text-xs" style={{ color: 'var(--muted)', background: '#fbf7f2' }}>
-                Free suggestions (OpenStreetMap). Not here? Use the Google map below.
-              </li>
-              {sugs.map((r, i) => (
-                <li key={i}>
-                  <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pickSuggestion(r)}
-                    className="w-full text-left px-3 py-2 text-sm" dir="auto"
-                    style={{ background: 'none', border: 'none', cursor: 'pointer', color: 'var(--ink)' }}>
-                    <span className="block font-semibold">{r.name}</span>
-                    {r.sub && <span className="block text-xs" style={{ color: 'var(--muted)' }}>{r.sub}</span>}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          )}
-        </div>
+        <input value={query} dir="auto"
+          onChange={(e) => { touched.current = true; setQuery(e.target.value); }}
+          placeholder="1 · Type the school name (any language)"
+          className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[200px]" style={{ borderColor: 'var(--line)' }} />
         <a href={googleSearch} target="_blank" rel="noreferrer" className="pill-btn text-sm whitespace-nowrap">2 · Open in Google Maps ↗</a>
       </div>
 
-      <input value={link} onChange={(e) => onPaste(e.target.value)} dir="ltr"
-        placeholder="3 · Paste the Google Maps link here (or lat, lng)"
-        className="border rounded-xl px-3 py-2 text-sm w-full" style={{ borderColor: hasPin ? 'var(--good)' : 'var(--line)' }} />
+      <div className="flex gap-2 flex-wrap">
+        <input value={link} onChange={(e) => onPaste(e.target.value)} dir="ltr"
+          placeholder="3 · Paste the Google Maps link here (or lat, lng)"
+          className="border rounded-xl px-3 py-2 text-sm flex-1 min-w-[200px]" style={{ borderColor: hasPin ? 'var(--good)' : 'var(--line)' }} />
+        <button type="button" className="pill-btn pill-btn-primary text-sm whitespace-nowrap"
+          onClick={async () => {
+            try { const t = await navigator.clipboard.readText(); if (t) onPaste(t); }
+            catch { setNote('Your browser blocked reading the clipboard. Paste into the box with Ctrl+V.'); }
+          }}>📋 Paste link</button>
+      </div>
       {note && <p className="text-xs" style={{ color: note.startsWith('✅') ? 'var(--good)' : 'var(--watch)' }}>{note}</p>}
 
       <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--line)', height: 300 }}>
