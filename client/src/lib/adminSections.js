@@ -45,6 +45,8 @@ const LEGACY_TAB_IDS = {
   markentry: 'marks',
   'mark-entry': 'marks',
   'grade-entry': 'marks',
+  globallevels: 'levels',
+  'class-levels': 'levels',
   // Old center 'Structure'/'Academics' links now open Center -> Courses.
   centercourses: 'centercourses',
   courses: 'centercourses',
@@ -126,6 +128,7 @@ export function adminSectionsFor(roles, opts) {
     // ── ⚙️ Administration area ── (muted, far right; sub-grouped by intent)
     { id: 'people',       label: '👥 People',               group: AREA_ADMIN, sub: 'Directory',   show: isAdmin,                          manage: true },
     { id: 'countries',    label: '🌍 Countries',            group: AREA_ADMIN, sub: 'Directory',   show: isAdmin,                          manage: true },
+    { id: 'levels',       label: '🌐 Class Levels',         group: AREA_ADMIN, sub: 'Directory',   show: isAdmin,                          manage: true },
     { id: 'users',        label: '🔑 Users',                group: AREA_ADMIN, sub: 'Access',      show: can(roles, 'manageUsers'),        manage: true },
     { id: 'form',         label: '📝 Application Form',     group: AREA_ADMIN, sub: 'Recruitment', show: can(roles, 'manageForm'),         manage: true },
     { id: 'applications', label: '📨 Applications',         group: AREA_ADMIN, sub: 'Recruitment', show: can(roles, 'manageApplications'), manage: true },

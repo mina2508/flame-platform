@@ -37,6 +37,7 @@ const ServantAttendance = lazy(() => import('../../components/admin/ServantAtten
 const ServantAttendanceReport = lazy(() => import('../../components/admin/ServantAttendanceReport.jsx'));
 const TeamAttendance = lazy(() => import('../../components/admin/TeamAttendance.jsx'));
 const FollowUpBuilder = lazy(() => import('../../components/admin/FollowUpBuilder.jsx'));
+const LevelsAdmin = lazy(() => import('../../components/admin/LevelsAdmin.jsx'));
 const CenterGradesReport = lazy(() => import('../../components/admin/CenterGradesReport.jsx'));
 const CenterCourses = lazy(() => import('../../components/admin/CenterCourses.jsx'));
 const CenterAttendance = lazy(() => import('../../components/admin/CenterAttendance.jsx'));
@@ -281,6 +282,7 @@ export default function AdminHome() {
         {/* ── Management (admin) ── */}
         {active?.id === 'people' && <DatabaseAdmin section="people" />}
         {active?.id === 'countries' && <DatabaseAdmin section="countries" />}
+        {active?.id === 'levels' && <LevelsAdmin />}
         {active?.id === 'schools' && <DatabaseAdmin section="schools" />}
         {active?.id === 'centers' && <DatabaseAdmin section="centers" />}
         {active?.id === 'centercourses' && <CenterCourses />}
