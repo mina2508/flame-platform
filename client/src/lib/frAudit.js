@@ -1,6 +1,8 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Phone (local number)": "Téléphone (numéro local)",
+  "Phone (choose a country first)": "Téléphone (choisissez d'abord un pays)",
   "📋 Paste link": "📋 Coller le lien",
   "Your browser blocked reading the clipboard. Paste into the box with Ctrl+V.": "Votre navigateur a bloqué le presse-papiers. Collez dans la case avec Ctrl+V.",
   "Free suggestions (OpenStreetMap). Not here? Use the Google map below.": "Suggestions gratuites (OpenStreetMap). Absent ? Utilisez la carte Google ci-dessous.",

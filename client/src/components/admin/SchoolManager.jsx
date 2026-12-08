@@ -3,7 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import LocationPicker from './LocationPicker.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
-import { emailError } from '../../lib/validate.js';
+import { emailError, validatePhone, dialCodeOf } from '../../lib/validate.js';
 import Pagination from './Pagination.jsx';
 import { CountrySelect } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
@@ -82,9 +82,13 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
     if (!form.countryId) { toast.error(isCenter ? 'A country is required for an education center.' : 'A country is required for a school.'); return; }
     const emErr = emailError(form.email);
     if (emErr) { toast.error(emErr); return; }
+    const dial = dialCodeOf(countries.find((c) => c.id === form.countryId));
+    const raw = String(form.phone || '').trim();
+    const ph = validatePhone(raw && dial && !raw.startsWith('+') ? dial + raw.replace(/^0+/, '') : raw, dial, false);
+    if (!ph.ok) { toast.error(ph.error); return; }
     setBusy(true);
     try {
-      const payload = { ...form, kind };
+      const payload = { ...form, kind, phone: ph.value || '' };
       // Only send grade-scale when it's a center and a value was entered.
       if (!isCenter || payload.gradeScaleMax == null) delete payload.gradeScaleMax;
       if (!isCenter || payload.gradePassMark == null) delete payload.gradePassMark;
@@ -133,7 +137,16 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
               <input placeholder="Exact address" value={form.address} onChange={e => setForm({ ...form, address: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
             </div>
             <div className="flex gap-2 flex-wrap">
-              <input placeholder="Phone" value={form.phone} onChange={e => setForm({ ...form, phone: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
+              {(() => {
+                const dial = dialCodeOf(countries.find((c) => c.id === form.countryId));
+                return (
+                  <div className="flex items-stretch flex-1 min-w-[140px] rounded-xl border overflow-hidden" style={{ borderColor: 'var(--line)' }}>
+                    {dial && <span className="px-3 py-2 text-sm font-bold flex items-center" style={{ background: '#f7efe5', color: 'var(--ink)', borderRight: '1px solid var(--line)' }}>{dial}</span>}
+                    <input placeholder={dial ? 'Phone (local number)' : 'Phone (choose a country first)'} inputMode="tel" value={form.phone}
+                      onChange={e => setForm({ ...form, phone: e.target.value })} className="flex-1 min-w-0 px-3 py-2 text-sm outline-none" />
+                  </div>
+                );
+              })()}
               <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
             </div>
             {isCenter && (
