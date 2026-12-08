@@ -5,6 +5,7 @@ import { toast } from '../Notify.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { hasRole } from '../../lib/permissions.js';
 import { enqueue } from '../../lib/offlineQueue.js';
+import HolidayBanner from './HolidayBanner';
 
 // Student Attendance — marking checklist (spec: school-center-management).
 // Inverted attendance model:
@@ -348,7 +349,8 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
         <div className="glass-card p-5 fade-up" style={{ borderRadius: 20, color: 'var(--muted)' }}>Loading roster…</div>
       )}
 
-      {roster && !loadingRoster && (
+      {roster?.holiday && !loadingRoster && <HolidayBanner holiday={roster.holiday} />}
+      {roster && !roster.holiday && !loadingRoster && (
         <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 20 }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-serif text-ink text-lg">
@@ -801,7 +803,8 @@ export function CenterAttendance({ schoolId }) {
         <div className="glass-card p-5 fade-up" style={{ borderRadius: 20, color: 'var(--muted)' }}>Loading roster…</div>
       )}
 
-      {roster && !loadingRoster && (
+      {roster?.holiday && !loadingRoster && <HolidayBanner holiday={roster.holiday} />}
+      {roster && !roster.holiday && !loadingRoster && (
         <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 20 }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-serif text-ink text-lg">Roster · Session {sessionNo}</h3>

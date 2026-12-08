@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
+import HolidayBanner from './HolidayBanner';
 
 // CenterAttendance (platform-enhancements-v2 §5). Per-session attendance for an
 // education-center class group. A group AND a session ordinal are REQUIRED
@@ -187,7 +188,8 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
 
       {loading && <div className="glass-card p-5" style={{ borderRadius: 20, color: 'var(--muted)' }}>Loading…</div>}
 
-      {roster && !loading && (
+      {roster?.holiday && !loading && <HolidayBanner holiday={roster.holiday} />}
+      {roster && !roster.holiday && !loading && (
         <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 20 }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-serif text-ink text-lg">

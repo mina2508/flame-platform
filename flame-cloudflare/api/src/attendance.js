@@ -153,6 +153,14 @@ async function isHoliday(env, countryId, dateStr) {
   return !!h;
 }
 
+// The holiday covering a date for a country, or null: { label, startDate, endDate }.
+async function holidayOn(env, countryId, dateStr) {
+  if (!countryId || !dateStr) return null;
+  return one(env.DB,
+    'SELECT label, startDate, endDate FROM Holiday WHERE countryId = ? AND startDate <= ? AND endDate >= ? LIMIT 1',
+    [countryId, dateStr, dateStr]);
+}
+
 
 // Active-timetable slots of a class/course: [{ day (1=Mon..7=Sun), period, startTime, endTime, subject }].
 async function courseSlots(env, classId) {
@@ -196,6 +204,12 @@ export function registerAttendance(app) {
     if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
 
     const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cls.schoolId]);
+
+    // A holiday for the institution's country: no attendance can be taken.
+    const hol = await holidayOn(c.env, school?.countryId, date);
+    if (hol) {
+      return c.json({ holiday: { label: hol.label || 'Holiday', startDate: hol.startDate, endDate: hol.endDate }, locked: false, students: [] });
+    }
 
     // ── Per-session center roster (platform-enhancements-v2, Req 5). ──
     // When a `session` ordinal is supplied, serve the per-session center roster
@@ -344,6 +358,11 @@ export function registerAttendance(app) {
       const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
       if (!cls) return c.json({ error: 'Class not found' }, 404);
       if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+
+      const sSchool = await one(c.env.DB, 'SELECT countryId FROM School WHERE id = ?', [cls.schoolId]);
+      if (await isHoliday(c.env, sSchool?.countryId, sessionDate)) {
+        return c.json({ error: 'That date is a holiday for this country.' }, 422);
+      }
 
       // The session must be a real slot of the course's timetable: the date's
       // weekday + period must exist in its active timetable.
