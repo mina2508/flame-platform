@@ -3,6 +3,8 @@ import { Component } from 'react';
 // App-level safety net: if any screen throws while rendering, show a friendly
 // message and a Reload button instead of a blank white page. Without this, an
 // uncaught render error unmounts the whole React tree (blank screen).
+const CHUNK_RE = /dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk|Failed to fetch|MIME type/i;
+
 export default class ErrorBoundary extends Component {
   constructor(props) {
     super(props);
@@ -10,7 +12,7 @@ export default class ErrorBoundary extends Component {
   }
 
   static getDerivedStateFromError(error) {
-    return { error };
+    return { error, updating: CHUNK_RE.test(String(error?.message || error || '')) };
   }
 
   componentDidCatch(error, info) {
@@ -21,7 +23,7 @@ export default class ErrorBoundary extends Component {
     // reference old lazy-chunk hashes that no longer exist on the CDN, so the
     // dynamic import 404s. Reload ONCE (guarded) to pull the fresh index + chunks.
     const msg = String(error?.message || error || '');
-    const isChunkError = /dynamically imported module|Importing a module script failed|ChunkLoadError|Loading chunk|Failed to fetch/i.test(msg);
+    const isChunkError = CHUNK_RE.test(msg);
     if (isChunkError) {
       const KEY = 'flame_chunk_reloaded_at';
       const last = Number(sessionStorage.getItem(KEY) || 0);
@@ -34,10 +36,17 @@ export default class ErrorBoundary extends Component {
   }
 
   reset = () => {
-    this.setState({ error: null });
+    this.setState({ error: null, updating: false });
   };
 
   render() {
+    if (this.state.error && this.state.updating) {
+      return (
+        <div className="glass-card p-6 fade-up" style={{ borderRadius: 20, maxWidth: 480, margin: '2rem auto', textAlign: 'center', color: 'var(--muted)' }}>
+          Loading the latest version…
+        </div>
+      );
+    }
     if (this.state.error) {
       return (
         <div className="glass-card p-6 fade-up" style={{ borderRadius: 20, maxWidth: 640, margin: '2rem auto', borderColor: 'var(--danger)' }}>

@@ -14,6 +14,19 @@ if ('serviceWorker' in navigator && import.meta.env.PROD) {
   });
 }
 
+// A new version was deployed while this tab was open: the old screen files are
+// gone. Reload once, quietly, to pick up the new version (no error screen).
+window.addEventListener('vite:preloadError', (event) => {
+  const KEY = 'flame_chunk_reloaded_at';
+  let last = 0;
+  try { last = Number(sessionStorage.getItem(KEY) || 0); } catch { /* ignore */ }
+  if (Date.now() - last > 10000) {
+    event.preventDefault();
+    try { sessionStorage.setItem(KEY, String(Date.now())); } catch { /* ignore */ }
+    window.location.reload();
+  }
+});
+
 ReactDOM.createRoot(document.getElementById('root')).render(
   <React.StrictMode>
     <BrowserRouter>
