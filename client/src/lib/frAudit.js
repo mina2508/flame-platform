@@ -3,7 +3,8 @@
 export const FR_AUDIT = {
   "🎯 Monthly grading per course": "🎯 Notation mensuelle par cours",
   "Set what each course is marked out of and the pass mark. Scores at or above the pass mark show gold, below show red. Empty = out of 20, pass 10.": "Définissez le barème de chaque cours et la note de passage. Une note égale ou supérieure s'affiche en or, en dessous en rouge. Vide = sur 20, passage à 10.",
-  "No courses yet. Add courses in the center’s Classes tab first.": "Aucun cours. Ajoutez d'abord des cours dans l'onglet Classes du centre.",
+  "No courses yet. Add courses in the center’s Courses tab first.": "Aucun cours. Ajoutez d'abord des cours dans l'onglet Cours du centre.",
+  "Monthly grading per course.": "Notation mensuelle par cours.",
   "Out of": "Sur",
   "Pass mark": "Note de passage",
   "Grading saved": "Notation enregistrée",

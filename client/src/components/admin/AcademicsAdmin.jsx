@@ -57,15 +57,17 @@ export default function AcademicsAdmin({ institutionType = 'school', schoolId: s
               {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
               {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
             </select>
-            <span className="text-xs" style={{ color: 'var(--muted)' }}>Subjects, years &amp; semesters, and per-class subject setup. Education centers use monthly grades instead.</span>
+            <span className="text-xs" style={{ color: 'var(--muted)' }}>{isCenter ? 'Monthly grading per course.' : 'Subjects, years & semesters, and per-class subject setup.'}</span>
           </div>
         </div>
       )}
 
+      {/* Centers use simple monthly grades per course — the school model
+          (levels, years & semesters, subjects per class) doesn't apply. */}
       {isCenter && schoolId && <CourseGradingSection schoolId={schoolId} />}
-      <LevelsSection />
-      {schoolId && <YearsSection schoolId={schoolId} />}
-      {schoolId && <ClassSubjectsSection schoolId={schoolId} />}
+      {!isCenter && <LevelsSection />}
+      {!isCenter && schoolId && <YearsSection schoolId={schoolId} />}
+      {!isCenter && schoolId && <ClassSubjectsSection schoolId={schoolId} />}
     </div>
   );
 }
@@ -113,7 +115,7 @@ function CourseGradingSection({ schoolId }) {
         Set what each course is marked out of and the pass mark. Scores at or above the pass mark show gold, below show red. Empty = out of 20, pass 10.
       </p>
       {courses === null ? <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>
-        : courses.length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No courses yet. Add courses in the center’s Classes tab first.</p>
+        : courses.length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No courses yet. Add courses in the center’s Courses tab first.</p>
         : (
           <div className="space-y-2">
             {courses.map((co) => {
