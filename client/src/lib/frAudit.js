@@ -1,6 +1,16 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Who will see this?": "Qui verra ceci ?",
+  "👁️ Who will see this?": "👁️ Qui verra ceci ?",
+  "Everyone who can log in to FLAME": "Toute personne pouvant se connecter à FLAME",
+  "viewers, teachers and principals included": "lecteurs, enseignants et directeurs inclus",
+  "Admins": "Administrateurs",
+  "All team members, residents & priests": "Tous les membres de l'équipe, résidents et prêtres",
+  "in every country": "dans tous les pays",
+  "Hidden from viewers, principals and teachers. Tip: link a country or school to narrow it down.": "Masqué pour les lecteurs, directeurs et enseignants. Astuce : liez un pays ou une école pour restreindre.",
+  "Hidden from viewers and from anyone outside this school.": "Masqué pour les lecteurs et pour toute personne extérieure à cette école.",
+  "Hidden from viewers and from anyone outside this country.": "Masqué pour les lecteurs et pour toute personne extérieure à ce pays.",
   "Application submitted": "Candidature envoyée",
   "Submission failed. Please try again.": "Échec de l'envoi. Veuillez réessayer.",
   "Select...": "Sélectionner...",
@@ -696,6 +706,9 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Team members, residents & priests covering {}", "Membres de l'équipe, résidents et prêtres couvrant {}"],
+  ["Principal & teachers of {}", "Directeur et enseignants de {}"],
+  ["Team members, residents & priests assigned to {}", "Membres de l'équipe, résidents et prêtres affectés à {}"],
   ["Remove level \"{}\"? Classes already using it keep working.", "Retirer le niveau « {} » ? Les classes qui l'utilisent continueront de fonctionner."],
   ["Level {}", "Niveau {}"],
   ["{} pts", "{} pts"],

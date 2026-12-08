@@ -59,10 +59,13 @@ export function canCountry(scope, countryId) {
 //   - unlinked & not public → staff with any scope (admin/team/resident/priest).
 export function canSeeContent(scope, roles, item, viewerCountryId) {
   if (item.isPublic) return true;
-  if (scope.all || roles.includes('admin')) return true;
-  // viewer with no stronger role → public only
+  if (roles.includes('admin')) return true;
+  // viewer with no stronger role → public only. Checked BEFORE scope.all:
+  // viewer is a global role (scope.all), so the old order let viewers see
+  // every non-public item, contradicting the rule documented above.
   const onlyViewer = roles.length > 0 && roles.every((r) => r === 'viewer');
   if (onlyViewer) return false;
+  if (scope.all) return true;
   const effCountry = item.countryId || item.schoolCountryId || null;
   if (item.schoolId) {
     if (scope.schoolIds?.has(item.schoolId)) return true;

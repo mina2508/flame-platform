@@ -292,13 +292,11 @@ export default function ContentEditor({ kind, startInEditId = null, hideManage =
             <input type="checkbox" className="mt-0.5" checked={isPublic} onChange={(e) => setIsPublic(e.target.checked)} />
             <span>
               <strong>Publish to public</strong>
-              {isPublic ? (
-                <span style={{ color: 'var(--flame-deep)', fontWeight: 600 }}> — Public: visible to every logged-in user (and highlighted for everyone).</span>
-              ) : (
-                <span style={{ color: 'var(--muted)' }}> — Scoped: only people linked to {schoolId ? 'this school' : (countryId || defaultCountry) ? 'this country' : 'the team'} will see it.</span>
-              )}
             </span>
           </label>
+          <WhoCanSee isPublic={isPublic}
+            schoolName={schoolId ? (schools.find((x) => x.id === schoolId)?.name || 'this school') : ''}
+            countryName={(countryId || defaultCountry) ? (countries.find((x) => x.id === (countryId || defaultCountry))?.name || 'this country') : ''} />
         </div>
         {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
         <button disabled={busy || uploading} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : editId ? 'Save changes' : (isNews ? 'Publish' : 'Save activity')}</button>
@@ -404,6 +402,47 @@ function DraftCard({ d, onPublish, onDiscard }) {
         <button onClick={() => onPublish(d, title, body)} className="pill-btn pill-btn-primary text-sm">Publish</button>
         <button onClick={() => onDiscard(d.id)} className="text-sm" style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer' }}>Discard</button>
       </div>
+    </div>
+  );
+}
+
+// Friendly "Who will see this?" panel under the Publish toggle. Mirrors the
+// server rule canSeeContent() in flame-cloudflare/api/src/scope.js — keep in sync.
+// Every page needs a login, so "public" means all logged-in users.
+function WhoCanSee({ isPublic, schoolName, countryName }) {
+  let lines;
+  if (isPublic) {
+    lines = [['👥', 'Everyone who can log in to FLAME', 'viewers, teachers and principals included']];
+  } else if (schoolName) {
+    lines = [
+      ['🛡️', 'Admins', ''],
+      ['⛪', `Team members, residents & priests covering ${countryName || 'its country'}`, ''],
+      ['🏫', `Principal & teachers of ${schoolName}`, ''],
+    ];
+  } else if (countryName) {
+    lines = [
+      ['🛡️', 'Admins', ''],
+      ['⛪', `Team members, residents & priests assigned to ${countryName}`, ''],
+    ];
+  } else {
+    lines = [
+      ['🛡️', 'Admins', ''],
+      ['⛪', 'All team members, residents & priests', 'in every country'],
+    ];
+  }
+  const hidden = isPublic ? null
+    : (!schoolName && !countryName
+      ? 'Hidden from viewers, principals and teachers. Tip: link a country or school to narrow it down.'
+      : `Hidden from viewers and from anyone outside this ${schoolName ? 'school' : 'country'}.`);
+  return (
+    <div className="mt-2 rounded-lg px-3 py-2 text-xs" style={{ background: 'rgba(255,255,255,0.7)', border: '1px dashed var(--line)' }}>
+      <p className="font-bold mb-1" style={{ color: 'var(--ink)' }}>👁️ Who will see this?</p>
+      <ul className="space-y-0.5">
+        {lines.map(([icon, who, note]) => (
+          <li key={who} style={{ color: 'var(--ink)' }}>{icon} {who}{note && <span style={{ color: 'var(--muted)' }}> — {note}</span>}</li>
+        ))}
+      </ul>
+      {hidden && <p className="mt-1" style={{ color: 'var(--muted)' }}>🔒 {hidden}</p>}
     </div>
   );
 }
