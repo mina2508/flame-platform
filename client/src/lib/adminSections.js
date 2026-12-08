@@ -45,11 +45,13 @@ const LEGACY_TAB_IDS = {
   markentry: 'marks',
   'mark-entry': 'marks',
   'grade-entry': 'marks',
-  // Center academics was previously "Center Structure" (id centerstruct, kept).
-  centerstructure: 'centers',
-  'center-structure': 'centers',
-  centeracademics: 'centers',
-  'center-academics': 'centers',
+  // Old center 'Structure'/'Academics' links now open Center -> Courses.
+  centercourses: 'centercourses',
+  courses: 'centercourses',
+  centerstructure: 'centercourses',
+  'center-structure': 'centercourses',
+  centeracademics: 'centercourses',
+  'center-academics': 'centercourses',
   // platform-enhancements-v2 §17.2: prior links to the Grades and Attendance
   // reports must keep resolving now that both live under the Reports area. The
   // canonical screen ids (`gradereport`, `attreport`) are unchanged; only their
@@ -109,8 +111,7 @@ export function adminSectionsFor(roles, opts) {
 
     // ── 🎓 Center area ──
     { id: 'centers',          label: '🎓 Education Centers', group: AREA_CENTER, sub: 'Manage',  show: isAdmin,                        manage: true },
-    // Center 'Academics' (old course/class-group structure) removed: courses (teacher, curriculum,
-    // grade scale) are managed per center via Education Centers -> Manage -> Courses.
+    { id: 'centercourses',    label: '📘 Courses',           group: AREA_CENTER, sub: 'Manage',  show: isAdmin,                        manage: true },
     { id: 'centertimetables', label: '📅 Timetables',        group: AREA_CENTER, sub: 'Manage',  show: can(roles, 'uploadTimetable'),  manage: scopeIsManage },
     { id: 'centerattendance', label: '🧮 Attendance',        group: AREA_CENTER, sub: 'Manage',  show: can(roles, 'markAttendance'),   manage: true },
     { id: 'grades',           label: '🏅 Grades',            group: AREA_CENTER, sub: 'Manage',  show: can(roles, 'markAttendance'),   manage: true },

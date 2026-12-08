@@ -37,7 +37,7 @@ const ServantAttendance = lazy(() => import('../../components/admin/ServantAtten
 const ServantAttendanceReport = lazy(() => import('../../components/admin/ServantAttendanceReport.jsx'));
 const TeamAttendance = lazy(() => import('../../components/admin/TeamAttendance.jsx'));
 const FollowUpBuilder = lazy(() => import('../../components/admin/FollowUpBuilder.jsx'));
-const CenterManager = lazy(() => import('../../components/admin/CenterManager.jsx'));
+const CenterCourses = lazy(() => import('../../components/admin/CenterCourses.jsx'));
 const CenterAttendance = lazy(() => import('../../components/admin/CenterAttendance.jsx'));
 
 // Logs & Reports: the real submissions browser + the 11 report types with PDF
@@ -282,7 +282,7 @@ export default function AdminHome() {
         {active?.id === 'countries' && <DatabaseAdmin section="countries" />}
         {active?.id === 'schools' && <DatabaseAdmin section="schools" />}
         {active?.id === 'centers' && <DatabaseAdmin section="centers" />}
-        {active?.id === 'centerstruct' && <CenterManager />}
+        {active?.id === 'centercourses' && <CenterCourses />}
         {active?.id === 'centerattendance' && <CenterAttendance />}
         {active?.id === 'grades' && <CenterGrades institutionType="education_center" />}
         {active?.id === 'academics' && <AcademicsAdmin institutionType="school" />}
