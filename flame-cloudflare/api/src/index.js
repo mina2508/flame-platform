@@ -451,6 +451,10 @@ app.post('/api/schools', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async 
   if (!body.countryId) {
     return c.json({ error: (body.kind === 'education_center' ? 'A country is required for an education center' : 'A country is required for a school') }, 400);
   }
+  // Centers' fallback monthly-grade scale: the pass mark can never exceed the max.
+  if (body.gradeScaleMax != null && body.gradePassMark != null && Number(body.gradePassMark) > Number(body.gradeScaleMax)) {
+    return c.json({ error: 'Pass mark cannot be higher than the grade max.' }, 400);
+  }
   // School phone: same country-aware rule as people (optional, but if given it
   // must match the country's dial code; a local 0-prefix is converted).
   if (body.phone !== undefined) {

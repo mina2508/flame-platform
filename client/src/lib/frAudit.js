@@ -1,6 +1,14 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "🎯 Monthly grading per course": "🎯 Notation mensuelle par cours",
+  "Set what each course is marked out of and the pass mark. Scores at or above the pass mark show gold, below show red. Empty = out of 20, pass 10.": "Définissez le barème de chaque cours et la note de passage. Une note égale ou supérieure s'affiche en or, en dessous en rouge. Vide = sur 20, passage à 10.",
+  "No courses yet. Add courses in the center’s Classes tab first.": "Aucun cours. Ajoutez d'abord des cours dans l'onglet Classes du centre.",
+  "Out of": "Sur",
+  "Pass mark": "Note de passage",
+  "Grading saved": "Notation enregistrée",
+  "Grade max must be more than 0.": "Le barème doit être supérieur à 0.",
+  "Pass mark can’t be negative.": "La note de passage ne peut pas être négative.",
   "+ Add a teacher": "+ Ajouter un enseignant",
   "Principal assigned": "Directeur affecté",
   "No eligible people yet. Add a teacher or worker to this school (or a priest/resident in its country) first.": "Aucune personne éligible. Ajoutez d'abord un enseignant ou un employé à cette école (ou un prêtre/résident de son pays).",
@@ -735,6 +743,7 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Pass mark can’t be more than the grade max ({}).", "La note de passage ne peut pas dépasser le barème ({})."],
   ["Assign principal · {}", "Affecter un directeur · {}"],
   ["Team members, residents & priests covering {}", "Membres de l'équipe, résidents et prêtres couvrant {}"],
   ["Principal & teachers of {}", "Directeur et enseignants de {}"],

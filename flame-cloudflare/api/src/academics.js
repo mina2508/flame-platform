@@ -133,6 +133,8 @@ function registerCenterStructure(app) {
         id: course.id,
         name: course.name,
         order: course.order,
+        gradeScaleMax: course.gradeScaleMax ?? null,
+        gradePassMark: course.gradePassMark ?? null,
         groups: groupViews,
         learnerCount: groupViews.reduce((a, gv) => a + gv.learnerCount, 0),
       });
@@ -164,6 +166,30 @@ function registerCenterStructure(app) {
       order: b.order ?? 0, active: 1, createdAt: nowIso(),
     });
     return c.json(await one(c.env.DB, 'SELECT * FROM Course WHERE id = ?', [id]), 201);
+  });
+
+  // Per-course monthly-grade scale (centers). Empty values fall back to the
+  // center's own scale, then to 20 / 10.
+  app.patch('/api/courses/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const id = c.req.param('id');
+    const course = await one(c.env.DB, 'SELECT * FROM Course WHERE id = ?', [id]);
+    if (!course) return c.json({ error: 'Course not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, course.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const b = await c.req.json();
+    const patch = {};
+    const num = (v) => (v === '' || v === null || v === undefined ? null : Number(v));
+    if (b.name !== undefined) patch.name = String(b.name).trim() || course.name;
+    if (b.gradeScaleMax !== undefined) patch.gradeScaleMax = num(b.gradeScaleMax);
+    if (b.gradePassMark !== undefined) patch.gradePassMark = num(b.gradePassMark);
+    const max = patch.gradeScaleMax !== undefined ? patch.gradeScaleMax : course.gradeScaleMax;
+    const pass = patch.gradePassMark !== undefined ? patch.gradePassMark : course.gradePassMark;
+    if (max != null && (!Number.isFinite(max) || max <= 0)) return c.json({ error: 'Grade max must be a positive number.' }, 400);
+    if (pass != null && (!Number.isFinite(pass) || pass < 0)) return c.json({ error: 'Pass mark must be zero or more.' }, 400);
+    if (max != null && pass != null && pass > max) return c.json({ error: 'Pass mark cannot be higher than the grade max.' }, 400);
+    if (Object.keys(patch).length) await update(c.env.DB, 'Course', id, patch);
+    return c.json(await one(c.env.DB, 'SELECT * FROM Course WHERE id = ?', [id]));
   });
 
   // ── Class_Groups (ClassLevel rows tagged with a courseId) ─────────────────
