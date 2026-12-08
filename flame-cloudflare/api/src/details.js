@@ -148,7 +148,8 @@ export function registerDetails(app) {
              OR id IN (SELECT ct.teacherId FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE cl.schoolId = ?)
              OR id IN (SELECT teacherId FROM ClassLevel WHERE schoolId = ? AND teacherId IS NOT NULL))
          ORDER BY fullName ASC`, [s.id, s.id, s.id, s.id, s.id, s.id]) : [],
-      canPeople ? all(c.env.DB, 'SELECT id, fullName, classId FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?) ORDER BY fullName ASC', [s.id]) : [],
+      // Only the count: the list is paged via GET /api/schools/:id/students.
+      canPeople ? one(c.env.DB, 'SELECT COUNT(*) AS n FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?)', [s.id]) : { n: 0 },
       // Priests/residents of this school's country (country-bound staff).
       (canPeople && s.countryId)
         ? all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE priestCountryId = ? AND position IN ('Priest','Resident') ORDER BY position ASC, fullName ASC", [s.countryId])
@@ -187,11 +188,11 @@ export function registerDetails(app) {
       latitude: s.latitude, longitude: s.longitude,
       classes,
       counts: {
-        students: students.length, teachers: teachers.length, classes: classes.length,
+        students: students?.n || 0, teachers: teachers.length, classes: classes.length,
         countryStaff: countryStaff.length, missions: missionRows.length, logs: logCount,
       },
       principal: canPeople ? await one(c.env.DB, "SELECT id, fullName, position FROM Person WHERE schoolId = ? AND (position = 'Principal' OR assignedRole = 'Principal') LIMIT 1", [s.id]) : null,
-      teachers, students, countryStaff,
+      teachers, students: [], canListStudents: canPeople, countryStaff,
       missions: missionRows,
       timetable: tt ? { id: tt.id, version: tt.version } : null,
       timetables: ttRows.map((t) => ({ id: t.id, version: t.version, classId: t.classId, className: t.className || 'Unassigned', rowCount: t.rowCount })),
@@ -236,7 +237,7 @@ export function registerDetails(app) {
     const country = school?.countryId ? await one(c.env.DB, 'SELECT id, name FROM Country WHERE id = ?', [school.countryId]) : null;
     const teacher = cls.teacherId ? await one(c.env.DB, 'SELECT id, fullName FROM Person WHERE id = ?', [cls.teacherId]) : null;
     const canPeople = !(roles.includes('viewer') && !roles.some((r) => r !== 'viewer'));
-    const students = canPeople ? await all(c.env.DB, 'SELECT id, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [cls.id]) : [];
+    const studentCount = canPeople ? ((await one(c.env.DB, 'SELECT COUNT(*) AS n FROM Student WHERE classId = ?', [cls.id]))?.n || 0) : 0;
     const isCenter = school ? (await one(c.env.DB, 'SELECT kind FROM School WHERE id = ?', [school.id]))?.kind === 'education_center' : false;
     // Global level label (schools only).
     const level = cls.levelId ? await one(c.env.DB, 'SELECT id, ordinal, label FROM Level WHERE id = ?', [cls.levelId]) : null;
@@ -312,8 +313,8 @@ export function registerDetails(app) {
         `SELECT cu.id, cu.title, cu.fileUrl FROM Curriculum cu WHERE cu.id = ? OR cu.id IN (SELECT curriculumId FROM CurriculumClass WHERE classId = ?) ORDER BY cu.title ASC`,
         [cls.curriculumId || '__none__', cls.id]),
       gradeScaleMax: cls.gradeScaleMax ?? null, gradePassMark: cls.gradePassMark ?? null,
-      counts: { students: students.length, subjects: subjects.length, timetable: timetable.length, grades: grades.length },
-      students, subjects, timetable, grades,
+      counts: { students: studentCount, subjects: subjects.length, timetable: timetable.length, grades: grades.length },
+      students: [], canListStudents: canPeople, subjects, timetable, grades,
       canManage: roles.includes('admin'),
     });
   });

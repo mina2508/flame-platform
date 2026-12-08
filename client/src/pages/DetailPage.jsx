@@ -4,6 +4,7 @@ import { api, cachedGet, fileUrl, emitDataChanged } from '../api/client.js';
 import { validatePhone, dialCodeOf } from '../lib/validate.js';
 import CourseTeacherPicker, { needsTeacherChoice } from '../components/admin/CourseTeacherPicker.jsx';
 import { useAuth } from '../lib/auth.jsx';
+import { StudentsCard } from '../components/ui/StudentBrowser.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
 import { Rows, EntityLink, RelatedList } from './detail/DetailShared.jsx';
@@ -327,8 +328,10 @@ function SchoolView({ d, reload }) {
       </div>
 
       {/* Related sections */}
-      <RelatedList id="sec-students" title={isCenter ? '🎒 Learners' : '🎒 Students'} items={d.students} to={(x) => `/student/${x.id}`} group={(x) => (d.classes || []).find((k) => k.id === x.classId)?.name || null}
-        onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
+      {d.canListStudents !== false && (
+        <StudentsCard id="sec-students" title={isCenter ? '🎒 Learners' : '🎒 Students'} count={d.counts?.students} schoolId={d.id} center={isCenter}
+          onAdd={d.canManage ? () => setAddKind('student') : null} addLabel={isCenter ? '+ Add learner' : '+ Add student'} empty={isCenter ? 'No learners yet.' : 'No students yet.'} />
+      )}
       <RelatedList id="sec-teachers" title="👩‍🏫 Teachers" items={teachersOnly} to={(x) => `/person/${x.id}`} sub={(x) => (x.teachesAs && x.teachesAs !== 'Teacher' ? `Teacher (${x.teachesAs})` : x.teachesAs === 'Teacher' ? 'Teacher (also at another school)' : x.position)}
         badges={(x) => <FlagBadges flags={x.teacherFlags} />}
         onAdd={d.canManage ? () => setAddKind('teacher') : null} addLabel="+ Add teacher" empty="No teachers yet." />
