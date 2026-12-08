@@ -65,7 +65,12 @@ export default function AcademicsAdmin({ institutionType = 'school', schoolId: s
       {/* Centers use simple monthly grades per course — the school model
           (levels, years & semesters, subjects per class) doesn't apply. */}
       {isCenter && schoolId && <CourseGradingSection schoolId={schoolId} />}
-      {!isCenter && <LevelsSection />}
+      {!isCenter && (
+        <div className="glass-card p-4 fade-up flex items-center justify-between gap-2 flex-wrap" style={{ borderRadius: 18 }}>
+          <span className="text-sm" style={{ color: 'var(--muted)' }}>🌐 Class levels (KG1, Grade 1, …) are one list shared by all schools, managed in Administration.</span>
+          <a href="/admin?tab=levels" className="pill-btn text-sm">Manage levels →</a>
+        </div>
+      )}
       {!isCenter && schoolId && <YearsSection schoolId={schoolId} />}
       {!isCenter && schoolId && <ClassSubjectsSection schoolId={schoolId} />}
     </div>
@@ -143,10 +148,10 @@ function CourseGradingSection({ schoolId }) {
 }
 
 // ───────────── Global Level catalog (shared across all schools) ─────────────
-function LevelsSection() {
+export function LevelsSection({ defaultOpen = false } = {}) {
   const [levels, setLevels] = useState([]);
   const [f, setF] = useState({ label: '', ordinal: '' });
-  const [open, setOpen] = useState(false);
+  const [open, setOpen] = useState(defaultOpen);
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
   // Serve the shared level catalog from the client cache (Requirement 17.3);

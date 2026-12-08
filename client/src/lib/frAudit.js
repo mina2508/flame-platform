@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "🌐 Class Levels": "🌐 Niveaux de classe",
+  "🌐 Class levels (KG1, Grade 1, …) are one list shared by all schools, managed in Administration.": "🌐 Les niveaux de classe (KG1, 1re année, …) forment une liste commune à toutes les écoles, gérée dans Administration.",
+  "Manage levels →": "Gérer les niveaux →",
   "Pick who will be the principal:": "Choisissez le directeur :",
   "Phone * — any country code (e.g. +20…, +233…)": "Téléphone * — tout indicatif (ex. +20…, +233…)",
   "Country phone code": "Indicatif du pays",
