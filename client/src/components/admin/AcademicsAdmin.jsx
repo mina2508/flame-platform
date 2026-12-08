@@ -576,6 +576,8 @@ function GradeComponents({ classSubjectId, inp, st }) {
 
   const totalWeight = comps.reduce((a, c) => a + Number(c.weight || 0), 0);
   const weightOk = mode === 'points' ? true : Math.round(totalWeight) === 100;
+  const remaining = Math.max(0, Math.round((100 - totalWeight) * 100) / 100);
+  const full = mode === 'percent' && remaining <= 0;
 
   async function setWeightMode(m) {
     setMode(m);
@@ -584,6 +586,11 @@ function GradeComponents({ classSubjectId, inp, st }) {
   async function add(e) {
     e.preventDefault();
     if (!f.name.trim()) { toast.error('Component name required.'); return; }
+    if (mode === 'percent') {
+      const w = Number(f.weight);
+      if (!(w > 0)) { toast.error('Enter a weight above 0%.'); return; }
+      if (w > remaining) { toast.error(`Only ${remaining}% left — the weights can't go over 100%.`); return; }
+    }
     try {
       await api.post('/grade-components', { classSubjectId, name: f.name.trim(), weight: Number(f.weight) || 0, maxScore: Number(f.maxScore) || 100, entryMode: f.entryMode, bestN: f.entryMode === 'best' ? Number(f.bestN) || 1 : null, order: comps.length + 1 });
       setF({ name: '', weight: '', maxScore: 100, entryMode: 'average', bestN: 3 }); load();
@@ -617,9 +624,14 @@ function GradeComponents({ classSubjectId, inp, st }) {
               <button onClick={() => remove(c.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
             </div>
           ))}
+          {full ? (
+            <p className="text-xs mt-1.5 rounded-lg px-2 py-1.5" style={{ background: '#e8f4ec', color: '#1a7f4b' }}>
+              Weights reach 100% — no more components can be added. Remove a component (✕) to make room.
+            </p>
+          ) : (
           <form onSubmit={add} className="flex items-end gap-2 flex-wrap mt-1.5">
             <input className={inp} style={{ ...st, width: 120 }} placeholder="e.g. Final Exam" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
-            <input type="number" className={inp} style={{ ...st, width: 70 }} placeholder={mode === 'points' ? 'pts' : '%'} value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} />
+            <input type="number" className={inp} style={{ ...st, width: 70 }} placeholder={mode === 'points' ? 'pts' : `≤ ${remaining}%`} max={mode === 'percent' ? remaining : undefined} min="0" value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} />
             <input type="number" className={inp} style={{ ...st, width: 70 }} placeholder="max" value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} title="Scale each entry is marked on" />
             <select className={inp} style={st} value={f.entryMode} onChange={(e) => setF({ ...f, entryMode: e.target.value })}>
               <option value="average">Average all</option>
@@ -629,6 +641,7 @@ function GradeComponents({ classSubjectId, inp, st }) {
             {f.entryMode === 'best' && <input type="number" min="1" className={inp} style={{ ...st, width: 56 }} value={f.bestN} onChange={(e) => setF({ ...f, bestN: e.target.value })} title="How many best entries to average" />}
             <button className="pill-btn pill-btn-primary text-xs">+ Add</button>
           </form>
+          )}
           <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>With components, the subject score = weighted roll-up; enter the actual marks in Mark Entry.</p>
         </div>
       )}
