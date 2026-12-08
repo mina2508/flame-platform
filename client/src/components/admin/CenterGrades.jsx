@@ -31,6 +31,7 @@ export default function CenterGrades({ institutionType = 'education_center', sch
   const [scores, setScores] = useState({});   // studentId -> string
   const [loading, setLoading] = useState(false);
   const [saving, setSaving] = useState(false);
+  const [editing, setEditing] = useState(false); // saved months open read-only until "Edit grades"
 
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
@@ -72,6 +73,9 @@ export default function CenterGrades({ institutionType = 'education_center', sch
       const seed = {};
       for (const l of (data.learners || [])) seed[l.studentId] = l.score != null ? String(l.score) : '';
       setScores(seed);
+      // Nothing saved yet for this month → start in edit mode; otherwise show
+      // the saved grades read-only until the user chooses to edit them.
+      setEditing(!(data.learners || []).some((l) => l.score != null));
     } catch (e) {
       toast.error(e.response?.data?.error || 'Could not load the roster.');
     } finally {
@@ -174,6 +178,9 @@ export default function CenterGrades({ institutionType = 'education_center', sch
                     {isPass && <span className="badge badge-good" style={{ background: '#caa63b', color: '#3a2d00' }}>Gold</span>}
                     {isFail && <span className="badge" style={{ background: 'var(--danger)', color: '#fff' }}>Red</span>}
                     {bad && <span className="text-xs font-bold" style={{ color: 'var(--danger)' }}>Max {scaleMax}</span>}
+                    {!editing ? (
+                      <span className="text-sm font-bold" style={{ minWidth: 110, textAlign: 'right', color: v === '' ? 'var(--muted)' : 'var(--ink)' }}>{v === '' ? 'Not graded' : `${v} / ${scaleMax}`}</span>
+                    ) : (
                     <input
                       type="number" min="0" max={scaleMax} step="0.5"
                       className={inp} style={{ ...st, width: 110, ...(bad ? { borderColor: 'var(--danger)', background: '#fdecea' } : {}) }}
@@ -181,14 +188,29 @@ export default function CenterGrades({ institutionType = 'education_center', sch
                       value={v}
                       onChange={(e) => setScores((s) => ({ ...s, [l.studentId]: e.target.value }))}
                     />
+                    )}
                   </div>
                 );
               })}
               <div className="pt-2">
-                {badCount > 0 && <p className="text-xs mb-2" style={{ color: 'var(--danger)' }}>Scores must be between 0 and {scaleMax} — fix the red ones.</p>}
-                <button disabled={saving || badCount > 0} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving || badCount ? 0.5 : 1 }}>
-                  {saving ? 'Saving…' : 'Save grades'}
-                </button>
+                {!editing ? (
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <span className="text-sm font-bold" style={{ color: '#1a7f4b' }}>✓ Grades saved for this month</span>
+                    <button onClick={() => setEditing(true)} className="pill-btn text-sm">✎ Edit grades</button>
+                  </div>
+                ) : (
+                  <>
+                    {badCount > 0 && <p className="text-xs mb-2" style={{ color: 'var(--danger)' }}>Scores must be between 0 and {scaleMax} — fix the red ones.</p>}
+                    <div className="flex gap-2">
+                      <button disabled={saving || badCount > 0} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving || badCount ? 0.5 : 1 }}>
+                        {saving ? 'Saving…' : 'Save grades'}
+                      </button>
+                      {roster.learners.some((l) => l.score != null) && (
+                        <button onClick={() => loadRoster()} className="pill-btn text-sm">Cancel</button>
+                      )}
+                    </div>
+                  </>
+                )}
               </div>
             </div>
           )}
