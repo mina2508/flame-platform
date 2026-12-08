@@ -59,6 +59,7 @@ export function registerDetails(app) {
            LEFT JOIN ClassLevel cl ON cl.id = tr.classId LEFT JOIN School sc ON sc.id = t.schoolId
           WHERE tr.teacherId = ? ORDER BY tr.day, tr.period`, [p.id]),
     ]);
+    const isPrincipal = !!p.schoolId && (p.position === 'Principal' || p.assignedRole === 'Principal');
     const isTeacher = p.position === 'Teacher' || p.assignedRole === 'Teacher'
       || classesTaught.length > 0 || subjectsTaught.length > 0 || extraSchools.length > 0 || slots.length > 0;
     const teacherFlags = p.position === 'Teacher' ? (await all(c.env.DB, 'SELECT flag FROM TeacherFlag WHERE personId = ?', [p.id])).map((r) => r.flag) : [];
@@ -77,6 +78,8 @@ export function registerDetails(app) {
       priestCountry: priestCountry?.name || null,
       priestCountryId: p.priestCountryId || null,
       assignedRole: p.assignedRole || null,
+      isPrincipal,
+      principalOf: isPrincipal && school ? { id: school.id, name: school.name } : null,
       isTeacher,
       classesTaught,
       subjectsTaught,
@@ -187,6 +190,7 @@ export function registerDetails(app) {
         students: students.length, teachers: teachers.length, classes: classes.length,
         countryStaff: countryStaff.length, missions: missionRows.length, logs: logCount,
       },
+      principal: canPeople ? await one(c.env.DB, "SELECT id, fullName, position FROM Person WHERE schoolId = ? AND (position = 'Principal' OR assignedRole = 'Principal') LIMIT 1", [s.id]) : null,
       teachers, students, countryStaff,
       missions: missionRows,
       timetable: tt ? { id: tt.id, version: tt.version } : null,

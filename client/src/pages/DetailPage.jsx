@@ -141,6 +141,7 @@ function MissionView({ d }) {
 function PersonView({ d }) {
   const base = d.isPriest ? 'Priest' : (d.position || 'Person');
   const teachesToo = d.isTeacher && base !== 'Teacher';
+  const principalToo = d.isPrincipal && base !== 'Principal';
   const DAY = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
   const subjects = d.subjectsTaught || [];
   const classes = d.classesTaught || [];
@@ -157,6 +158,7 @@ function PersonView({ d }) {
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
         <div className="flex items-center gap-2 flex-wrap">
           <p className="eyebrow" style={{ margin: 0 }}>{base}</p>
+          {principalToo && <span className="badge" style={{ background: '#fdeee6', color: '#b4231e', fontWeight: 800 }}>🎓 Also the principal</span>}
           {teachesToo && <span className="badge" style={{ background: '#e8f4ec', color: '#1a7f4b', fontWeight: 800 }}>👩‍🏫 Also a teacher</span>}
         </div>
         <h1 className="font-serif text-ink text-2xl mb-3 mt-1">{d.fullName}</h1>
@@ -164,7 +166,8 @@ function PersonView({ d }) {
           ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
           ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country || d.priestCountry} /> : (d.country || d.priestCountry)],
           ['Position', d.position],
-          ['Also assigned as', d.assignedRole && d.assignedRole !== d.position ? d.assignedRole : null],
+          ['Principal of', d.principalOf ? <EntityLink to={`/school/${d.principalOf.id}`} label={d.principalOf.name} /> : null],
+          ['Also assigned as', d.assignedRole && d.assignedRole !== d.position && d.assignedRole !== 'Principal' ? d.assignedRole : null],
           ['Form flags', (d.teacherFlags || []).length ? d.teacherFlags.join(', ') : null],
           ['Birthday', d.birthdate ? String(d.birthdate).slice(0, 10) : null],
           ['Contact', d.contact],
@@ -298,6 +301,7 @@ function SchoolView({ d, reload }) {
         <h1 className="font-serif text-ink text-2xl mb-3">{d.name}</h1>
         <Rows rows={[
           ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country} /> : d.country],
+          ['Principal', d.principal ? <span><EntityLink to={`/person/${d.principal.id}`} label={d.principal.fullName} />{d.principal.position && d.principal.position !== 'Principal' ? <span style={{ color: 'var(--muted)' }}> ({d.principal.position})</span> : null}</span> : null],
           ['City / Region', [d.city, d.region].filter(Boolean).join(', ')],
           ['Address', d.address],
           ['Phone', d.phone],
