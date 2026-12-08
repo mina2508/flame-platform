@@ -334,6 +334,7 @@ function PeopleModule({ inst, classes, people, center, isTeacher, isPrincipal, i
       {/* Students / Learners grouped by class */}
       <ModuleCard title={center ? '🎒 Learners' : '🎒 Students'}>
         {!studentClasses.length && <Empty>No {center ? 'learners' : 'students'} enrolled yet.</Empty>}
+        <AddStudentInline inst={inst} classes={classes} center={center} onChanged={onChanged} />
         {studentClasses.map((cls) => (
           <div key={cls.id} className="mb-3">
             <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{cls.name}</p>
@@ -409,6 +410,79 @@ function AddPersonInline({ inst, position, onChanged }) {
       </div>
       <div className="flex gap-2">
         <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : `Add ${position.toLowerCase()}`}</button>
+        <button type="button" onClick={() => setOpen(false)} className="pill-btn text-sm">Cancel</button>
+      </div>
+    </form>
+  );
+}
+
+// Add a learner (center) / student (school) right here: name, its course or
+// class (required), gender, birthday, phone with the country's dial code.
+function AddStudentInline({ inst, classes, center, onChanged }) {
+  const noun = center ? 'learner' : 'student';
+  const [open, setOpen] = useState(false);
+  const [f, setF] = useState({ fullName: '', classId: '', gender: '', birthday: '', phone: '' });
+  const [busy, setBusy] = useState(false);
+  const [dial, setDial] = useState('');
+  useEffect(() => {
+    if (!open || !inst.countryId) return;
+    cachedGet('/countries').then((d) => {
+      const list = Array.isArray(d) ? d : (d?.items || []);
+      setDial(dialCodeOf(list.find((c) => c.id === inst.countryId)));
+    }).catch(() => {});
+  }, [open, inst.countryId]);
+  async function submit(e) {
+    e.preventDefault();
+    if (!f.fullName.trim()) { toast.error(`The ${noun}'s name is required.`); return; }
+    if (!f.classId) { toast.error(center ? 'Pick a course.' : 'Pick a class.'); return; }
+    const raw = f.phone.trim();
+    const ph = validatePhone(raw && dial && !raw.startsWith('+') ? dial + raw.replace(/^0+/, '') : raw, dial, false);
+    if (!ph.ok) { toast.error(ph.error); return; }
+    setBusy(true);
+    try {
+      await api.post('/students', {
+        fullName: f.fullName.trim(), classId: f.classId, gender: f.gender || null,
+        birthday: f.birthday || null, phone: ph.value || null,
+      });
+      toast.success(center ? 'Learner added' : 'Student added');
+      setF({ fullName: '', classId: f.classId, gender: '', birthday: '', phone: '' }); setOpen(false);
+      onChanged?.();
+    } catch (err) { toast.error(err?.response?.data?.error || `Could not add the ${noun}.`); }
+    finally { setBusy(false); }
+  }
+  const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  if (!open) {
+    return (
+      <button type="button" onClick={() => setOpen(true)} disabled={!classes.length} className="pill-btn text-sm mt-3"
+        title={!classes.length ? (center ? 'Add a course first' : 'Add a class first') : undefined}
+        style={!classes.length ? { opacity: 0.5, cursor: 'not-allowed' } : undefined}>
+        + Add {noun}
+      </button>
+    );
+  }
+  return (
+    <form onSubmit={submit} className="grid gap-2 mt-3 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+      <p className="text-xs font-bold" style={{ color: 'var(--muted)' }}>New {noun} · {inst.name}</p>
+      <div className="flex gap-2 flex-wrap">
+        <input placeholder={center ? 'Learner name *' : 'Student name *'} value={f.fullName} onChange={(e) => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1 min-w-[180px]`} style={st} autoFocus />
+        <select value={f.classId} onChange={(e) => setF({ ...f, classId: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={st}>
+          <option value="">{center ? 'Course *' : 'Class *'}</option>
+          {classes.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
+      </div>
+      <div className="flex gap-2 flex-wrap">
+        <select value={f.gender} onChange={(e) => setF({ ...f, gender: e.target.value })} className={inp} style={st}>
+          <option value="">Gender…</option><option value="M">Male</option><option value="F">Female</option>
+        </select>
+        <input type="date" value={f.birthday} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setF({ ...f, birthday: e.target.value })} className={inp} style={st} title="Birthday" />
+        <div className="flex items-stretch flex-1 min-w-[180px] rounded-lg border overflow-hidden" style={st}>
+          {dial && <span className="px-3 py-2 text-sm font-bold flex items-center" style={{ background: '#f7efe5', borderRight: '1px solid var(--line)' }}>{dial}</span>}
+          <input placeholder="Phone" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} className="flex-1 min-w-0 px-3 py-2 text-sm outline-none" />
+        </div>
+      </div>
+      <div className="flex gap-2">
+        <button type="submit" disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : `Add ${noun}`}</button>
         <button type="button" onClick={() => setOpen(false)} className="pill-btn text-sm">Cancel</button>
       </div>
     </form>
