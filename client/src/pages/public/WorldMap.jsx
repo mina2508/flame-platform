@@ -102,7 +102,7 @@ export default function WorldMap() {
         <MapContainer center={center} zoom={4} style={{ height: '100%', width: '100%' }} scrollWheelZoom={true} worldCopyJump={true} attributionControl={false}>
           <AttributionControl prefix={false} />
           <TileLayer
-            attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
+            attribution='&copy; OpenStreetMap contributors'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
           />
           <FitBounds points={locations} />
