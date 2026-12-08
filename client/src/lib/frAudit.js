@@ -1,6 +1,13 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "👩‍🏫 Also a teacher": "👩‍🏫 Aussi enseignant",
+  "👩‍🏫 Teaching": "👩‍🏫 Enseignement",
+  "Teaches at": "Enseigne à",
+  "Periods / week": "Périodes / semaine",
+  "Weekly timetable": "Emploi du temps hebdomadaire",
+  "Also assigned as": "Aussi affecté comme",
+  "No classes, subjects or timetable periods assigned yet.": "Aucune classe, matière ou période d'emploi du temps affectée pour l'instant.",
   "Teacher added to this school too": "Enseignant ajouté aussi à cette école",
   "Teacher · also at another school": "Enseignant · aussi dans une autre école",
   "Teacher (also at another school)": "Enseignant (aussi dans une autre école)",

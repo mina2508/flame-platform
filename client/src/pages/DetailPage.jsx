@@ -139,23 +139,77 @@ function MissionView({ d }) {
 }
 
 function PersonView({ d }) {
+  const base = d.isPriest ? 'Priest' : (d.position || 'Person');
+  const teachesToo = d.isTeacher && base !== 'Teacher';
+  const DAY = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+  const subjects = d.subjectsTaught || [];
+  const classes = d.classesTaught || [];
+  const slots = d.timetable || [];
+  // Schools they teach at: main school + extra schools + schools of anything they teach.
+  const teachSchools = [];
+  const addSchool = (id, name) => { if (id && !teachSchools.some((x) => x.id === id)) teachSchools.push({ id, name }); };
+  if (d.isTeacher && d.school) addSchool(d.school.id, d.school.name);
+  (d.extraSchools || []).forEach((x) => addSchool(x.id, x.name));
+  subjects.forEach((x) => addSchool(x.schoolId, x.schoolName));
+  classes.forEach((x) => addSchool(x.schoolId, x.schoolName));
   return (
-    <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
-      <p className="eyebrow">{d.isPriest ? 'Priest' : (d.position || 'Person')}</p>
-      <h1 className="font-serif text-ink text-2xl mb-3">{d.fullName}</h1>
-      <Rows rows={[
-        ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
-        ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country || d.priestCountry} /> : (d.country || d.priestCountry)],
-        ['Position', d.position],
-        ['Classes taught', (d.classesTaught || []).length
-          ? d.classesTaught.map((c, i) => <span key={c.id}>{i ? ', ' : ''}<EntityLink to={`/class/${c.id}`} label={c.name} /></span>)
-          : null],
-        ['Form flags', (d.teacherFlags || []).length ? d.teacherFlags.join(', ') : null],
-        ['Birthday', d.birthdate ? String(d.birthdate).slice(0, 10) : null],
-        ['Contact', d.contact],
-        ['Email', d.email],
-      ]} />
-      {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Contact details are hidden for your role.</p>}
+    <div className="space-y-4">
+      <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
+        <div className="flex items-center gap-2 flex-wrap">
+          <p className="eyebrow" style={{ margin: 0 }}>{base}</p>
+          {teachesToo && <span className="badge" style={{ background: '#e8f4ec', color: '#1a7f4b', fontWeight: 800 }}>👩‍🏫 Also a teacher</span>}
+        </div>
+        <h1 className="font-serif text-ink text-2xl mb-3 mt-1">{d.fullName}</h1>
+        <Rows rows={[
+          ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
+          ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country || d.priestCountry} /> : (d.country || d.priestCountry)],
+          ['Position', d.position],
+          ['Also assigned as', d.assignedRole && d.assignedRole !== d.position ? d.assignedRole : null],
+          ['Form flags', (d.teacherFlags || []).length ? d.teacherFlags.join(', ') : null],
+          ['Birthday', d.birthdate ? String(d.birthdate).slice(0, 10) : null],
+          ['Contact', d.contact],
+          ['Email', d.email],
+        ]} />
+        {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Contact details are hidden for your role.</p>}
+      </div>
+
+      {d.isTeacher && (
+        <div className="glass-card p-6 fade-up" style={{ borderRadius: 20, borderLeft: '4px solid #1a7f4b' }}>
+          <h2 className="font-serif text-ink text-lg mb-3">👩‍🏫 Teaching</h2>
+          <div className="grid gap-2 mb-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(110px, 1fr))' }}>
+            {[['Schools', teachSchools.length], ['Classes', classes.length], ['Subjects', subjects.length], ['Periods / week', slots.length]].map(([k, v]) => (
+              <div key={k} className="rounded-xl p-3 text-center" style={{ background: '#f4f8f5', border: '1px solid var(--line)' }}>
+                <div className="text-2xl font-black text-ink">{v}</div>
+                <div className="text-xs" style={{ color: 'var(--muted)' }}>{k}</div>
+              </div>
+            ))}
+          </div>
+          <Rows rows={[
+            ['Teaches at', teachSchools.length ? teachSchools.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<EntityLink to={`/school/${x.id}`} label={x.name} /></span>) : null],
+            ['Classes', classes.length ? classes.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<EntityLink to={`/class/${x.id}`} label={x.name} /></span>) : null],
+            ['Subjects', subjects.length ? subjects.map((x, i) => <span key={x.id}>{i ? ', ' : ''}{x.subject || 'Subject'}{x.className ? <> (<EntityLink to={`/class/${x.classId}`} label={x.className} />)</> : null}</span>) : null],
+          ]} />
+          {slots.length > 0 && (
+            <div className="mt-3">
+              <p className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Weekly timetable</p>
+              <div className="grid gap-1.5">
+                {slots.map((x, i) => (
+                  <div key={i} className="flex items-center gap-2 flex-wrap rounded-lg border p-2 bg-white text-xs" style={{ borderColor: 'var(--line)' }}>
+                    <strong style={{ minWidth: 36 }}>{DAY[x.day] || x.day}</strong>
+                    <span>Period {x.period}{x.startTime ? ` · ${x.startTime}${x.endTime ? `–${x.endTime}` : ''}` : ''}</span>
+                    {x.subject && <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>{x.subject}</span>}
+                    {x.className && <EntityLink to={`/class/${x.classId}`} label={x.className} />}
+                    {x.schoolName && <span style={{ color: 'var(--muted)' }}>· {x.schoolName}</span>}
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+          {!classes.length && !subjects.length && !slots.length && (
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>No classes, subjects or timetable periods assigned yet.</p>
+          )}
+        </div>
+      )}
     </div>
   );
 }

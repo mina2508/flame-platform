@@ -42,7 +42,25 @@ export function registerDetails(app) {
     const school = p.schoolId ? await one(c.env.DB, 'SELECT id, name, countryId FROM School WHERE id = ?', [p.schoolId]) : null;
     const country = school?.countryId ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [school.countryId]) : null;
     const priestCountry = p.priestCountryId ? await one(c.env.DB, 'SELECT name FROM Country WHERE id = ?', [p.priestCountryId]) : null;
-    const classesTaught = await all(c.env.DB, 'SELECT id, name FROM ClassLevel WHERE teacherId = ?', [p.id]);
+    // Everything this person teaches (any position: a resident/priest can teach too).
+    const [classesTaught, subjectsTaught, extraSchools, slots] = await Promise.all([
+      all(c.env.DB,
+        `SELECT cl.id, cl.name, sc.id AS schoolId, sc.name AS schoolName, sc.kind AS schoolKind FROM ClassLevel cl LEFT JOIN School sc ON sc.id = cl.schoolId
+          WHERE cl.teacherId = ? OR cl.id IN (SELECT classId FROM ClassTeacher WHERE teacherId = ?) ORDER BY sc.name, cl.name`, [p.id, p.id]),
+      all(c.env.DB,
+        `SELECT cs.id, su.name AS subject, cl.id AS classId, cl.name AS className, sc.id AS schoolId, sc.name AS schoolName
+           FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId
+           LEFT JOIN Subject su ON su.id = cs.subjectId LEFT JOIN ClassLevel cl ON cl.id = cs.classId LEFT JOIN School sc ON sc.id = cl.schoolId
+          WHERE cst.teacherId = ? ORDER BY sc.name, cl.name, su.name`, [p.id]),
+      all(c.env.DB, 'SELECT sc.id, sc.name FROM PersonSchool ps JOIN School sc ON sc.id = ps.schoolId WHERE ps.personId = ? ORDER BY sc.name', [p.id]),
+      all(c.env.DB,
+        `SELECT tr.day, tr.period, tr.startTime, tr.endTime, tr.subject, cl.id AS classId, cl.name AS className, sc.name AS schoolName
+           FROM TimetableRow tr JOIN Timetable t ON t.id = tr.timetableId AND t.active = 1
+           LEFT JOIN ClassLevel cl ON cl.id = tr.classId LEFT JOIN School sc ON sc.id = t.schoolId
+          WHERE tr.teacherId = ? ORDER BY tr.day, tr.period`, [p.id]),
+    ]);
+    const isTeacher = p.position === 'Teacher' || p.assignedRole === 'Teacher'
+      || classesTaught.length > 0 || subjectsTaught.length > 0 || extraSchools.length > 0 || slots.length > 0;
     const teacherFlags = p.position === 'Teacher' ? (await all(c.env.DB, 'SELECT flag FROM TeacherFlag WHERE personId = ?', [p.id])).map((r) => r.flag) : [];
     // "See teachers/students incl. parent contacts" — admin & team/resident/priest
     // (own schools); principal sees own-school people but view-only (we still
@@ -58,7 +76,12 @@ export function registerDetails(app) {
       countryId: school?.countryId || p.priestCountryId || null,
       priestCountry: priestCountry?.name || null,
       priestCountryId: p.priestCountryId || null,
+      assignedRole: p.assignedRole || null,
+      isTeacher,
       classesTaught,
+      subjectsTaught,
+      extraSchools,
+      timetable: slots,
       teacherFlags,
       contact: showContact ? (p.contact || null) : null,
       email: showContact ? (p.email || null) : null,
