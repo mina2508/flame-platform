@@ -859,7 +859,7 @@ async function drilldown(env, level, id, where, params, studentClause) {
   // 'student' with no id = list every student in range (pick one to see sessions).
   if (level === 'class' || (level === 'student' && !id)) {
     return all(env.DB,
-      `SELECT r.studentId AS id, st.fullName AS name,
+      `SELECT r.studentId AS id, COALESCE(st.fullName, rm.name) AS name, (st.id IS NULL) AS removed,
               SUM(CASE WHEN r.status IN ('present','late') THEN 1 ELSE 0 END) AS attended,
               SUM(CASE WHEN r.status IN ('present','late','absent') THEN 1 ELSE 0 END) AS denom,
               COUNT(*) AS total
@@ -867,7 +867,8 @@ async function drilldown(env, level, id, where, params, studentClause) {
        JOIN AttendanceSession a ON a.id = r.sessionId
        JOIN School s ON s.id = a.schoolId
        LEFT JOIN Student st ON st.id = r.studentId
-       WHERE ${where} GROUP BY r.studentId ORDER BY st.fullName`, params);
+       LEFT JOIN RemovedEntity rm ON rm.id = r.studentId
+       WHERE ${where} GROUP BY r.studentId ORDER BY (st.id IS NULL), COALESCE(st.fullName, rm.name)`, params);
   }
   if (level === 'student') {
     // Per-session detail for the student.
