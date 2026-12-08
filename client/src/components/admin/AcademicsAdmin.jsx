@@ -62,9 +62,78 @@ export default function AcademicsAdmin({ institutionType = 'school', schoolId: s
         </div>
       )}
 
+      {isCenter && schoolId && <CourseGradingSection schoolId={schoolId} />}
       <LevelsSection />
       {schoolId && <YearsSection schoolId={schoolId} />}
       {schoolId && <ClassSubjectsSection schoolId={schoolId} />}
+    </div>
+  );
+}
+
+// ───────────── Monthly-grade scale per course (education centers) ─────────────
+// Each course sets its own "out of" (grade max) and pass mark; the pass mark
+// can never be higher than the grade max. Empty = default 20 / 10.
+function CourseGradingSection({ schoolId }) {
+  const [courses, setCourses] = useState(null);
+  const [edits, setEdits] = useState({}); // courseId -> { max, pass }
+  const [saving, setSaving] = useState(null);
+  function load() {
+    api.get('/courses', { params: { schoolId } })
+      .then((r) => setCourses(Array.isArray(r.data) ? r.data : []))
+      .catch(() => setCourses([]));
+  }
+  useEffect(() => { load(); setEdits({}); /* eslint-disable-next-line */ }, [schoolId]);
+  const val = (co, k) => (edits[co.id]?.[k] ?? (k === 'max' ? co.gradeScaleMax : co.gradePassMark) ?? '');
+  function set(co, k, v) { setEdits((e) => ({ ...e, [co.id]: { max: val(co, 'max'), pass: val(co, 'pass'), ...e[co.id], [k]: v } })); }
+  function problem(co) {
+    const max = val(co, 'max'); const pass = val(co, 'pass');
+    if (max !== '' && !(Number(max) > 0)) return 'Grade max must be more than 0.';
+    if (pass !== '' && Number(pass) < 0) return 'Pass mark can’t be negative.';
+    const effMax = max === '' ? 20 : Number(max);
+    if (pass !== '' && Number(pass) > effMax) return `Pass mark can’t be more than the grade max (${effMax}).`;
+    return '';
+  }
+  async function save(co) {
+    const err = problem(co); if (err) { toast.error(err); return; }
+    setSaving(co.id);
+    try {
+      await api.patch(`/courses/${co.id}`, { gradeScaleMax: val(co, 'max'), gradePassMark: val(co, 'pass') });
+      toast.success('Grading saved');
+      setEdits((e) => { const n = { ...e }; delete n[co.id]; return n; });
+      load();
+    } catch (e) { toast.error(e?.response?.data?.error || 'Could not save.'); }
+    finally { setSaving(null); }
+  }
+  const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none w-24';
+  const st = { borderColor: 'var(--line)' };
+  return (
+    <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
+      <h3 className="font-serif text-ink text-lg">🎯 Monthly grading per course</h3>
+      <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
+        Set what each course is marked out of and the pass mark. Scores at or above the pass mark show gold, below show red. Empty = out of 20, pass 10.
+      </p>
+      {courses === null ? <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>
+        : courses.length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No courses yet. Add courses in the center’s Classes tab first.</p>
+        : (
+          <div className="space-y-2">
+            {courses.map((co) => {
+              const err = problem(co); const dirty = !!edits[co.id];
+              return (
+                <div key={co.id} className="flex items-center gap-2 flex-wrap p-2 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+                  <strong className="text-sm text-ink flex-1 min-w-[140px]">{co.name}</strong>
+                  <label className="text-xs" style={{ color: 'var(--muted)' }}>Out of</label>
+                  <input type="number" min="1" step="any" className={inp} style={st} placeholder="20" value={val(co, 'max')} onChange={(e) => set(co, 'max', e.target.value)} />
+                  <label className="text-xs" style={{ color: 'var(--muted)' }}>Pass mark</label>
+                  <input type="number" min="0" step="any" className={inp} style={{ ...st, borderColor: err ? 'var(--danger)' : 'var(--line)' }} placeholder="10" value={val(co, 'pass')} onChange={(e) => set(co, 'pass', e.target.value)} />
+                  <button type="button" disabled={!dirty || !!err || saving === co.id} onClick={() => save(co)} className="pill-btn pill-btn-primary text-xs" style={{ opacity: !dirty || err ? 0.5 : 1 }}>
+                    {saving === co.id ? 'Saving…' : 'Save'}
+                  </button>
+                  {err && <p className="w-full text-xs" style={{ color: 'var(--danger)' }}>{err}</p>}
+                </div>
+              );
+            })}
+          </div>
+        )}
     </div>
   );
 }

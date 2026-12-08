@@ -151,13 +151,7 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
               })()}
               <input type="email" placeholder="Email" value={form.email} onChange={e => setForm({ ...form, email: e.target.value })} className={`${inp} flex-1 min-w-[100px]`} style={{ borderColor: 'var(--line)' }} />
             </div>
-            {isCenter && (
-              <div className="flex gap-2 flex-wrap items-center">
-                <span className="text-xs" style={{ color: 'var(--muted)' }}>Grade scale</span>
-                <input type="number" min="1" step="1" placeholder="Max (e.g. 20)" value={form.gradeScaleMax ?? ''} onChange={e => setForm({ ...form, gradeScaleMax: e.target.value === '' ? null : Number(e.target.value) })} className={`${inp} w-32`} style={{ borderColor: 'var(--line)' }} />
-                <input type="number" min="0" step="0.5" placeholder="Pass mark (e.g. 10)" value={form.gradePassMark ?? ''} onChange={e => setForm({ ...form, gradePassMark: e.target.value === '' ? null : Number(e.target.value) })} className={`${inp} w-40`} style={{ borderColor: 'var(--line)' }} />
-              </div>
-            )}
+            {/* Grade max / pass mark are now set per course in the center's Academics tab. */}
             <LocationPicker
               value={{ latitude: form.latitude, longitude: form.longitude }}
               onChange={(lat, lng) => setForm({ ...form, latitude: lat, longitude: lng })}

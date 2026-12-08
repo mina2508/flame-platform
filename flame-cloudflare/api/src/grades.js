@@ -14,6 +14,17 @@ import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE } from './permissions.js';
 const hasAny = (roles, list) => roles.some((r) => list.includes(r));
 const MONTH_RE = /^\d{4}-\d{2}$/;
 
+// Scale for a class group: its course's own setting (Academics → per course),
+// else the center's, else 20 / pass 10.
+async function scaleFor(env, cls) {
+  const course = cls.courseId ? await one(env.DB, 'SELECT gradeScaleMax, gradePassMark FROM Course WHERE id = ?', [cls.courseId]) : null;
+  const school = await one(env.DB, 'SELECT gradeScaleMax, gradePassMark FROM School WHERE id = ?', [cls.schoolId]);
+  return {
+    scaleMax: Number(course?.gradeScaleMax ?? school?.gradeScaleMax ?? 20),
+    passMark: Number(course?.gradePassMark ?? school?.gradePassMark ?? 10),
+  };
+}
+
 function passedFor(score, passMark) {
   if (score == null || score === '') return null;
   return Number(score) >= Number(passMark) ? 1 : 0;
@@ -97,9 +108,7 @@ export function registerGrades(app) {
     const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
     if (!cls) return c.json({ error: 'Class not found' }, 404);
     if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
-    const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cls.schoolId]);
-    const scaleMax = school?.gradeScaleMax ?? 20;
-    const passMark = school?.gradePassMark ?? 10;
+    const { scaleMax, passMark } = await scaleFor(c.env, cls);
 
     const learners = await all(c.env.DB,
       'SELECT id AS studentId, fullName, gender FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
@@ -127,9 +136,7 @@ export function registerGrades(app) {
     const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
     if (!cls) return c.json({ error: 'Class not found' }, 404);
     if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
-    const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cls.schoolId]);
-    const scaleMax = Number(school?.gradeScaleMax ?? 20);
-    const passMark = Number(school?.gradePassMark ?? 10);
+    const { scaleMax, passMark } = await scaleFor(c.env, cls);
 
     let saved = 0;
     for (const g of grades) {
