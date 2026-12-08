@@ -6,6 +6,7 @@ import Pagination from './Pagination.jsx';
 import { ListHeader, ListToolbar, Notice, EntityCard, inputCls } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { usePeopleScope } from '../../lib/peopleScope.jsx';
+import CourseTeacherPicker, { needsTeacherChoice } from './CourseTeacherPicker.jsx';
 
 export default function StudentsAdmin() {
   const peopleScope = usePeopleScope();
@@ -25,7 +26,7 @@ export default function StudentsAdmin() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(null);
-  const [f, setF] = useState({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+  const [f, setF] = useState({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
 
   async function loadBase() {
     const schoolsUrl = isCtr ? '/schools?kind=education_center&perPage=200' : '/schools?perPage=200';
@@ -68,17 +69,19 @@ export default function StudentsAdmin() {
     e.preventDefault();
     if (!f.classId) return toast.error(isCtr ? 'Select a country, education center and class — a learner must be linked to a class.' : 'Select a country, school and class — a student must be linked to a class.');
     if (busy) return;
+    if (isCtr && await needsTeacherChoice(f.classId, f.courseTeacherId)) return toast.error('This course has several teachers — pick the learner’s teacher.');
     setBusy(true);
     try {
       const chosenSchool = schools.find(s => s.id === schoolId);
       const chosenClass = classes.find(c => c.id === f.classId);
-      const { data } = await api.post('/students', f);
+      const { courseTeacherId, ...rest } = f;
+      const { data } = await api.post('/students', { ...rest, ...(isCtr ? { courseTeacherId: courseTeacherId || null } : {}) });
       const optimistic = {
         ...data,
         classLevel: { name: chosenClass?.name, school: chosenSchool ? { name: chosenSchool.name } : null },
       };
       setStudents(prev => [optimistic, ...prev.filter(s => s.id !== data.id)]);
-      setF({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+      setF({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
       setCountryId(''); setSchoolId(''); setClasses([]);
       setFCountry(''); setFSchool(''); setFClass('');
       loadStudents('', '', '', 1, perPage, q); // background reconcile
@@ -113,12 +116,15 @@ export default function StudentsAdmin() {
             <option value="">{isCtr ? 'Education Center * ...' : 'School * ...'}</option>
             {schools.filter(s => s.countryId === countryId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
-          <select value={f.classId} onChange={e => setF({ ...f, classId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required disabled={!schoolId}>
-            <option value="">Class * ...</option>
+          <select value={f.classId} onChange={e => setF({ ...f, classId: e.target.value, courseTeacherId: '' })} className={inp} style={{ borderColor: 'var(--line)' }} required disabled={!schoolId}>
+            <option value="">{isCtr ? 'Course * ...' : 'Class * ...'}</option>
             {classes.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
           </select>
           {schoolId && classes.length === 0 && (
             <span className="text-xs self-center" style={{ color: 'var(--danger)' }}>{isCtr ? 'No classes in this center yet — add one in Database → Education Centers.' : 'No classes in this school yet — add one in Database → Schools.'}</span>
+          )}
+          {isCtr && f.classId && (
+            <div className="w-full"><CourseTeacherPicker classId={f.classId} value={f.courseTeacherId} onChange={(v) => setF((x) => ({ ...x, courseTeacherId: v }))} className={inp} style={{ borderColor: 'var(--line)' }} /></div>
           )}
         </div>
         <div className="flex gap-2 flex-wrap">
