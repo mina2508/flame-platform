@@ -1,5 +1,5 @@
 import { useState, useRef, useEffect } from 'react';
-import { MapContainer, TileLayer, Marker, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, useMap, AttributionControl } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 
@@ -277,7 +277,8 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
         Tip: can't find it? Open the school in Google Maps, copy the link (or right-click → the coordinates) and paste it in the search box.
       </p>
       <div className="location-picker-map" style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--line)' }}>
-        <MapContainer center={center} zoom={hasPin ? 15 : 4} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
+        <MapContainer center={center} zoom={hasPin ? 15 : 4} style={{ height: '100%', width: '100%' }} scrollWheelZoom attributionControl={false}>
+          <AttributionControl prefix={false} />
           {satellite ? (
             <TileLayer key="sat" maxZoom={19}
               attribution='Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'

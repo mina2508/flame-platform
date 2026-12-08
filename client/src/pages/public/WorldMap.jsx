@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { MapContainer, TileLayer, Marker, Popup, CircleMarker, useMap } from 'react-leaflet';
+import { MapContainer, TileLayer, Marker, Popup, CircleMarker, useMap, AttributionControl } from 'react-leaflet';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api } from '../../api/client.js';
@@ -99,7 +99,8 @@ export default function WorldMap() {
 
       {/* Map */}
       <div className="glass-card overflow-hidden fade-up" style={{ borderRadius: 20, animationDelay: '0.2s', height: 500 }}>
-        <MapContainer center={center} zoom={4} style={{ height: '100%', width: '100%' }} scrollWheelZoom={true} worldCopyJump={true}>
+        <MapContainer center={center} zoom={4} style={{ height: '100%', width: '100%' }} scrollWheelZoom={true} worldCopyJump={true} attributionControl={false}>
+          <AttributionControl prefix={false} />
           <TileLayer
             attribution='&copy; <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>'
             url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
