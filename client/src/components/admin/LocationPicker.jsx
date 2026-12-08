@@ -137,6 +137,9 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
             className="border rounded-xl px-3 py-2 text-sm w-full" style={{ borderColor: 'var(--line)' }} />
           {open && sugs.length > 0 && (
             <ul className="absolute z-[1000] left-0 right-0 mt-1 rounded-xl border bg-white shadow-lg max-h-64 overflow-auto divide-y" style={{ borderColor: 'var(--line)' }}>
+              <li className="px-3 py-1.5 text-xs" style={{ color: 'var(--muted)', background: '#fbf7f2' }}>
+                Free suggestions (OpenStreetMap). Not here? Use the Google map below.
+              </li>
               {sugs.map((r, i) => (
                 <li key={i}>
                   <button type="button" onMouseDown={(e) => e.preventDefault()} onClick={() => pickSuggestion(r)}
@@ -164,7 +167,7 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
       <p className="text-xs" style={{ color: 'var(--muted)' }}>
         {hasPin
           ? 'The map shows the saved location. To change it, paste a new link.'
-          : 'In Google Maps, click the school so its name shows on the left, then copy the address bar and paste it in step 3.'}
+          : 'Google map shows the right school? Click “Open in Maps” at the top-left of the map, copy the address bar and paste it in step 3.'}
       </p>
       {hasPin && (
         <button type="button" onClick={() => { onChange(null, null); setLink(''); setNote(''); }}
