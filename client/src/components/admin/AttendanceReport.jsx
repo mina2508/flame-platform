@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import RemovedName from '../RemovedName.jsx';
 import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
@@ -224,7 +225,7 @@ export default function AttendanceReport() {
                 {data.breakdown.map((r) => (
                   <tr key={r.id} onClick={() => canDrill && drill(r)}
                     style={{ borderTop: '1px solid var(--line)', cursor: canDrill ? 'pointer' : 'default' }}>
-                    <td className="p-2" style={{ color: r.name ? 'var(--ink)' : 'var(--muted)', fontWeight: 700 }}>{r.name || '(deleted)'}</td>
+                    <td className="p-2" style={{ color: 'var(--ink)', fontWeight: 700 }}>{(r.removed || (!r.name && (current.level === 'class' || current.level === 'student'))) ? <RemovedName name={r.name} removed /> : (r.name || r.id)}</td>
                     <td className="p-2" style={{ color: 'var(--muted)' }}>{r.attended}/{r.denom}</td>
                     <td className="p-2" style={{ color: 'var(--ink)' }}>{rate(r.attended, r.denom)}</td>
                     {canDrill && <td className="p-2" style={{ color: 'var(--flame)' }}>›</td>}

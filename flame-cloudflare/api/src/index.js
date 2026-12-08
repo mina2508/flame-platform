@@ -762,7 +762,15 @@ app.put('/api/people/:id/teacher-flags', requireAuth(), requireRole(...CAN_EDIT_
   const flags = await setTeacherFlags(c.env, id, body.flags || body.teacherFlags || []);
   return c.json({ id, teacherFlags: flags });
 });
+// Keep the NAME of a deleted learner/person so history (attendance, grades,
+// timetables) can still show who it was, marked as removed.
+async function rememberRemoved(env, kind, id, name) {
+  if (!id) return;
+  await run(env.DB, 'INSERT OR REPLACE INTO RemovedEntity (id, kind, name, removedAt) VALUES (?, ?, ?, ?)', [id, kind, name || null, nowIso()]);
+}
 app.delete('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const p = await one(c.env.DB, 'SELECT fullName FROM Person WHERE id = ?', [c.req.param('id')]);
+  if (p) await rememberRemoved(c.env, 'person', c.req.param('id'), p.fullName);
   await run(c.env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [c.req.param('id')]);
   await del(c.env.DB, 'Person', c.req.param('id'));
   return c.body(null, 204);
@@ -864,7 +872,12 @@ app.patch('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), 
     return c.json(await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [id]));
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
-app.delete('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, 'Student', c.req.param('id')); return c.body(null, 204); });
+app.delete('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  const st = await one(c.env.DB, 'SELECT fullName FROM Student WHERE id = ?', [c.req.param('id')]);
+  if (st) await rememberRemoved(c.env, 'student', c.req.param('id'), st.fullName);
+  await del(c.env.DB, 'Student', c.req.param('id'));
+  return c.body(null, 204);
+});
 
 // ───────────────────────── Reference CRUD (countries/classes/medical/misc) ─────────────────────────
 function crud(path, table, { order = 'name', boolCols = [], before, searchCols } = {}) {

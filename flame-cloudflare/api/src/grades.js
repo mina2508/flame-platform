@@ -230,16 +230,18 @@ async function classSubjectReport(env, classId) {
     const cs = { weight: r.csWeight, scaleType: r.csScaleType, maxScore: r.csMaxScore, letterBands: r.csLetterBands };
     const subj = { name: r.subjectName, weight: r.subjWeight, scaleType: r.subjScaleType, maxScore: r.subjMaxScore, letterBands: r.subjLetterBands };
     const marks = await all(env.DB,
-      `SELECT m.studentId, m.score, m.pct, m.letter, m.passed, st.fullName AS studentName
-         FROM Mark m JOIN Student st ON st.id = m.studentId
+      `SELECT m.studentId, m.score, m.pct, m.letter, m.passed,
+              COALESCE(st.fullName, rm.name) AS studentName, (st.id IS NULL) AS removed
+         FROM Mark m LEFT JOIN Student st ON st.id = m.studentId
+         LEFT JOIN RemovedEntity rm ON rm.id = m.studentId
         WHERE m.classSubjectId = ?
-        ORDER BY st.fullName ASC`, [r.classSubjectId]).catch(() => []);
+        ORDER BY (st.id IS NULL), COALESCE(st.fullName, rm.name) ASC`, [r.classSubjectId]).catch(() => []);
     if (!marks.length) {
       out.push({ classSubjectId: r.classSubjectId, studentId: null, studentName: null, ...composeReportMark({}, cs, subj) });
       continue;
     }
     for (const m of marks) {
-      out.push({ classSubjectId: r.classSubjectId, studentId: m.studentId, studentName: m.studentName, ...composeReportMark(m, cs, subj) });
+      out.push({ classSubjectId: r.classSubjectId, studentId: m.studentId, studentName: m.studentName, removed: !!m.removed, ...composeReportMark(m, cs, subj) });
     }
   }
   return out;
@@ -276,13 +278,14 @@ async function gradeDrilldown(env, level, id, where, params, studentClause, sp) 
   }
   if (level === 'class') {
     return all(env.DB,
-      `SELECT g.studentId AS id, st.fullName AS name, st.gender AS gender,
+      `SELECT g.studentId AS id, COALESCE(st.fullName, rm.name) AS name, (st.id IS NULL) AS removed, st.gender AS gender,
               AVG(g.score) AS avgScore,
               SUM(CASE WHEN g.passed=1 THEN 1 ELSE 0 END) AS gold,
               SUM(CASE WHEN g.passed=0 THEN 1 ELSE 0 END) AS red, COUNT(g.score) AS scored
        FROM MonthlyGrade g JOIN School s ON s.id = g.schoolId
        LEFT JOIN Student st ON st.id = g.studentId
-       WHERE ${where} GROUP BY g.studentId ORDER BY st.fullName`, params);
+       LEFT JOIN RemovedEntity rm ON rm.id = g.studentId
+       WHERE ${where} GROUP BY g.studentId ORDER BY (st.id IS NULL), COALESCE(st.fullName, rm.name)`, params);
   }
   if (level === 'student') {
     return all(env.DB,

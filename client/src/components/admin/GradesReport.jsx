@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import RemovedName from '../RemovedName.jsx';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
 
@@ -169,7 +170,7 @@ export default function GradesReport({ institutionType = 'school' }) {
               <tbody>
                 {data.perStudent.map((st2) => (
                   <tr key={st2.studentId} style={{ borderTop: '1px solid var(--line)' }}>
-                    <td className="p-2 font-bold" style={{ color: 'var(--ink)' }}>{st2.fullName}</td>
+                    <td className="p-2 font-bold" style={{ color: 'var(--ink)' }}><RemovedName name={st2.fullName} removed={st2.removed} /></td>
                     {st2.cells.map((c, i) => (
                       <td key={i} className="p-2 text-center" style={{ color: c.pct == null ? 'var(--muted)' : (c.passed ? '#1a7f4b' : '#b4231e'), fontWeight: 700 }}>
                         {c.letter || (c.pct != null ? `${c.pct}` : '—')}

@@ -885,6 +885,13 @@ function registerGradeReports(app) {
     const sems = semesterId ? [{ id: semesterId }] : await all(c.env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [schoolYearId]);
     const semIds = sems.map((s) => s.id);
     const students = await all(c.env.DB, 'SELECT id, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+    // Students who were REMOVED but still have marks in this class stay in the
+    // report (their saved name, flagged as removed).
+    const gone = await all(c.env.DB,
+      `SELECT DISTINCT m.studentId AS id, rm.name AS fullName FROM Mark m
+         LEFT JOIN RemovedEntity rm ON rm.id = m.studentId
+        WHERE m.classId = ? AND m.studentId NOT IN (SELECT id FROM Student)`, [classId]).catch(() => []);
+    for (const g of gone) students.push({ ...g, removed: true });
 
     const perStudent = [];
     const subjAgg = subjects.map(() => ({ sumPct: 0, n: 0, pass: 0 }));
@@ -901,7 +908,7 @@ function registerGradeReports(app) {
         cells.push({ pct, passed, letter, affectsPromotion: su.eff.affectsPromotion });
       }
       const acc = await computeAccumulative(c.env, st.id, classId, schoolYearId);
-      perStudent.push({ studentId: st.id, fullName: st.fullName, cells, accumulativePct: acc.pct, blockers: acc.blockers, status: acc.blockers.length ? 'at risk' : 'on track' });
+      perStudent.push({ studentId: st.id, fullName: st.fullName, removed: !!st.removed, cells, accumulativePct: acc.pct, blockers: acc.blockers, status: acc.blockers.length ? 'at risk' : 'on track' });
     }
     const subjectSummary = subjects.map((su, i) => ({ subject: su.name, avgPct: subjAgg[i].n ? Math.round((subjAgg[i].sumPct / subjAgg[i].n) * 100) / 100 : null, passPct: subjAgg[i].n ? Math.round((subjAgg[i].pass / subjAgg[i].n) * 100) : null, graded: subjAgg[i].n, affectsPromotion: su.eff.affectsPromotion }));
     const classAvg = perStudent.filter((s) => s.accumulativePct != null);
