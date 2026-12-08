@@ -82,9 +82,13 @@ export default function CenterGrades({ institutionType = 'education_center', sch
   const scaleMax = roster?.scaleMax ?? 20;
   const passMark = roster?.passMark ?? 10;
 
+  // A score must be between 0 and the course's grade max.
+  const invalid = (v) => v !== '' && (Number.isNaN(Number(v)) || Number(v) < 0 || Number(v) > scaleMax);
+  const badCount = Object.values(scores).filter(invalid).length;
+
   const liveAvg = useMemo(() => {
     const nums = Object.values(scores)
-      .filter((v) => v !== '' && !Number.isNaN(Number(v)))
+      .filter((v) => v !== '' && !invalid(v))
       .map((v) => Number(v));
     if (!nums.length) return null;
     return Math.round((nums.reduce((s, n) => s + n, 0) / nums.length) * 100) / 100;
@@ -95,6 +99,7 @@ export default function CenterGrades({ institutionType = 'education_center', sch
       .filter(([, v]) => v !== '')
       .map(([studentId, v]) => ({ studentId, score: Number(v) }));
     if (!grades.length) { toast.error('Enter at least one score.'); return; }
+    if (badCount) { toast.error(`Scores must be between 0 and ${scaleMax}.`); return; }
     setSaving(true);
     try {
       const { data } = await api.post('/grades', { classId, period, grades });
@@ -157,8 +162,9 @@ export default function CenterGrades({ institutionType = 'education_center', sch
               {roster.learners.map((l) => {
                 const v = scores[l.studentId] ?? '';
                 const n = Number(v);
-                const isPass = v !== '' && !Number.isNaN(n) && n >= passMark;
-                const isFail = v !== '' && !Number.isNaN(n) && n < passMark;
+                const bad = invalid(v);
+                const isPass = v !== '' && !bad && n >= passMark;
+                const isFail = v !== '' && !bad && n < passMark;
                 return (
                   <div key={l.studentId} className="flex items-center justify-between gap-2 p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
                     <span className="text-sm font-bold text-ink flex-1 truncate">
@@ -167,9 +173,10 @@ export default function CenterGrades({ institutionType = 'education_center', sch
                     </span>
                     {isPass && <span className="badge badge-good" style={{ background: '#caa63b', color: '#3a2d00' }}>Gold</span>}
                     {isFail && <span className="badge" style={{ background: 'var(--danger)', color: '#fff' }}>Red</span>}
+                    {bad && <span className="text-xs font-bold" style={{ color: 'var(--danger)' }}>Max {scaleMax}</span>}
                     <input
                       type="number" min="0" max={scaleMax} step="0.5"
-                      className={inp} style={{ ...st, width: 110 }}
+                      className={inp} style={{ ...st, width: 110, ...(bad ? { borderColor: 'var(--danger)', background: '#fdecea' } : {}) }}
                       placeholder={`/ ${scaleMax}`}
                       value={v}
                       onChange={(e) => setScores((s) => ({ ...s, [l.studentId]: e.target.value }))}
@@ -178,7 +185,8 @@ export default function CenterGrades({ institutionType = 'education_center', sch
                 );
               })}
               <div className="pt-2">
-                <button disabled={saving} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving ? 0.6 : 1 }}>
+                {badCount > 0 && <p className="text-xs mb-2" style={{ color: 'var(--danger)' }}>Scores must be between 0 and {scaleMax} — fix the red ones.</p>}
+                <button disabled={saving || badCount > 0} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving || badCount ? 0.5 : 1 }}>
                   {saving ? 'Saving…' : 'Save grades'}
                 </button>
               </div>

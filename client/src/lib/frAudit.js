@@ -818,6 +818,9 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Scores must be between 0 and {}.", "Les notes doivent être entre 0 et {}."],
+  ["Scores must be between 0 and {} — fix the red ones.", "Les notes doivent être entre 0 et {} — corrigez celles en rouge."],
+  ["Max {}", "Max {}"],
   ["Teacher * (this course has {})", "Enseignant * (ce cours en a {})"],
   ["Teacher: {}", "Enseignant : {}"],
   ["🗓️ Sessions: {}", "🗓️ Séances : {}"],
