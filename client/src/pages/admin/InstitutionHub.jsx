@@ -45,7 +45,8 @@ function modulesFor(kind) {
     { id: 'overview',   label: '📋 Overview' },
     { id: 'people',     label: '👥 People' },
     { id: 'classes',    label: center ? '📘 Courses' : '🏫 Classes' },
-    { id: 'academics',  label: '📚 Academics' },
+    // Centers: grading lives on each course (Courses tab), so no Academics tab.
+    ...(center ? [] : [{ id: 'academics',  label: '📚 Academics' }]),
     { id: 'grades',     label: '🏅 Grades' },
     { id: 'timetable',  label: '📅 Timetable' },
     { id: 'attendance', label: '🧮 Attendance' },
@@ -231,7 +232,9 @@ function HubModule({ tab, inst, kind, center, onChanged, setTab }) {
     case 'classes':
       return (
         <ModuleCard title={center ? 'Courses' : 'Classes'}>
-          <ClassList classes={classes} center={center} />
+          {center
+            ? <CenterCourseList schoolId={inst.id} classes={classes} onChanged={onChanged} />
+            : <ClassList classes={classes} center={center} />}
           {/* Class/course creation (Requirements 2.6, 2.7). Schools pick a
               level from the global catalog; centers capture a free-text course
               name with schedule + time slot. On success the hub re-fetches in
@@ -395,6 +398,116 @@ function ClassStudentList({ classes, center }) {
   );
 }
 
+// ── Centers: course = name + one teacher + one curriculum + its own grade scale.
+// Times are NOT set here — they come from the Timetable tab.
+function useCurricula(enabled) {
+  const [list, setList] = useState([]);
+  useEffect(() => {
+    if (!enabled) return;
+    cachedGet('/curriculum-docs').then((d) => setList(Array.isArray(d) ? d : (d?.items || []))).catch(() => setList([]));
+  }, [enabled]);
+  return list;
+}
+
+// Pass mark can never be more than the grade max (empty max = 20).
+function gradeError(max, pass) {
+  if (max !== '' && max != null && !(Number(max) > 0)) return 'Grade max must be more than 0.';
+  if (pass !== '' && pass != null && Number(pass) < 0) return 'Pass mark can’t be negative.';
+  const effMax = max === '' || max == null ? 20 : Number(max);
+  if (pass !== '' && pass != null && Number(pass) > effMax) return `Pass mark can’t be more than the grade max (${effMax}).`;
+  return '';
+}
+
+function CourseFields({ form, setForm, teachers, curricula, inp, st }) {
+  const err = gradeError(form.gradeScaleMax, form.gradePassMark);
+  return (
+    <>
+      <div className="flex gap-2 flex-wrap">
+        <select value={form.teacherId || ''} onChange={(e) => setForm({ ...form, teacherId: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={st}>
+          <option value="">Teacher…</option>
+          {teachers.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+        </select>
+        <select value={form.curriculumId || ''} onChange={(e) => setForm({ ...form, curriculumId: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={st}>
+          <option value="">Curriculum…</option>
+          {curricula.map((cu) => <option key={cu.id} value={cu.id}>{cu.title}</option>)}
+        </select>
+      </div>
+      <div className="flex gap-2 flex-wrap items-center">
+        <span className="text-xs" style={{ color: 'var(--muted)' }}>Grade: out of</span>
+        <input type="number" min="1" step="any" placeholder="20" value={form.gradeScaleMax ?? ''} onChange={(e) => setForm({ ...form, gradeScaleMax: e.target.value })} className={`${inp} w-24`} style={st} />
+        <span className="text-xs" style={{ color: 'var(--muted)' }}>pass mark</span>
+        <input type="number" min="0" step="any" placeholder="10" value={form.gradePassMark ?? ''} onChange={(e) => setForm({ ...form, gradePassMark: e.target.value })} className={`${inp} w-24`} style={{ ...st, borderColor: err ? 'var(--danger)' : 'var(--line)' }} />
+        {err && <span className="text-xs" style={{ color: 'var(--danger)' }}>{err}</span>}
+      </div>
+    </>
+  );
+}
+
+function CenterCourseList({ schoolId, classes, onChanged }) {
+  const [teachers, setTeachers] = useState([]);
+  const curricula = useCurricula(true);
+  const [editId, setEditId] = useState(null);
+  const [form, setForm] = useState({});
+  const [saving, setSaving] = useState(false);
+  useEffect(() => {
+    api.get(`/schools/${schoolId}/eligible-teachers`)
+      .then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+      .catch(() => setTeachers([]));
+  }, [schoolId]);
+  const tName = (id) => teachers.find((t) => t.id === id)?.fullName;
+  const cTitle = (id) => curricula.find((c) => c.id === id)?.title;
+  function startEdit(cls) {
+    setEditId(cls.id);
+    setForm({ name: cls.name || '', teacherId: cls.teacherId || '', curriculumId: cls.curriculumId || '', gradeScaleMax: cls.gradeScaleMax ?? '', gradePassMark: cls.gradePassMark ?? '' });
+  }
+  async function save(cls) {
+    if (!form.name.trim()) { toast.error('Course name is required.'); return; }
+    const err = gradeError(form.gradeScaleMax, form.gradePassMark); if (err) { toast.error(err); return; }
+    setSaving(true);
+    try {
+      await api.patch(`/classes/${cls.id}`, {
+        name: form.name.trim(), teacherId: form.teacherId || null, curriculumId: form.curriculumId || null,
+        gradeScaleMax: form.gradeScaleMax === '' ? null : Number(form.gradeScaleMax),
+        gradePassMark: form.gradePassMark === '' ? null : Number(form.gradePassMark),
+      });
+      toast.success('Course saved'); setEditId(null); onChanged?.();
+    } catch (e) { toast.error(e?.response?.data?.error || 'Could not save the course.'); }
+    finally { setSaving(false); }
+  }
+  if (!classes.length) return <Empty>No courses yet.</Empty>;
+  const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
+  const st = { borderColor: 'var(--line)' };
+  return (
+    <ul className="flex flex-col gap-2">
+      {classes.map((cls) => (
+        <li key={cls.id} className="px-3 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
+          <div className="flex items-center justify-between gap-2 flex-wrap">
+            <div className="min-w-0">
+              <EntityLink to={`/class/${cls.id}`} label={cls.name} />
+              <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
+                👩‍🏫 {tName(cls.teacherId) || 'No teacher'} · 📚 {cTitle(cls.curriculumId) || 'No curriculum'} · 🎯 out of {cls.gradeScaleMax ?? 20}, pass {cls.gradePassMark ?? 10}
+              </span>
+            </div>
+            <div className="flex items-center gap-3">
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>{cls.students?.length || 0} learners</span>
+              <button type="button" onClick={() => (editId === cls.id ? setEditId(null) : startEdit(cls))} className="text-xs font-bold" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>
+                {editId === cls.id ? 'Close' : 'Edit'}
+              </button>
+            </div>
+          </div>
+          {editId === cls.id && (
+            <div className="grid gap-2 mt-2 pt-2" style={{ borderTop: '1px solid var(--line)' }}>
+              <input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Course name *" className={inp} style={st} />
+              <CourseFields form={form} setForm={setForm} teachers={teachers} curricula={curricula} inp={inp} st={st} />
+              <button type="button" disabled={saving} onClick={() => save(cls)} className="pill-btn pill-btn-primary text-xs justify-self-start">{saving ? 'Saving…' : 'Save course'}</button>
+            </div>
+          )}
+        </li>
+      ))}
+    </ul>
+  );
+}
+
 function ClassList({ classes, center }) {
   if (!classes.length) return <Empty>No {center ? 'courses' : 'classes'} yet.</Empty>;
   return (
@@ -422,12 +535,13 @@ function ClassList({ classes, center }) {
 // schools send { schoolId, levelId, name, order }; centers send
 // { schoolId, name, schedule, timeSlot, teacherId, order }. On success we toast
 // and call onChanged() so the hub re-fetches in place (no full page reload).
-const EMPTY_CLASS = { name: '', levelId: '', teacherId: '', timeSlot: '', schedule: 'weekday' };
+const EMPTY_CLASS = { name: '', levelId: '', teacherId: '', curriculumId: '', gradeScaleMax: '', gradePassMark: '' };
 
 function ClassCreateForm({ schoolId, center, classes, onChanged }) {
   const [form, setForm] = useState(EMPTY_CLASS);
   const [levels, setLevels] = useState([]);       // global level catalog (schools)
   const [teachers, setTeachers] = useState([]);   // eligible teachers (centers)
+  const curricula = useCurricula(center);
   const [saving, setSaving] = useState(false);
 
   // Reference data: schools need the global level catalog; centers offer the
@@ -450,6 +564,8 @@ function ClassCreateForm({ schoolId, center, classes, onChanged }) {
     if (saving) return;
     if (center) {
       if (!form.name.trim()) { toast.error('Course name is required.'); return; }
+      const gErr = gradeError(form.gradeScaleMax, form.gradePassMark);
+      if (gErr) { toast.error(gErr); return; }
     } else if (!form.levelId) {
       toast.error('Please pick a level.'); return;
     }
@@ -459,9 +575,10 @@ function ClassCreateForm({ schoolId, center, classes, onChanged }) {
         ? {
             schoolId,
             name: form.name.trim(),
-            schedule: form.schedule,
-            timeSlot: form.timeSlot.trim() || null,
             teacherId: form.teacherId || null,
+            curriculumId: form.curriculumId || null,
+            gradeScaleMax: form.gradeScaleMax === '' ? null : Number(form.gradeScaleMax),
+            gradePassMark: form.gradePassMark === '' ? null : Number(form.gradePassMark),
             order: classes.length + 1,
           }
         : {
@@ -531,35 +648,12 @@ function ClassCreateForm({ schoolId, center, classes, onChanged }) {
       </div>
 
       {center && (
-        <div className="flex gap-2 flex-wrap">
-          <select
-            value={form.teacherId}
-            onChange={(e) => setForm({ ...form, teacherId: e.target.value })}
-            className={`${inp} flex-1`} style={st}
-          >
-            <option value="">Teacher…</option>
-            {teachers.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
-          </select>
-          <input
-            placeholder="Time slot (e.g. 9:00-10:00am)"
-            value={form.timeSlot}
-            onChange={(e) => setForm({ ...form, timeSlot: e.target.value })}
-            className={`${inp} flex-1`} style={st}
-          />
-          <select
-            value={form.schedule}
-            onChange={(e) => setForm({ ...form, schedule: e.target.value })}
-            className={inp} style={st}
-          >
-            <option value="weekday">Weekdays (Mon–Fri)</option>
-            <option value="weekend">Weekend (Sat–Sun)</option>
-          </select>
-        </div>
+        <CourseFields form={form} setForm={setForm} teachers={teachers} curricula={curricula} inp={inp} st={st} />
       )}
 
       <p className="text-xs" style={{ color: 'var(--muted)' }}>
         {center
-          ? 'A course meets on its schedule at the set time with its teacher.'
+          ? 'Each course has one teacher, one curriculum and its own grade scale. Its times are set in the Timetable tab.'
           : 'Each level is a global grade (KG1, Grade 1, …), unique per school.'}
       </p>
 
