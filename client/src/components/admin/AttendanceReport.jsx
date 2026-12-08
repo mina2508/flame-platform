@@ -54,7 +54,8 @@ export default function AttendanceReport() {
   }
   // Drill into a breakdown row.
   function drill(row) {
-    const next = NEXT[current.level];
+    // "Student" picked at the top shows all students; a row opens that student.
+    const next = (current.level === 'student' && !current.id) ? 'student' : NEXT[current.level];
     if (!next) return;
     setCrumbs((c) => [...c, { level: next, id: row.id, name: row.name }]);
   }
@@ -84,7 +85,8 @@ export default function AttendanceReport() {
   const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
   const counts = data?.counts || { present: 0, absent: 0, late: 0, excused: 0 };
-  const canDrill = !!NEXT[current.level];
+  const studentDetail = current.level === 'student' && !!current.id; // one student's sessions
+  const canDrill = !!NEXT[current.level] || (current.level === 'student' && !current.id);
 
   return (
     <div className="space-y-4">
@@ -179,14 +181,14 @@ export default function AttendanceReport() {
       {/* Breakdown */}
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
         <h3 className="font-serif text-ink text-lg mb-2">
-          {current.level === 'student' ? 'Session detail' : `Breakdown by ${LEVEL_LABEL[NEXT[current.level]] || ''}`}
+          {studentDetail ? 'Session detail' : current.level === 'student' ? 'Students — pick one to see their sessions' : `Breakdown by ${LEVEL_LABEL[NEXT[current.level]] || ''}`}
         </h3>
 
         {loading ? (
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>
         ) : !data || !(data.breakdown || []).length ? (
           <p className="text-sm" style={{ color: 'var(--muted)' }}>No attendance records for this range.</p>
-        ) : current.level === 'student' ? (
+        ) : studentDetail ? (
           <div className="overflow-x-auto">
             <table className="text-xs w-full" style={{ borderCollapse: 'collapse' }}>
               <thead>
