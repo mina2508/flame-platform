@@ -207,8 +207,8 @@ function HubModule({ tab, inst, kind, center, onChanged, setTab }) {
   // People categorization from the summary payload. Position/`isPriest` drive
   // the buckets; teachers also include anyone assigned to a class.
   const teacherIds = new Set(classes.map((c) => c.teacherId).filter(Boolean));
-  const isTeacher = (p) => p.position === 'Teacher' || teacherIds.has(p.id);
-  const isPrincipal = (p) => p.position === 'Principal';
+  const isTeacher = (p) => p.position === 'Teacher' || p.assignedRole === 'Teacher' || !!p.teachesHere || teacherIds.has(p.id);
+  const isPrincipal = (p) => (p.position === 'Principal' || p.assignedRole === 'Principal') && !p.alsoHere;
   const isWorker = (p) => p.position === 'Worker' || p.position === 'Servant';
   const isPriest = (p) => !!p.isPriest || p.position === 'Priest';
 
