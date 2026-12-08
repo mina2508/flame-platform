@@ -485,20 +485,41 @@ function gradeError(max, pass) {
   return '';
 }
 
+// Tap-to-toggle chips for picking several items (teachers / curricula).
+function MultiPick({ label, items, selected, onChange, getLabel, empty }) {
+  const sel = new Set(selected || []);
+  return (
+    <div>
+      <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{label}</p>
+      {items.length === 0 ? <p className="text-xs" style={{ color: 'var(--muted)' }}>{empty}</p> : (
+        <div className="flex flex-wrap gap-1.5">
+          {items.map((it) => {
+            const on = sel.has(it.id);
+            return (
+              <button key={it.id} type="button"
+                onClick={() => { const n = new Set(sel); on ? n.delete(it.id) : n.add(it.id); onChange([...n]); }}
+                className="text-xs font-bold px-3 py-1 rounded-full border"
+                style={on ? { background: 'var(--ink)', color: '#fff', borderColor: 'var(--ink)', cursor: 'pointer' } : { background: '#fff', color: 'var(--ink)', borderColor: 'var(--line)', cursor: 'pointer' }}>
+                {on ? '✓ ' : ''}{getLabel(it)}
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}
+
 function CourseFields({ form, setForm, teachers, curricula, inp, st }) {
   const err = gradeError(form.gradeScaleMax, form.gradePassMark);
   return (
     <>
-      <div className="flex gap-2 flex-wrap">
-        <select value={form.teacherId || ''} onChange={(e) => setForm({ ...form, teacherId: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={st}>
-          <option value="">Teacher…</option>
-          {teachers.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
-        </select>
-        <select value={form.curriculumId || ''} onChange={(e) => setForm({ ...form, curriculumId: e.target.value })} className={`${inp} flex-1 min-w-[160px]`} style={st}>
-          <option value="">Curriculum…</option>
-          {curricula.map((cu) => <option key={cu.id} value={cu.id}>{cu.title}</option>)}
-        </select>
-      </div>
+      <MultiPick label="Teachers (one or more)" items={teachers} selected={form.teacherIds} getLabel={(p) => p.fullName}
+        empty="No teachers at this center yet — add one in the People tab."
+        onChange={(ids) => setForm({ ...form, teacherIds: ids })} />
+      <MultiPick label="Curricula (one or more)" items={curricula} selected={form.curriculumIds} getLabel={(c) => c.title}
+        empty="No curricula in the Library yet."
+        onChange={(ids) => setForm({ ...form, curriculumIds: ids })} />
       <div className="flex gap-2 flex-wrap items-center">
         <span className="text-xs" style={{ color: 'var(--muted)' }}>Grade: out of</span>
         <input type="number" min="1" step="any" placeholder="20" value={form.gradeScaleMax ?? ''} onChange={(e) => setForm({ ...form, gradeScaleMax: e.target.value })} className={`${inp} w-24`} style={st} />
@@ -521,11 +542,13 @@ export function CenterCourseList({ schoolId, classes, onChanged }) {
       .then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
       .catch(() => setTeachers([]));
   }, [schoolId]);
-  const tName = (id) => teachers.find((t) => t.id === id)?.fullName;
-  const cTitle = (id) => curricula.find((c) => c.id === id)?.title;
+  const tNames = (ids) => (ids || []).map((id) => teachers.find((t) => t.id === id)?.fullName).filter(Boolean).join(', ');
+  const cTitles = (ids) => (ids || []).map((id) => curricula.find((c) => c.id === id)?.title).filter(Boolean).join(', ');
+  const tIds = (cls) => cls.teacherIds || (cls.teacherId ? [cls.teacherId] : []);
+  const cIds = (cls) => cls.curriculumIds || (cls.curriculumId ? [cls.curriculumId] : []);
   function startEdit(cls) {
     setEditId(cls.id);
-    setForm({ name: cls.name || '', teacherId: cls.teacherId || '', curriculumId: cls.curriculumId || '', gradeScaleMax: cls.gradeScaleMax ?? '', gradePassMark: cls.gradePassMark ?? '' });
+    setForm({ name: cls.name || '', teacherIds: tIds(cls), curriculumIds: cIds(cls), gradeScaleMax: cls.gradeScaleMax ?? '', gradePassMark: cls.gradePassMark ?? '' });
   }
   async function save(cls) {
     if (!form.name.trim()) { toast.error('Course name is required.'); return; }
@@ -533,7 +556,7 @@ export function CenterCourseList({ schoolId, classes, onChanged }) {
     setSaving(true);
     try {
       await api.patch(`/classes/${cls.id}`, {
-        name: form.name.trim(), teacherId: form.teacherId || null, curriculumId: form.curriculumId || null,
+        name: form.name.trim(), teacherIds: form.teacherIds || [], curriculumIds: form.curriculumIds || [],
         gradeScaleMax: form.gradeScaleMax === '' ? null : Number(form.gradeScaleMax),
         gradePassMark: form.gradePassMark === '' ? null : Number(form.gradePassMark),
       });
@@ -544,7 +567,7 @@ export function CenterCourseList({ schoolId, classes, onChanged }) {
   if (!classes.length) return <Empty>No courses yet.</Empty>;
   const inp = 'border rounded-lg px-3 py-2 text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
-  const missing = classes.filter((c) => !c.teacherId || !c.curriculumId).length;
+  const missing = classes.filter((c) => !tIds(c).length || !cIds(c).length).length;
   return (
     <>
     {missing > 0 && (
@@ -554,16 +577,16 @@ export function CenterCourseList({ schoolId, classes, onChanged }) {
     )}
     <ul className="flex flex-col gap-2">
       {classes.map((cls) => (
-        <li key={cls.id} className="px-3 py-2 rounded-xl" style={(!cls.teacherId || !cls.curriculumId)
+        <li key={cls.id} className="px-3 py-2 rounded-xl" style={(!tIds(cls).length || !cIds(cls).length)
           ? { background: 'linear-gradient(180deg,#fff8ef,#fff)', border: '1px solid #f3c7a0' }
           : { background: 'rgba(31,45,61,0.04)', border: '1px solid var(--line)' }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <div className="min-w-0">
               <EntityLink to={`/class/${cls.id}`} label={cls.name} />
               <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                {cls.teacherId ? <>👩‍🏫 {tName(cls.teacherId) || 'Teacher'}</> : <span className="font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '1px 8px' }}>⚠ No teacher</span>}
+                {tIds(cls).length ? <>👩‍🏫 {tNames(tIds(cls)) || 'Teachers'}</> : <span className="font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '1px 8px' }}>⚠ No teacher</span>}
                 {' · '}
-                {cls.curriculumId ? <>📚 {cTitle(cls.curriculumId) || 'Curriculum'}</> : <span className="font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '1px 8px' }}>⚠ No curriculum</span>}
+                {cIds(cls).length ? <>📚 {cTitles(cIds(cls)) || 'Curricula'}</> : <span className="font-bold" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784', borderRadius: 999, padding: '1px 8px' }}>⚠ No curriculum</span>}
                 {' · '}🎯 out of {cls.gradeScaleMax ?? 20}, pass {cls.gradePassMark ?? 10}
               </span>
             </div>
@@ -615,7 +638,7 @@ function ClassList({ classes, center }) {
 // schools send { schoolId, levelId, name, order }; centers send
 // { schoolId, name, schedule, timeSlot, teacherId, order }. On success we toast
 // and call onChanged() so the hub re-fetches in place (no full page reload).
-const EMPTY_CLASS = { name: '', levelId: '', teacherId: '', curriculumId: '', gradeScaleMax: '', gradePassMark: '' };
+const EMPTY_CLASS = { name: '', levelId: '', teacherIds: [], curriculumIds: [], gradeScaleMax: '', gradePassMark: '' };
 
 export function ClassCreateForm({ schoolId, center, classes, onChanged }) {
   const [form, setForm] = useState(EMPTY_CLASS);
@@ -655,8 +678,8 @@ export function ClassCreateForm({ schoolId, center, classes, onChanged }) {
         ? {
             schoolId,
             name: form.name.trim(),
-            teacherId: form.teacherId || null,
-            curriculumId: form.curriculumId || null,
+            teacherIds: form.teacherIds || [],
+            curriculumIds: form.curriculumIds || [],
             gradeScaleMax: form.gradeScaleMax === '' ? null : Number(form.gradeScaleMax),
             gradePassMark: form.gradePassMark === '' ? null : Number(form.gradePassMark),
             order: classes.length + 1,
