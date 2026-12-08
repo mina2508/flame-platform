@@ -11,7 +11,7 @@
  * IMPORTANT: bump CACHE whenever caching behaviour changes so activate() purges
  * every older cache and stale shells can never pin an old bundle.
  */
-const CACHE = 'flame-shell-v3';
+const CACHE = 'flame-shell-v4';
 const SHELL = ['/manifest.webmanifest', '/icon.svg'];
 
 self.addEventListener('install', (event) => {
@@ -53,7 +53,9 @@ self.addEventListener('fetch', (event) => {
   event.respondWith(
     caches.match(request).then((cached) => {
       const network = fetch(request).then((res) => {
-        if (res && res.status === 200) {
+        // Only cache real assets: a missing old chunk must not be stored as the
+        // SPA's index.html (that pins a broken module until the cache is purged).
+        if (res && res.status === 200 && !(res.headers.get('content-type') || '').includes('text/html')) {
           const copy = res.clone();
           caches.open(CACHE).then((c) => c.put(request, copy));
         }
