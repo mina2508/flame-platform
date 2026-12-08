@@ -55,6 +55,45 @@ function useDebouncedCallback(fn, delay) {
   };
 }
 
+
+// Accept coordinates or a Google Maps link pasted into the search box:
+//   "30.1234, 31.2345"   ·   ".../@30.1234,31.2345,17z"   ·   "...?q=30.12,31.23"
+//   "...!3d30.1234!4d31.2345"   ·   "...ll=30.12,31.23"
+// Returns { lat, lng } or null. (Short links like maps.app.goo.gl can't be
+// expanded from the browser — open them and copy the full address instead.)
+export function parseCoords(text) {
+  const t = String(text || '').trim();
+  const ok = (a, b) => {
+    const la = parseFloat(a), lo = parseFloat(b);
+    return Number.isFinite(la) && Number.isFinite(lo) && Math.abs(la) <= 90 && Math.abs(lo) <= 180 ? { lat: la, lng: lo } : null;
+  };
+  const num = '(-?\\d{1,3}(?:\\.\\d+)?)';
+  const pats = [
+    new RegExp('!3d' + num + '!4d' + num),
+    new RegExp('@' + num + ',' + num),
+    new RegExp('[?&](?:q|query|ll|destination)=' + num + '(?:,|%2C)\\s*' + num),
+    new RegExp('^' + num + '\\s*[,\\s]\\s*' + num + '$'),
+  ];
+  for (const re of pats) { const m = t.match(re); if (m) { const c = ok(m[1], m[2]); if (c) return c; } }
+  return null;
+}
+
+// Photon (komoot) — a second free OpenStreetMap search that is better at
+// schools, shops and other named places than Nominatim alone.
+async function photon(q) {
+  try {
+    const r = await fetch('https://photon.komoot.io/api/?limit=8&q=' + encodeURIComponent(q));
+    if (!r.ok) return [];
+    const d = await r.json();
+    return (d.features || []).map((f) => {
+      const p = f.properties || {};
+      const [lon, lat] = f.geometry?.coordinates || [];
+      const parts = [p.name, p.street, p.district, p.city, p.state, p.country].filter(Boolean);
+      return { lat: String(lat), lon: String(lon), name: p.name || parts[0], display_name: [...new Set(parts)].join(', ') };
+    }).filter((x) => x.lat && x.lon);
+  } catch { return []; }
+}
+
 /**
  * LocationPicker — accurate location selection with OpenStreetMap (free, no key).
  * - Type to search (debounced, live suggestions).
@@ -68,6 +107,7 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
   const [searching, setSearching] = useState(false);
   const [note, setNote] = useState('');
   const [currentAddr, setCurrentAddr] = useState('');
+  const [satellite, setSatellite] = useState(false);
 
   const lat = value?.latitude ?? null;
   const lng = value?.longitude ?? null;
@@ -105,8 +145,21 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
     if (!term) { setResults([]); return; }
     setSearching(true);
     setNote('');
+    // A pasted Google Maps link or "lat, lng" → drop the pin exactly there.
+    const coords = parseCoords(term);
+    if (coords) {
+      onChange(coords.lat, coords.lng); setResults([]); setSearching(false);
+      setNote('Pin placed from the coordinates/link. Drag it to fine-tune.');
+      return;
+    }
     try {
-      let data = await nominatim(term);
+      const [nomi, pho] = await Promise.all([nominatim(term).catch(() => []), photon(term)]);
+      // Merge both sources; drop near-duplicates (same spot within ~50 m).
+      let data = [];
+      for (const r of [...pho, ...nomi]) {
+        if (!data.some((x) => Math.abs(x.lat - r.lat) < 0.0005 && Math.abs(x.lon - r.lon) < 0.0005)) data.push(r);
+      }
+      data = data.slice(0, 10);
       // Fallback 1: drop the first part (often the exact school name OSM lacks)
       if (!data.length && term.includes(',')) {
         const broader = term.split(',').slice(1).join(',').trim();
@@ -181,7 +234,7 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
             value={query}
             onChange={e => onType(e.target.value)}
             onKeyDown={e => { if (e.key === 'Enter') { e.preventDefault(); runSearch(); } }}
-            placeholder="Search in any language — e.g. 'Accra, Ghana' or 'القاهرة، مصر'"
+            placeholder="Search a place, or paste a Google Maps link / coordinates"
             dir="auto"
             className="border rounded-xl px-3 py-2 text-sm flex-1"
             style={{ borderColor: 'var(--line)' }}
@@ -211,15 +264,29 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
       {note && <p className="text-xs mt-2" style={{ color: 'var(--watch)' }}>{note}</p>}
 
       {/* Map is always visible so you can zoom + click to place the pin anywhere */}
-      <p className="text-xs mt-3 mb-1" style={{ color: 'var(--muted)' }}>
-        Click anywhere on the map or drag the pin to set the exact school location.
+      <div className="flex items-center justify-between gap-2 mt-3 mb-1 flex-wrap">
+        <p className="text-xs" style={{ color: 'var(--muted)' }}>
+          Click anywhere on the map or drag the pin to set the exact school location.
+        </p>
+        <button type="button" onClick={() => setSatellite((v) => !v)} className="text-xs font-bold px-3 py-1 rounded-full border"
+          style={{ borderColor: 'var(--line)', background: satellite ? 'var(--ink)' : '#fff', color: satellite ? '#fff' : 'var(--ink)', cursor: 'pointer' }}>
+          {satellite ? '🗺️ Map view' : '🛰️ Satellite view'}
+        </button>
+      </div>
+      <p className="text-xs mb-2" style={{ color: 'var(--muted)' }}>
+        Tip: can't find it? Open the school in Google Maps, copy the link (or right-click → the coordinates) and paste it in the search box.
       </p>
       <div className="location-picker-map" style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--line)' }}>
         <MapContainer center={center} zoom={hasPin ? 15 : 4} style={{ height: '100%', width: '100%' }} scrollWheelZoom>
-          <TileLayer
-            attribution='&copy; OpenStreetMap contributors'
-            url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png"
-          />
+          {satellite ? (
+            <TileLayer key="sat" maxZoom={19}
+              attribution='Tiles &copy; Esri &mdash; Source: Esri, Maxar, Earthstar Geographics'
+              url="https://server.arcgisonline.com/ArcGIS/rest/services/World_Imagery/MapServer/tile/{z}/{y}/{x}" />
+          ) : (
+            <TileLayer key="osm"
+              attribution='&copy; OpenStreetMap contributors'
+              url="https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png" />
+          )}
           <Recenter lat={lat} lng={lng} />
           {/* If no pin yet, clicking the map places one */}
           <ClickToPlace hasPin={hasPin} onMove={onChange} />

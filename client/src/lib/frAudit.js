@@ -1,6 +1,11 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Search a place, or paste a Google Maps link / coordinates": "Recherchez un lieu, ou collez un lien Google Maps / des coordonnées",
+  "🛰️ Satellite view": "🛰️ Vue satellite",
+  "🗺️ Map view": "🗺️ Vue carte",
+  "Tip: can't find it? Open the school in Google Maps, copy the link (or right-click → the coordinates) and paste it in the search box.": "Astuce : introuvable ? Ouvrez l'école dans Google Maps, copiez le lien (ou clic droit → les coordonnées) et collez-le dans la recherche.",
+  "Pin placed from the coordinates/link. Drag it to fine-tune.": "Épingle placée depuis les coordonnées/le lien. Faites-la glisser pour ajuster.",
   "+ Add curriculum link": "+ Ajouter un lien de programme",
   "+ Upload values class": "+ Téléverser un cours de valeurs",
   "+ Upload formation document": "+ Téléverser un document de formation",
