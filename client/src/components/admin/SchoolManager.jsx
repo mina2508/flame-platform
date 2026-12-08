@@ -274,10 +274,20 @@ function AssignPrincipalPopup({ school, onClose, onDone }) {
         ) : eligible.length === 0 ? (
           <p className="text-sm" style={{ color: 'var(--muted)' }}>No eligible people yet. Add a teacher or worker to this school (or a priest/resident in its country) first.</p>
         ) : (
-          <select value={personId} onChange={(e) => setPersonId(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-sm" style={{ borderColor: 'var(--line)' }} autoFocus>
-            <option value="">Pick a person…</option>
-            {eligible.map((p) => <option key={p.id} value={p.id}>{p.fullName}{p.position ? ` · ${p.position}` : ''}</option>)}
-          </select>
+          <div className="space-y-1.5 max-h-72 overflow-auto pr-1" role="radiogroup" aria-label="Pick a person">
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>Pick who will be the principal:</p>
+            {eligible.map((p) => {
+              const on = personId === p.id;
+              return (
+                <button key={p.id} type="button" role="radio" aria-checked={on} onClick={() => setPersonId(p.id)}
+                  className="w-full flex items-center justify-between gap-2 px-3 py-2 rounded-xl text-left text-sm"
+                  style={{ border: `1.5px solid ${on ? 'var(--flame)' : 'var(--line)'}`, background: on ? '#fff3ec' : '#fff', cursor: 'pointer' }}>
+                  <span className="font-bold" style={{ color: 'var(--ink)' }}>{on ? '● ' : '○ '}{p.fullName}</span>
+                  {p.position && <span className="text-xs px-2 py-0.5 rounded-full" style={{ background: 'rgba(31,45,61,0.06)', color: 'var(--muted)' }}>{p.position}</span>}
+                </button>
+              );
+            })}
+          </div>
         )}
         <div className="flex gap-2 justify-end">
           <button type="button" onClick={onClose} className="pill-btn text-sm">{none ? 'Close' : 'Cancel'}</button>
