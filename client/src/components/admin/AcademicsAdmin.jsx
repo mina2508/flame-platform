@@ -470,8 +470,9 @@ function ClassSubjectsSection({ schoolId }) {
         <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects on this class/level yet — add one above.</p>
       ) : (
         <div className="grid gap-1.5">
+          <WeightHelp attached={attached} />
           <div className="flex gap-2 text-xs font-bold px-2" style={{ color: 'var(--muted)' }}>
-            <span className="flex-1">Subject</span><span style={{ width: 90 }}>Pass</span><span style={{ width: 80 }}>Weight</span><span style={{ width: 130 }}>Required to pass</span><span style={{ width: 24 }}></span>
+            <span className="flex-1">Subject</span><span style={{ width: 90 }} title="Minimum score to pass this subject">Pass</span><span style={{ width: 80 }} title="How much this subject counts in the year average compared with the other subjects">Weight ⓘ</span><span style={{ width: 130 }}>Required to pass</span><span style={{ width: 24 }}></span>
           </div>
           {attached.map((cs) => (
             <div key={cs.id} className="rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
@@ -480,9 +481,12 @@ function ClassSubjectsSection({ schoolId }) {
                 <input type="number" className={inp} style={{ ...st, width: 90 }} defaultValue={cs.effective.passThreshold}
                   title="Per-class pass (blank override = subject default)"
                   onBlur={(e) => override(cs, { passThreshold: e.target.value === '' ? null : Number(e.target.value) })} />
-                <input type="number" step="0.5" className={inp} style={{ ...st, width: 80 }} defaultValue={cs.effective.weight}
-                  title="Per-class weight"
-                  onBlur={(e) => override(cs, { weight: e.target.value === '' ? null : Number(e.target.value) })} />
+                <span className="flex flex-col" style={{ width: 80 }}>
+                  <input type="number" step="0.5" min="0" className={inp} style={{ ...st, width: 80 }} defaultValue={cs.effective.weight}
+                    title="How much this subject counts in the year average compared with the other subjects"
+                    onBlur={(e) => override(cs, { weight: e.target.value === '' ? null : Number(e.target.value) })} />
+                  <span className="text-[11px] mt-0.5 text-center" style={{ color: 'var(--muted)' }}>{weightShare(cs, attached)}% of avg</span>
+                </span>
                 <label className="flex items-center gap-1 text-xs" style={{ width: 130 }} title="When checked, failing this subject blocks the student's promotion.">
                   <input type="checkbox" checked={cs.effective.affectsPromotion} onChange={(e) => override(cs, { affectsPromotion: e.target.checked })} />
                   Required to pass
@@ -678,3 +682,39 @@ function scaleLabel(s) {
   return 'percent';
 }
 function safeParse(s) { try { return JSON.parse(s); } catch { return DEFAULT_BANDS; } }
+
+
+// Share of the year average carried by one subject = its weight / total weight.
+function weightShare(cs, attached) {
+  const total = attached.reduce((n, x) => n + Number(x.effective?.weight ?? 1), 0);
+  if (!total) return 0;
+  return Math.round((Number(cs.effective?.weight ?? 1) / total) * 100);
+}
+
+// Plain-language explainer for subject weights, using this class's subjects.
+function WeightHelp({ attached }) {
+  const [open, setOpen] = useState(false);
+  const total = attached.reduce((n, x) => n + Number(x.effective?.weight ?? 1), 0);
+  const allEqual = attached.every((x) => Number(x.effective?.weight ?? 1) === Number(attached[0]?.effective?.weight ?? 1));
+  return (
+    <div className="rounded-lg px-3 py-2 text-xs" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3', color: 'var(--ink)' }}>
+      <button type="button" onClick={() => setOpen((o) => !o)} className="font-bold" style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--sky)', padding: 0 }}>
+        {open ? '▾' : '▸'} What does Weight mean?
+      </button>
+      {!open && (
+        <span style={{ color: 'var(--muted)' }}> — {allEqual ? 'all subjects count equally in the year average.' : 'subjects with a higher weight count more in the year average.'}</span>
+      )}
+      {open && (
+        <div className="mt-1.5 space-y-1.5" style={{ lineHeight: 1.5 }}>
+          <p><strong>Weight</strong> decides how much each subject counts in the student's <strong>year average</strong> (used in reports and for promotion). It is not a percentage — only how big it is compared with the other subjects matters (2 and 1 = same as 4 and 2).</p>
+          <p>Year average = (each subject % × its weight) ÷ total of the weights. Example: English 60% with weight 2 and Art 100% with weight 1 → (60×2 + 100×1) ÷ 3 = <strong>73%</strong>. With equal weights it would be 80%.</p>
+          <p>In this class the weights add up to <strong>{Math.round(total * 100) / 100}</strong>:{' '}
+            {attached.map((x, i) => (
+              <span key={x.id}>{i ? ' · ' : ''}{x.subjectName} {weightShare(x, attached)}%</span>
+            ))} of the average.</p>
+          <p style={{ color: 'var(--muted)' }}>Separate from weight: <strong>Required to pass</strong> blocks promotion if the student fails that subject, whatever their average.</p>
+        </div>
+      )}
+    </div>
+  );
+}
