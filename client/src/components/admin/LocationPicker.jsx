@@ -105,8 +105,11 @@ export default function LocationPicker({ value, onChange, nameHint = '', cityHin
       </div>
       {note && <p className="text-xs" style={{ color: note.startsWith('✅') ? 'var(--good)' : 'var(--watch)' }}>{note}</p>}
 
-      <div style={{ borderRadius: 12, overflow: 'hidden', border: '1px solid var(--line)', height: 300 }}>
+      <div style={{ position: 'relative', borderRadius: 12, overflow: 'hidden', border: '1px solid var(--line)', height: 300 }}>
         <iframe title="Google map" src={src} width="100%" height="100%" style={{ border: 0 }} loading="lazy" referrerPolicy="no-referrer-when-downgrade" />
+        {/* Transparent strip over Google's footer links (Terms, Report a map
+            error, Keyboard shortcuts) so they can't be clicked; the credit stays visible. */}
+        <div aria-hidden="true" style={{ position: 'absolute', left: 0, right: 0, bottom: 0, height: 22, background: 'transparent' }} />
       </div>
       <p className="text-xs" style={{ color: 'var(--muted)' }}>
         {hasPin

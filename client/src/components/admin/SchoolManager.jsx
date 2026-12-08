@@ -41,6 +41,7 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
   const toggleOpen = () => { if (isControlled) onToggle?.(); else setOpenState(o => !o); };
   const [expanded, setExpanded] = useState(null);
   const [form, setForm] = useState({ name: '', city: '', address: '', phone: '', email: '', countryId: '', latitude: null, longitude: null });
+  const [assignFor, setAssignFor] = useState(null); // school whose principal is being assigned (popup)
   const [busy, setBusy] = useState(false);
   const [showAdd, setShowAdd] = useState(false);
   // filter + search + pagination
@@ -205,9 +206,9 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
                 <div className="flex items-center gap-3 shrink-0">
                   {/* Quick-fix entry: jump into the hub's Principal module. */}
                   {noPrincipal && (
-                    <a href={`/admin?tab=schools&manage=${kind}:${s.id}`} className="text-xs font-bold" style={{ color: 'var(--flame-deep)', border: '1px solid var(--flame)', borderRadius: 999, padding: '5px 11px' }}>
+                    <button type="button" onClick={() => setAssignFor(s)} className="text-xs font-bold" style={{ color: 'var(--flame-deep)', border: '1px solid var(--flame)', borderRadius: 999, padding: '5px 11px', background: '#fff', cursor: 'pointer' }}>
                       Assign principal
-                    </a>
+                    </button>
                   )}
                   {/* Open the single-institution management surface (InstitutionHub)
                       via ?manage=<kind>:<id> (Requirement 1.5). AdminHome reads
@@ -236,6 +237,55 @@ export default function SchoolManager({ open: openProp, onToggle, kind = 'school
             onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
         </div>
       )}
+      {assignFor && (
+        <AssignPrincipalPopup school={assignFor} onClose={() => setAssignFor(null)}
+          onDone={() => { setAssignFor(null); loadSchools(); }} />
+      )}
+    </div>
+  );
+}
+
+// Quick "Assign principal" popup from the Schools list — no need to open Manage.
+// Same rules as the hub: pick from the school's eligible people (teachers/workers
+// of the school, priests/residents of its country); one principal per school.
+function AssignPrincipalPopup({ school, onClose, onDone }) {
+  const [eligible, setEligible] = useState(null);
+  const [personId, setPersonId] = useState('');
+  const [busy, setBusy] = useState(false);
+  useEffect(() => {
+    api.get(`/schools/${school.id}/eligible-teachers`)
+      .then((r) => setEligible(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+      .catch(() => setEligible([]));
+  }, [school.id]);
+  async function save(e) {
+    e.preventDefault();
+    if (!personId) { toast.error('Please pick a person.'); return; }
+    setBusy(true);
+    try {
+      await api.post(`/schools/${school.id}/principal`, { personId });
+      toast.success('Principal assigned');
+      onDone();
+    } catch (err) { toast.error(err?.response?.data?.error || 'Could not assign.'); setBusy(false); }
+  }
+  return (
+    <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4" style={{ background: 'rgba(15,23,42,0.45)' }} onClick={onClose}>
+      <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="glass-card p-5 w-full max-w-md space-y-3" style={{ borderRadius: 18, background: '#fff' }}>
+        <h3 className="font-serif text-ink text-lg">Assign principal · {school.name}</h3>
+        {eligible === null ? (
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>
+        ) : eligible.length === 0 ? (
+          <p className="text-sm" style={{ color: 'var(--muted)' }}>No eligible people yet. Add a teacher or worker to this school (or a priest/resident in its country) first.</p>
+        ) : (
+          <select value={personId} onChange={(e) => setPersonId(e.target.value)} className="w-full border rounded-xl px-3 py-2 text-sm" style={{ borderColor: 'var(--line)' }} autoFocus>
+            <option value="">Pick a person…</option>
+            {eligible.map((p) => <option key={p.id} value={p.id}>{p.fullName}{p.position ? ` · ${p.position}` : ''}</option>)}
+          </select>
+        )}
+        <div className="flex gap-2 justify-end">
+          <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
+          <button type="submit" disabled={busy || !eligible?.length} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : 'Assign'}</button>
+        </div>
+      </form>
     </div>
   );
 }
