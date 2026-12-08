@@ -287,9 +287,7 @@ function AssignPrincipalPopup({ school, onClose, onDone }) {
         )}
         <div className="flex gap-2 justify-end">
           <button type="button" onClick={onClose} className="pill-btn text-sm">{none ? 'Close' : 'Cancel'}</button>
-          {none ? (
-            <a href={`/school/${school.id}#sec-teachers`} className="pill-btn pill-btn-primary text-sm">+ Add a teacher</a>
-          ) : (
+          {!none && (
             <button type="submit" disabled={busy || !personId} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy || !personId ? 0.5 : 1 }}>{busy ? 'Saving…' : 'Assign'}</button>
           )}
         </div>
