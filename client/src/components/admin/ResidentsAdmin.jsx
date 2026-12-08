@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
-import { emailError, normalizePhone, validatePhone, dialCodeOf } from '../../lib/validate.js';
+import { emailError, validatePhone, dialCodeOf } from '../../lib/validate.js';
+import CountryPhoneInput, { withDialCode } from '../CountryPhoneInput.jsx';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
 import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
@@ -53,24 +54,11 @@ export default function ResidentsAdmin() {
     // eslint-disable-next-line
   }, [q]);
 
-  // Prefill the phone with the country dial code when the field is empty or
-  // still holds a previous country's bare dial code. Never clobber a number the
-  // user has already typed past the dial code.
-  function prefillContact(prevContact, newCountryId) {
-    const code = dialCodeFor(newCountryId);
-    if (!code) return prevContact;
-    const norm = normalizePhone(prevContact);
-    // Empty, or exactly a (any) dial code with no subscriber digits → replace.
-    if (!norm || /^\+?\d{1,4}$/.test(norm)) return code;
-    return prevContact;
-  }
-
   function onCountryChange(countryId) {
     setErrField(null);
     setF(prev => ({
       ...prev,
       priestCountryId: countryId,
-      contact: prefillContact(prev.contact, countryId),
     }));
   }
 
@@ -89,7 +77,7 @@ export default function ResidentsAdmin() {
     // Validate the phone against the resident phone rules (country dial code)
     // BEFORE submission so we fail fast and normalize the value we send.
     const dialCode = dialCodeFor(f.priestCountryId);
-    const ph = validatePhone(f.contact, dialCode, true);
+    const ph = validatePhone(withDialCode(f.contact, dialCode), dialCode, true);
     if (!ph.ok) { setErrField('contact'); toast.error(ph.error); return; }
     setBusy(true);
     try {
@@ -150,7 +138,8 @@ export default function ResidentsAdmin() {
         </div>
 
         <div className="flex gap-2 flex-wrap">
-          <input placeholder={`Phone * (e.g. ${dialCodeFor(f.priestCountryId) || '+233'}…)`} value={f.contact} onChange={e => { if (errField === 'contact') setErrField(null); setF({ ...f, contact: e.target.value }); }} className={`${inp} flex-1`} style={errStyle('contact')} required />
+          <CountryPhoneInput className="flex-1" dial={dialCodeFor(f.priestCountryId)} placeholder="Phone *" required invalid={errField === 'contact'}
+            value={f.contact} onChange={(v) => { if (errField === 'contact') setErrField(null); setF({ ...f, contact: v }); }} />
           <input type="email" placeholder="Email (optional)" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save resident'}</button>

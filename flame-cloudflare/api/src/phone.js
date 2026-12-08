@@ -24,9 +24,12 @@ export async function countryDialCode(env, person) {
     countryId = s?.countryId || null;
   }
   if (!countryId) return null;
-  const c = await one(env.DB, 'SELECT phoneCode FROM Country WHERE id = ?', [countryId]);
-  return c?.phoneCode || null;
+  const c = await one(env.DB, 'SELECT phoneCode, code FROM Country WHERE id = ?', [countryId]);
+  // A saved phoneCode wins; otherwise fall back to the built-in code for the
+  // country's ISO code (same list as the client's lib/validate.js).
+  return c?.phoneCode || DEFAULT_DIAL[String(c?.code || '').toUpperCase()] || null;
 }
+const DEFAULT_DIAL = { GH: '+233', EG: '+20', BI: '+257', GA: '+241', FR: '+33', US: '+1', GB: '+44', KE: '+254', NG: '+234', UG: '+256', TZ: '+255', ZA: '+27', LB: '+961', DE: '+49', CA: '+1' };
 
 // Validate/normalize a phone for a person. Returns { ok, value, error }.
 export async function validatePhoneForPerson(env, person, phone) {
@@ -36,6 +39,11 @@ export async function validatePhoneForPerson(env, person, phone) {
   if (!norm) {
     if (required) return { ok: false, error: `Phone is required for ${pos}s.` };
     return { ok: true, value: null };
+  }
+  // FLAME servants may have a phone from ANY country — only basic checks.
+  if (pos === 'Servant') {
+    if (norm.replace('+', '').length < 6) return { ok: false, error: 'Phone number looks too short.' };
+    return { ok: true, value: norm };
   }
   const code = await countryDialCode(env, person); // e.g. "+233"
   if (code) {

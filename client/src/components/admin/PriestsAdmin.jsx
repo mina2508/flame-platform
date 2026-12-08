@@ -2,7 +2,8 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
-import { emailError } from '../../lib/validate.js';
+import { emailError, validatePhone, dialCodeOf } from '../../lib/validate.js';
+import CountryPhoneInput, { withDialCode } from '../CountryPhoneInput.jsx';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
 import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
@@ -51,6 +52,9 @@ export default function PriestsAdmin() {
     if (busy) return;
     const emErr = emailError(f.email);
     if (emErr) { toast.error(emErr); return; }
+    const dial = dialCodeOf(countries.find((c) => c.id === f.priestCountryId));
+    const ph = validatePhone(withDialCode(f.contact, dial), dial, true);
+    if (!ph.ok) { toast.error(ph.error.replace('residents', 'priests')); return; }
     setBusy(true);
     try {
       const nationality = f.nationality === 'Other' ? (f.nationalityOther || 'Other') : f.nationality;
@@ -59,7 +63,7 @@ export default function PriestsAdmin() {
         priestCountryId: f.priestCountryId || null,
         schoolId: f.schoolId || null,
         position: f.position || 'Priest',
-        contact: f.contact, email: f.email,
+        contact: ph.value, email: f.email,
       });
       setPriests(prev => [data, ...prev.filter(p => p.id !== data.id)]);
       setF({ fullName: '', birthdate: '', nationality: 'Egyptian', nationalityOther: '', priestCountryId: '', schoolId: '', position: '', contact: '', email: '' });
@@ -120,7 +124,8 @@ export default function PriestsAdmin() {
           </select>
         </div>
         <div className="flex gap-2 flex-wrap">
-          <input placeholder="Phone * (e.g. +233…)" value={f.contact} onChange={e => setF({ ...f, contact: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
+          <CountryPhoneInput className="flex-1" dial={dialCodeOf(countries.find((c) => c.id === f.priestCountryId))} placeholder="Phone *" required
+            value={f.contact} onChange={(v) => setF({ ...f, contact: v })} />
           <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm justify-self-start" style={{ opacity: busy ? 0.6 : 1 }}>{busy ? 'Saving…' : 'Save priest'}</button>
