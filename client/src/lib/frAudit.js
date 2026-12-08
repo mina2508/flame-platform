@@ -1,6 +1,15 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "1 · Type the school name (any language)": "1 · Saisissez le nom de l'école (toute langue)",
+  "2 · Open in Google Maps ↗": "2 · Ouvrir dans Google Maps ↗",
+  "3 · Paste the Google Maps link here (or lat, lng)": "3 · Collez ici le lien Google Maps (ou lat, lng)",
+  "✅ Location saved from the link.": "✅ Emplacement enregistré depuis le lien.",
+  "The map shows the saved location. To change it, paste a new link.": "La carte montre l'emplacement enregistré. Pour le changer, collez un nouveau lien.",
+  "In Google Maps, click the school so its name shows on the left, then copy the address bar and paste it in step 3.": "Dans Google Maps, cliquez sur l'école pour afficher son nom à gauche, puis copiez la barre d'adresse et collez-la à l'étape 3.",
+  "Clear location": "Effacer l'emplacement",
+  "Short links can’t be read. Open the link, then copy the full address from the browser bar.": "Les liens courts ne peuvent pas être lus. Ouvrez le lien puis copiez l'adresse complète depuis la barre du navigateur.",
+  "Couldn’t find coordinates in that text. Paste the Google Maps link from the address bar, or \"lat, lng\".": "Aucune coordonnée trouvée. Collez le lien Google Maps depuis la barre d'adresse, ou « lat, lng ».",
   "Search a place, or paste a Google Maps link / coordinates": "Recherchez un lieu, ou collez un lien Google Maps / des coordonnées",
   "🛰️ Satellite view": "🛰️ Vue satellite",
   "🗺️ Map view": "🗺️ Vue carte",
