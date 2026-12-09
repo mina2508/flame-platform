@@ -229,6 +229,9 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
   async function addEntry(componentId) {
     const a = adding[componentId] || {};
     if (a.score === '' || a.score == null) { toast.error('Enter a score.'); return; }
+    const comp = comps.find((x) => x.id === componentId);
+    const max = Number(comp?.maxScore) || 100;
+    if (Number(a.score) < 0 || Number(a.score) > max) { toast.error(`Score must be between 0 and ${max}.`); return; }
     try {
       await api.post('/component-marks', { componentId, studentId: student.studentId, semesterId, label: a.label || null, score: a.score });
       setAdding((m) => ({ ...m, [componentId]: { label: '', score: '' } }));
@@ -245,6 +248,19 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
           <button onClick={onClose} className="pill-btn text-sm">Done</button>
         </div>
         {comps.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>No components defined for this subject.</p>}
+        {comps.length > 0 && (() => {
+          const pts = subject.weightMode === 'points';
+          const totalW = comps.reduce((n, x) => n + Number(x.weight || 0), 0);
+          const done = comps.filter((x) => data[x.id]?.computedPct != null);
+          const doneW = done.reduce((n, x) => n + Number(x.weight || 0), 0);
+          const sofar = doneW ? done.reduce((n, x) => n + data[x.id].computedPct * Number(x.weight || 0), 0) / doneW : null;
+          return (
+            <div className="rounded-xl px-3 py-2 mb-3 text-xs flex flex-wrap gap-x-4 gap-y-1" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3' }}>
+              <span><strong>Full grade:</strong> {pts ? `${totalW} points` : '100%'} = {comps.map((x) => `${x.name} ${pts ? `${x.weight} pts` : `${x.weight}%`}`).join(' + ')}</span>
+              <span><strong>Subject score so far:</strong> {sofar == null ? '—' : `${Math.round(sofar)}%`}{sofar != null && done.length < comps.length ? ` (from ${done.length} of ${comps.length} components)` : ''}</span>
+            </div>
+          );
+        })()}
         {comps.map((c) => {
           const d = data[c.id];
           const a = adding[c.id] || { label: '', score: '' };
@@ -252,15 +268,17 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
             <div key={c.id} className="rounded-xl border p-3 mb-2" style={{ borderColor: 'var(--line)' }}>
               <div className="flex items-center justify-between">
                 <strong className="text-sm text-ink">{c.name}</strong>
-                <span className="text-xs" style={{ color: 'var(--muted)' }}>
-                  /{c.maxScore} · {c.entryMode}{c.entryMode === 'best' ? ` ${c.bestN}` : ''}{d?.computedPct != null ? ` · ${Math.round(d.computedPct)}%` : ''}
+                <span className="text-xs text-right" style={{ color: 'var(--muted)' }}>
+                  <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>{subject.weightMode === 'points' ? `${c.weight} pts` : `${c.weight}% of subject`}</span>{' '}
+                  each entry out of <strong className="text-ink">{c.maxScore ?? 100}</strong> · {c.entryMode === 'best' ? `best ${c.bestN}` : c.entryMode === 'sum' ? 'sum of entries' : c.entryMode === 'latest' ? 'latest entry' : 'average of entries'}
+                  {d?.computedPct != null && <> · <strong style={{ color: '#1a7f4b' }}>{Math.round(d.computedPct)}%</strong></>}
                 </span>
               </div>
               <div className="grid gap-1 mt-2">
                 {(d?.items || []).map((it) => (
                   <div key={it.id} className="flex items-center gap-2 text-xs">
                     <span className="flex-1">{it.label || 'entry'}</span>
-                    <span className="font-bold">{it.score}/{c.maxScore}</span>
+                    <span className="font-bold">{it.score}/{c.maxScore ?? 100}</span>
                     <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
                   </div>
                 ))}
@@ -268,7 +286,7 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
               </div>
               <div className="flex items-end gap-2 mt-2">
                 <input className={inp} style={{ ...st, width: 120 }} placeholder="Label (e.g. Quiz 1)" value={a.label} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, label: e.target.value } }))} />
-                <input type="number" min="0" className={inp} style={{ ...st, width: 90 }} placeholder={`/${c.maxScore}`} value={a.score} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, score: e.target.value } }))} />
+                <input type="number" min="0" max={c.maxScore ?? 100} className={inp} style={{ ...st, width: 90 }} placeholder={`out of ${c.maxScore ?? 100}`} value={a.score} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, score: e.target.value } }))} />
                 <button onClick={() => addEntry(c.id)} className="pill-btn pill-btn-primary text-xs">+ Add entry</button>
               </div>
             </div>
