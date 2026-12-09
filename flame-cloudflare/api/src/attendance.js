@@ -677,6 +677,50 @@ export function registerAttendance(app) {
   });
 
   // ── Report drill-down: all | country | school | class | student ──
+  // Short attendance brief for one student (used in the grade breakdown so the
+  // teacher sees attendance while grading). Optional semester bounds the dates;
+  // optional subject adds a per-subject line (per-period attendance).
+  app.get('/api/attendance/student-brief', requireAuth(), async (c) => {
+    const studentId = c.req.query('studentId');
+    if (!studentId) return c.json({ error: 'studentId required' }, 400);
+    const st = await one(c.env.DB, 'SELECT s.id, s.classId, cl.schoolId FROM Student s JOIN ClassLevel cl ON cl.id = s.classId WHERE s.id = ?', [studentId]);
+    if (!st) return c.json({ error: 'Not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, st.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    let from = null; let to = null; let semesterName = null;
+    const semesterId = c.req.query('semesterId');
+    if (semesterId) {
+      const sem = await one(c.env.DB, 'SELECT name, startDate, endDate FROM Semester WHERE id = ?', [semesterId]);
+      if (sem) { from = sem.startDate || null; to = sem.endDate || null; semesterName = sem.name; }
+    }
+    const where = ['ar.studentId = ?']; const params = [studentId];
+    if (from) { where.push('ss.sessionDate >= ?'); params.push(from); }
+    if (to) { where.push('ss.sessionDate <= ?'); params.push(to); }
+    const W = where.join(' AND ');
+    const count = (extra = '', p = []) => one(c.env.DB,
+      `SELECT COUNT(*) AS total,
+              SUM(CASE WHEN ar.status = 'present' THEN 1 ELSE 0 END) AS present,
+              SUM(CASE WHEN ar.status = 'absent' THEN 1 ELSE 0 END) AS absent,
+              SUM(CASE WHEN ar.status = 'late' THEN 1 ELSE 0 END) AS late,
+              SUM(CASE WHEN ar.status = 'excused' THEN 1 ELSE 0 END) AS excused
+         FROM AttendanceRecord ar JOIN AttendanceSession ss ON ss.id = ar.sessionId
+        WHERE ${W}${extra}`, [...params, ...p]);
+    const subject = String(c.req.query('subject') || '').trim();
+    const [overall, bySubject, recent] = await Promise.all([
+      count(),
+      subject ? count(' AND LOWER(TRIM(ss.subject)) = LOWER(?)', [subject]) : Promise.resolve(null),
+      all(c.env.DB,
+        `SELECT ss.sessionDate AS date, ss.period, ss.subject, ar.status, ar.reason, ar.reasonText
+           FROM AttendanceRecord ar JOIN AttendanceSession ss ON ss.id = ar.sessionId
+          WHERE ${W} AND ar.status <> 'present' ORDER BY ss.sessionDate DESC, ss.period DESC LIMIT 5`, params),
+    ]);
+    const norm = (x) => (x && x.total ? {
+      total: x.total, present: x.present || 0, absent: x.absent || 0, late: x.late || 0, excused: x.excused || 0,
+      rate: Math.round((((x.present || 0) + (x.late || 0)) / x.total) * 100),
+    } : null);
+    return c.json({ semesterName, from, to, overall: norm(overall), subject: subject ? { name: subject, ...(norm(bySubject) || {}) } : null, recent });
+  });
+
   app.get('/api/attendance/report', requireAuth(), async (c) => {
     const user = c.get('user');
     if (!hasAny(rolesOf(user), CAN_VIEW_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);

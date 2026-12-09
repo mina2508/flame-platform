@@ -225,6 +225,11 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
     } catch { /* ignore */ }
   }
   useEffect(() => { comps.forEach((c) => loadComp(c.id)); /* eslint-disable-next-line */ }, []);
+  const [att, setAtt] = useState(undefined);
+  useEffect(() => {
+    api.get('/attendance/student-brief', { params: { studentId: student.studentId, semesterId, subject: subject.name } })
+      .then((r) => setAtt(r.data)).catch(() => setAtt(null));
+  }, [student.studentId, semesterId, subject.name]);
 
   async function addEntry(componentId) {
     const a = adding[componentId] || {};
@@ -247,6 +252,7 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
           <h3 className="font-serif text-ink text-lg">{student.fullName} · {subject.name}</h3>
           <button onClick={onClose} className="pill-btn text-sm">Done</button>
         </div>
+        <AttendanceBrief att={att} />
         {comps.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>No components defined for this subject.</p>}
         {comps.length > 0 && (() => {
           const pts = subject.weightMode === 'points';
@@ -293,6 +299,36 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
           );
         })}
       </div>
+    </div>
+  );
+}
+
+
+// Attendance brief shown while grading: overall + this subject, recent misses.
+function AttendanceBrief({ att }) {
+  if (att === undefined) return <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>Loading attendance…</p>;
+  if (!att || !att.overall) {
+    return <p className="text-xs mb-3 rounded-xl px-3 py-2" style={{ background: '#faf7f3', border: '1px solid var(--line)', color: 'var(--muted)' }}>🧮 No attendance recorded{att?.semesterName ? ` this ${att.semesterName}` : ''} yet.</p>;
+  }
+  const o = att.overall;
+  const color = o.rate >= 90 ? '#1a7f4b' : o.rate >= 75 ? '#9a5a00' : '#b4231e';
+  const bg = o.rate >= 90 ? '#e8f4ec' : o.rate >= 75 ? '#fff3e0' : '#fdeee6';
+  const sub = att.subject && att.subject.total ? att.subject : null;
+  const DAY = (d) => { try { return new Date(`${d}T00:00:00`).toLocaleDateString(undefined, { day: '2-digit', month: 'short' }); } catch { return d; } };
+  return (
+    <div className="rounded-xl px-3 py-2 mb-3 text-xs" style={{ background: bg, border: `1px solid ${color}33` }}>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <strong style={{ color }}>🧮 Attendance {o.rate}%</strong>
+        <span>{o.present} present · {o.absent} absent · {o.late} late · {o.excused} excused <span style={{ color: 'var(--muted)' }}>(of {o.total}{att.semesterName ? `, ${att.semesterName}` : ''})</span></span>
+        {sub && <span><strong>{sub.name}:</strong> {sub.rate}% · {sub.absent} absent of {sub.total}</span>}
+      </div>
+      {(att.recent || []).length > 0 && (
+        <div className="mt-1" style={{ color: 'var(--muted)' }}>
+          Recent: {att.recent.map((r, i) => (
+            <span key={i}>{i ? ' · ' : ''}{DAY(r.date)}{r.period ? ` P${r.period}` : ''} {r.status}{r.reasonText || r.reason ? ` (${r.reasonText || r.reason})` : ''}</span>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

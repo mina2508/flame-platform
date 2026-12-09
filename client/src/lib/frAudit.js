@@ -1,6 +1,7 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Loading attendance…": "Chargement des présences…",
   "Comment (optional)": "Commentaire (facultatif)",
   "Full grade:": "Note complète :",
   "Subject score so far:": "Note de la matière jusqu'ici :",
@@ -904,6 +905,9 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["🧮 Attendance {}%", "🧮 Présence {} %"],
+  ["{} present · {} absent · {} late · {} excused", "{} présent · {} absent · {} retard · {} excusé"],
+  ["🧮 No attendance recorded{} yet.", "🧮 Aucune présence enregistrée{} pour l'instant."],
   ["{}% of subject", "{} % de la matière"],
   ["out of {}", "sur {}"],
   ["Score must be between 0 and {}.", "La note doit être entre 0 et {}."],
