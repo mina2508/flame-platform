@@ -1,5 +1,6 @@
 import { useEffect, useState, lazy, Suspense, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import BeforeJoining from './detail/BeforeJoining.jsx';
 import PastJoinNotice from '../components/ui/PastJoinNotice.jsx';
 import { todayLocal } from '../lib/today.js';
 import { api, cachedGet, fileUrl, emitDataChanged } from '../api/client.js';
@@ -279,6 +280,7 @@ function StudentView({ d: d0, canEdit }) {
         ]} />
         {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Parent contact details are hidden for your role.</p>}
       </div>
+      <BeforeJoining key={`bj-${histKey}`} studentId={d.id} studentName={d.fullName} />
       <SemesterHistory key={histKey} studentId={d.id} canEdit={canEdit} />
       <StudentMakeups studentId={d.id} />
       <AcademicHistory studentId={d.id} />
@@ -333,7 +335,7 @@ function SemesterHistory({ studentId, canEdit }) {
             <p className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>{y.name}</p>
             {y.history && <span className="badge" style={{ background: '#f3eefb', color: '#5b3a99' }}>📜 Past year</span>}
             {y.notJoined ? (
-              <span className="text-xs" style={{ color: 'var(--muted)' }}>Not at the school yet (joined {h.joinedDate})</span>
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>{`Before joining (joined ${h.joinedDate}) — nothing required for this year. Use 🎒 Before joining above for any earlier history.`}</span>
             ) : y.classEditable && canEdit ? (
               <span className="text-xs flex items-center gap-1">
                 <span style={{ color: 'var(--muted)' }}>Class that year:</span>
