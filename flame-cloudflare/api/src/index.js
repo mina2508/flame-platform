@@ -1,5 +1,6 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
+import { registerBackground } from './background.js';
 import { all, one, run, insert, update, del, uuid, nowIso, b, bools, boolsAll, allIn, chunk } from './db.js';
 import { PERSON_COLUMNS, coercePerson } from './person.js';
 import { requireAuth, requireRole, verifyJwt } from './auth.js';
@@ -1681,6 +1682,7 @@ registerAcademics(app);
 registerPromotions(app);
 // Personal "My …" views for teacher/principal/priest/resident (read-only)
 registerMy(app);
+registerBackground(app);
 registerPromotionV2(app);
 // R2 uploads + file serving
 registerUploads(app);
