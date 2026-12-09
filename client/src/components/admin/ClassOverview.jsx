@@ -55,13 +55,27 @@ export default function ClassOverview() {
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
 
+  const [ready, setReady] = useState(false);
+  // Default: the first country (in the list order) that has a school, with
+  // its first school selected.
   useEffect(() => {
-    cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => setCountries([]));
+    Promise.all([
+      cachedGet('/countries').catch(() => []),
+      api.get('/schools', { params: { kind: 'school', paged: 0 } }).then((r) => (Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => []),
+    ]).then(([c, allSchools]) => {
+      const list = Array.isArray(c) ? c : [];
+      setCountries(list);
+      const withSchools = new Set(allSchools.map((x) => x.countryId).filter(Boolean));
+      const first = list.find((x) => withSchools.has(x.id)) || list[0];
+      setCountryId(first?.id || '');
+      setReady(true);
+    });
   }, []);
   const [classes, setClasses] = useState(null);
   const [open, setOpen] = useState({});
 
   useEffect(() => {
+    if (!ready) return;
     const params = { kind: 'school', paged: 0 };
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
@@ -69,7 +83,7 @@ export default function ClassOverview() {
       setSchools(items);
       setSchoolId(items[0]?.id || '');
     }).catch(() => { setSchools([]); setSchoolId(''); });
-  }, [countryId]);
+  }, [countryId, ready]);
 
   useEffect(() => {
     if (!schoolId) { setClasses(null); return; }
