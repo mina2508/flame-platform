@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 
 // Shared building blocks for every admin list, matching the Schools screen:
 //   <ListHeader>   title line + the "+ Add" button on the right
@@ -88,11 +89,34 @@ export function FilterPill({ icon, label, items = [], value, onChange, allLabel,
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const ref = useRef(null);
+  const pop = useRef(null);
+  const [pos, setPos] = useState(null);
   useEffect(() => {
     if (!open) return;
-    const close = (e) => { if (ref.current && !ref.current.contains(e.target)) setOpen(false); };
+    const close = (e) => {
+      if (ref.current?.contains(e.target) || pop.current?.contains(e.target)) return;
+      setOpen(false);
+    };
     document.addEventListener('mousedown', close);
     return () => document.removeEventListener('mousedown', close);
+  }, [open]);
+  // The list is drawn on document.body (portal) so cards below — or a parent
+  // with overflow/transform — can never cover or clip it.
+  useLayoutEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = ref.current?.getBoundingClientRect();
+      if (!r) return;
+      const width = Math.max(260, r.width);
+      const left = Math.max(8, Math.min(r.left, window.innerWidth - width - 8));
+      const below = window.innerHeight - r.bottom;
+      const up = below < 320 && r.top > below;
+      setPos({ left, width, top: up ? undefined : r.bottom + 8, bottom: up ? window.innerHeight - r.top + 8 : undefined });
+    };
+    place();
+    window.addEventListener('scroll', place, true);
+    window.addEventListener('resize', place);
+    return () => { window.removeEventListener('scroll', place, true); window.removeEventListener('resize', place); };
   }, [open]);
 
   const selected = items.find((c) => c.id === value) || null;
@@ -113,8 +137,8 @@ export function FilterPill({ icon, label, items = [], value, onChange, allLabel,
         <span style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected ? selected.name : (allLabel || emptyLabel)}</span>
         <span style={{ fontSize: '.7em', opacity: .7 }}>▾</span>
       </button>
-      {open && (
-        <div className="absolute z-30" style={{ top: 'calc(100% + 8px)', left: 0, minWidth: 260, background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.2)', overflow: 'hidden' }}>
+      {open && pos && createPortal(
+        <div ref={pop} style={{ position: 'fixed', zIndex: 2000, top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: pos.width, maxWidth: 'calc(100vw - 16px)', background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.2)', overflow: 'hidden' }}>
           <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--line)', background: '#faf7f3' }}>
             <span>🔍</span>
             <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} className="flex-1 text-sm" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
@@ -136,7 +160,7 @@ export function FilterPill({ icon, label, items = [], value, onChange, allLabel,
             {!list.length && <div className="text-sm text-center" style={{ color: 'var(--muted)', padding: 16 }}>No match</div>}
           </div>
         </div>
-      )}
+      , document.body)}
     </div>
   );
 }

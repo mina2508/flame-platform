@@ -1,6 +1,8 @@
 // School → Reports → Missing Grades: for one semester, every class → subject →
 // student whose grade is not entered yet (component subjects list the missing
 // components). Reached from the "Finalize semester" check too (?semester=…).
+// Grades only count as MISSING once the semester has ended; while it is still
+// running the same list is shown as neutral "not entered yet" progress.
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { CountrySelect, FilterPill } from './EntityList.jsx';
@@ -27,9 +29,13 @@ export default function MissingGrades() {
     }).catch(() => setSchools([]));
   }, [countryId]);
   // Deep link: preselect the semester passed in the URL once the list loads.
+  // Otherwise prefer the latest semester that has ENDED but isn't finalized —
+  // that's where grades are really missing.
   useEffect(() => {
     const want = qs.get('semester');
-    if (want && semesters.some((s) => s.id === want)) setSemesterId(want);
+    if (want && semesters.some((s) => s.id === want)) { setSemesterId(want); return; }
+    const ended = semesters.filter((s) => s.status === 'ended').sort((a, b) => String(b.endDate).localeCompare(String(a.endDate)))[0];
+    if (ended) setSemesterId(ended.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [semesters]);
 
@@ -38,6 +44,11 @@ export default function MissingGrades() {
     if (!semesterId) return;
     api.get(`/semesters/${semesterId}/missing-grades`).then((r) => setData(r.data)).catch((e) => setErr(e?.response?.data?.error || 'Could not load.'));
   }, [semesterId]);
+
+  // Running (or upcoming) semester → nothing is "missing" yet.
+  const running = !!semester && (semester.status === 'current' || semester.status === 'upcoming');
+  const tone = running ? { bg: '#eef4fb', fg: '#1d5fa8' } : { bg: '#fff3e0', fg: '#9a5a00' };
+  const word = running ? 'to enter' : 'missing';
 
   return (
     <div className="space-y-4">
@@ -48,7 +59,7 @@ export default function MissingGrades() {
           <SemesterPill semesters={semesters} value={semesterId} onChange={setSemesterId} />
         </div>
         <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
-          Grades not entered yet for the chosen semester. A semester can only be finalized when nothing is missing (an admin can override).
+          Grades count as missing only after a semester ends — while it is running this shows what is still to be entered. A semester can only be finalized when nothing is missing (an admin can override).
           {semester && ` ${semester.yearName} · ${semester.name}: ${semesterRange(semester)}.`}
         </p>
       </div>
@@ -64,21 +75,22 @@ export default function MissingGrades() {
           </div>
         ) : (
           <>
-            <div className="glass-card p-4 fade-up flex items-center gap-3 flex-wrap" style={{ borderRadius: 18, background: '#fff3e0', color: '#9a5a00' }}>
-              <strong>⚠ {data.total} grade(s) missing</strong>
-              <span className="text-sm">in {data.classes.length} class(es) — {data.semester.yearName} · {data.semester.name}</span>
+            <div className="glass-card p-4 fade-up flex items-center gap-3 flex-wrap" style={{ borderRadius: 18, background: tone.bg, color: tone.fg }}>
+              <strong>{running ? `🕒 ${data.total} grade(s) not entered yet` : `⚠ ${data.total} grade(s) missing`}</strong>
+              <span className="text-sm">{`in ${data.classes.length} class(es) — ${data.semester.yearName} · ${data.semester.name}`}</span>
+              {running && <span className="text-xs w-full">{`The semester is still running (ends ${semester.endDate}) — this is progress, not a problem. Anything still empty after that date becomes missing.`}</span>}
               <a href="/admin?tab=marks" className="pill-btn text-xs ml-auto">✏️ Open Grade Entry</a>
             </div>
             {data.classes.map((cl) => (
               <div key={cl.classId} className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-                <h3 className="font-serif text-ink text-lg mb-2">{cl.className} <span className="text-sm" style={{ color: 'var(--muted)' }}>({cl.subjects.reduce((n, s) => n + s.students.length, 0)} missing)</span></h3>
+                <h3 className="font-serif text-ink text-lg mb-2">{cl.className} <span className="text-sm" style={{ color: 'var(--muted)' }}>{`(${cl.subjects.reduce((n, s) => n + s.students.length, 0)} ${word})`}</span></h3>
                 <div className="grid gap-2">
                   {cl.subjects.map((su) => (
                     <div key={su.classSubjectId} className="rounded-xl border p-3 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
                       <div className="flex items-center gap-2 flex-wrap mb-1.5">
                         <strong className="text-ink">{su.subject}</strong>
                         <span className="text-xs" style={{ color: su.teacherName ? 'var(--muted)' : '#9a5a00' }}>👩‍🏫 {su.teacherName || 'no teacher assigned'}</span>
-                        <span className="badge ml-auto" style={{ background: '#fff3e0', color: '#9a5a00' }}>{su.students.length} missing</span>
+                        <span className="badge ml-auto" style={{ background: tone.bg, color: tone.fg }}>{`${su.students.length} ${word}`}</span>
                       </div>
                       <div className="flex flex-wrap gap-1.5">
                         {su.students.map((st) => (
