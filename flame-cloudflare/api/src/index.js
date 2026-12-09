@@ -218,7 +218,7 @@ app.get('/api/schools/:id/students', async (c) => {
   if (q) { where.push('st.fullName LIKE ?'); params.push(`%${q.replace(/[%_]/g, '')}%`); }
   const W = where.join(' AND ');
   const [items, tot, classes] = await Promise.all([
-    all(c.env.DB, `SELECT st.id, st.fullName, st.classId, cl.name AS className FROM Student st JOIN ClassLevel cl ON cl.id = st.classId
+    all(c.env.DB, `SELECT st.id, st.fullName, st.classId, cl.name AS className, COALESCE(NULLIF(st.enrolledDate, ''), substr(st.createdAt, 1, 10)) AS joinedDate FROM Student st JOIN ClassLevel cl ON cl.id = st.classId
                     WHERE ${W} ORDER BY st.fullName COLLATE NOCASE ASC LIMIT ? OFFSET ?`, [...params, limit, offset]),
     one(c.env.DB, `SELECT COUNT(*) AS n FROM Student st JOIN ClassLevel cl ON cl.id = st.classId WHERE ${W}`, params),
     offset === 0
@@ -927,7 +927,7 @@ app.get('/api/students', async (c) => {
   // student id came back empty. Aliasing each column avoids the collision.
   // The ClassLevel (cl) and School (sc) rows are folded into this base JOIN
   // with prefixed aliases, so no per-row classLevel/school lookups are needed.
-  const rows = await all(c.env.DB, `SELECT s.id AS id, s.fullName AS fullName, s.birthday AS birthday, s.phone AS phone, s.fatherName AS fatherName, s.fatherContact AS fatherContact, s.motherName AS motherName, s.motherContact AS motherContact, s.classId AS classId, s.createdAt AS createdAt, cl.id AS cl_id, cl.name AS cl_name, cl.stage AS cl_stage, cl."order" AS cl_order, cl.active AS cl_active, cl.schoolId AS cl_schoolId, cl.teacherId AS cl_teacherId, cl.levelId AS cl_levelId, cl.timeSlot AS cl_timeSlot, cl.schedule AS cl_schedule, cl.level AS cl_level, cl.createdAt AS cl_createdAt, sc.id AS sc_id, sc.name AS sc_name, sc.city AS sc_city, sc.address AS sc_address, sc.phone AS sc_phone, sc.email AS sc_email, sc.country AS sc_country, sc.countryId AS sc_countryId, sc.region AS sc_region, sc.workingDays AS sc_workingDays, sc.latitude AS sc_latitude, sc.longitude AS sc_longitude, sc.active AS sc_active, sc.kind AS sc_kind, sc.gradeScaleMax AS sc_gradeScaleMax, sc.gradePassMark AS sc_gradePassMark, sc.createdAt AS sc_createdAt${joins}${where} ORDER BY s.fullName ASC${limitSql}`, params);
+  const rows = await all(c.env.DB, `SELECT s.id AS id, s.fullName AS fullName, s.birthday AS birthday, s.phone AS phone, s.fatherName AS fatherName, s.fatherContact AS fatherContact, s.motherName AS motherName, s.motherContact AS motherContact, s.classId AS classId, s.createdAt AS createdAt, s.enrolledDate AS enrolledDate, cl.id AS cl_id, cl.name AS cl_name, cl.stage AS cl_stage, cl."order" AS cl_order, cl.active AS cl_active, cl.schoolId AS cl_schoolId, cl.teacherId AS cl_teacherId, cl.levelId AS cl_levelId, cl.timeSlot AS cl_timeSlot, cl.schedule AS cl_schedule, cl.level AS cl_level, cl.createdAt AS cl_createdAt, sc.id AS sc_id, sc.name AS sc_name, sc.city AS sc_city, sc.address AS sc_address, sc.phone AS sc_phone, sc.email AS sc_email, sc.country AS sc_country, sc.countryId AS sc_countryId, sc.region AS sc_region, sc.workingDays AS sc_workingDays, sc.latitude AS sc_latitude, sc.longitude AS sc_longitude, sc.active AS sc_active, sc.kind AS sc_kind, sc.gradeScaleMax AS sc_gradeScaleMax, sc.gradePassMark AS sc_gradePassMark, sc.createdAt AS sc_createdAt${joins}${where} ORDER BY s.fullName ASC${limitSql}`, params);
   const items = rows.map((r) => {
     const classLevel = r.cl_id == null ? null : {
       id: r.cl_id, name: r.cl_name, stage: r.cl_stage, order: r.cl_order, active: r.cl_active,
@@ -947,6 +947,7 @@ app.get('/api/students', async (c) => {
       id: r.id, fullName: r.fullName, birthday: r.birthday, phone: r.phone,
       fatherName: r.fatherName, fatherContact: r.fatherContact, motherName: r.motherName,
       motherContact: r.motherContact, classId: r.classId, createdAt: r.createdAt, classLevel,
+      enrolledDate: r.enrolledDate || (r.createdAt ? String(r.createdAt).slice(0, 10) : null),
     };
   });
   return c.json(pg ? { items, total: pg.total, page: pg.page, perPage: pg.perPage } : items);
@@ -955,7 +956,17 @@ function coerceStudent(d) {
   if (!d.classId) { const e = new Error('Student must be linked to a class (school)'); e.status = 400; throw e; }
   const o = { ...d };
   if (o.birthday) { if (new Date(o.birthday).getTime() > Date.now()) { const e = new Error('Birthday cannot be in the future'); e.status = 400; throw e; } o.birthday = dt(o.birthday); }
+  // Joining date: when the student joined (defaults to today). Attendance and
+  // grades only count them from this date; past years only ask for history
+  // from students who had joined by then.
+  o.enrolledDate = joiningDate(o.enrolledDate) || new Date().toISOString().slice(0, 10);
   return o;
+}
+function joiningDate(v) {
+  if (v == null || v === '') return null;
+  const s = String(v).slice(0, 10);
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(s)) { const e = new Error('Joining date must be a date (YYYY-MM-DD)'); e.status = 400; throw e; }
+  return s;
 }
 app.post('/api/students', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', nb.classId) }); if (deny) return deny; }
@@ -969,6 +980,7 @@ app.patch('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), 
   { const sid = await schoolOf(c.env, 'student', c.req.param('id')); if (sid) { const deny = await denyWrite(c, { schoolId: sid }); if (deny) return deny; } const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.classId) { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', nb.classId) }); if (deny) return deny; } }
   try {
     const id = c.req.param('id'); const o = { ...(await c.req.json()) };
+    if ('enrolledDate' in o) o.enrolledDate = joiningDate(o.enrolledDate) || new Date().toISOString().slice(0, 10);
     if (o.birthday) { if (new Date(o.birthday).getTime() > Date.now()) { const e = new Error('Birthday cannot be in the future'); e.status = 400; throw e; } o.birthday = dt(o.birthday); }
     await update(c.env.DB, 'Student', id, o);
     return c.json(await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [id]));
@@ -1193,7 +1205,7 @@ crud('classes', 'ClassLevel', { order: 'order', boolCols: ['active'] });
 async function eligibleTeachersForSchool(env, school) {
   if (!school) return [];
   const rows = await all(env.DB,
-    `SELECT id, fullName, position FROM Person
+    `SELECT id, fullName, position, joinDate FROM Person
        WHERE (position IN ('Teacher','Worker') AND schoolId = ?)
           OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?)
           OR (position IN ('Priest','Resident') AND priestCountryId = ?)

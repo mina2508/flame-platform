@@ -7,6 +7,7 @@
 // one score per month column (Oct, Nov, ...), with class/teacher/center averages.
 // ─────────────────────────────────────────────────────────────────────────
 import { all, one, insert, update, uuid, nowIso } from './db.js';
+import { JOINED_SQL } from './roster.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
 import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE } from './permissions.js';
@@ -111,7 +112,7 @@ export function registerGrades(app) {
     const { scaleMax, passMark } = await scaleFor(c.env, cls);
 
     const learners = await all(c.env.DB,
-      'SELECT id AS studentId, fullName, gender FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+      `SELECT id AS studentId, fullName, gender FROM Student WHERE classId = ? AND ${JOINED_SQL('Student')} <= ? ORDER BY fullName ASC`, [classId, `${period}-31`]);
     const grades = await all(c.env.DB,
       'SELECT studentId, score, passed FROM MonthlyGrade WHERE classId = ? AND period = ?', [classId, period]);
     const byStudent = Object.fromEntries(grades.map((g) => [g.studentId, g]));

@@ -1,5 +1,6 @@
 import { useEffect, useState, lazy, Suspense, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import { todayLocal } from '../lib/today.js';
 import { api, cachedGet, fileUrl, emitDataChanged } from '../api/client.js';
 import { validatePhone, dialCodeOf } from '../lib/validate.js';
 import CourseTeacherPicker, { needsTeacherChoice } from '../components/admin/CourseTeacherPicker.jsx';
@@ -79,8 +80,8 @@ export default function DetailPage({ type }) {
       <BackButton onClick={() => navigate(-1)} />
 
       <Suspense fallback={<Center><Spinner /></Center>}>
-        {type === 'person' && <PersonView d={data} />}
-        {type === 'student' && <StudentView d={data} />}
+        {type === 'person' && <PersonView d={data} canEdit={['admin', 'resident', 'priest'].some((r) => hasRole(roles, r))} />}
+        {type === 'student' && <StudentView d={data} canEdit={['admin', 'resident', 'priest'].some((r) => hasRole(roles, r))} />}
         {type === 'school' && <SchoolView d={data} reload={reload} />}
         {type === 'country' && <CountryView d={data} reload={reload} />}
         {type === 'class' && <ClassView d={data} />}
@@ -145,7 +146,9 @@ function MissionView({ d }) {
   );
 }
 
-function PersonView({ d }) {
+function PersonView({ d: d0, canEdit }) {
+  const [d, setD] = useState(d0);
+  useEffect(() => { setD(d0); }, [d0]);
   const base = d.isPriest ? 'Priest' : (d.position || 'Person');
   const teachesToo = d.isTeacher && base !== 'Teacher';
   const principalToo = d.isPrincipal && base !== 'Principal';
@@ -177,6 +180,7 @@ function PersonView({ d }) {
           ['Also assigned as', d.assignedRole && d.assignedRole !== d.position && d.assignedRole !== 'Principal' ? d.assignedRole : null],
           ['Form flags', (d.teacherFlags || []).length ? d.teacherFlags.join(', ') : null],
           ['Birthday', d.birthdate ? String(d.birthdate).slice(0, 10) : null],
+          ['Joined our school', (d.joinDate || canEdit) ? <JoinedDate key={d.id} value={d.joinDate ? String(d.joinDate).slice(0, 10) : ''} canEdit={canEdit} save={(v) => api.patch(`/people/${d.id}`, { joinDate: v })} onSaved={(v) => setD({ ...d, joinDate: v })} /> : null],
           ['Contact', d.contact],
           ['Email', d.email],
         ]} />
@@ -224,7 +228,38 @@ function PersonView({ d }) {
   );
 }
 
-function StudentView({ d }) {
+// Joining date with an inline editor (staff who can edit). `save(v)` persists it.
+function JoinedDate({ value, canEdit, save, onSaved }) {
+  const [editing, setEditing] = useState(false);
+  const [v, setV] = useState(value || '');
+  const [busy, setBusy] = useState(false);
+  if (!editing) {
+    if (!value && !canEdit) return null;
+    return (
+      <span>{value || '—'}
+        {canEdit && <button type="button" onClick={() => { setV(value || ''); setEditing(true); }} className="ml-2 text-xs font-bold" style={{ color: 'var(--sky)', background: 'none', border: 'none', cursor: 'pointer' }}>{value ? '✎ Change' : '+ Set'}</button>}
+      </span>
+    );
+  }
+  async function doSave() {
+    if (!v) return;
+    setBusy(true);
+    try { await save(v); toast.success('Joining date saved'); setEditing(false); onSaved(v); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not save.'); } finally { setBusy(false); }
+  }
+  return (
+    <span className="inline-flex items-center gap-1.5 flex-wrap">
+      <input type="date" value={v} onChange={(e) => setV(e.target.value)} className="rounded-lg border px-2 py-1 text-sm" style={{ borderColor: 'var(--line)' }} />
+      <button type="button" onClick={doSave} disabled={busy || !v} className="pill-btn pill-btn-primary text-xs">{busy ? 'Saving…' : 'Save'}</button>
+      <button type="button" onClick={() => setEditing(false)} className="pill-btn text-xs">Cancel</button>
+    </span>
+  );
+}
+
+function StudentView({ d: d0, canEdit }) {
+  const [d, setD] = useState(d0);
+  const [histKey, setHistKey] = useState(0);
+  useEffect(() => { setD(d0); }, [d0]);
   return (
     <div className="space-y-4">
       <div className="glass-card p-6 fade-up" style={{ borderRadius: 20 }}>
@@ -235,6 +270,7 @@ function StudentView({ d }) {
           ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
           ['Country', d.country ? <EntityLink to={`/country/${d.country.id}`} label={d.country.name} /> : null],
           ['Birthday', d.birthday],
+          ['Joined', <JoinedDate key={d.id} value={d.joinedDate} canEdit={canEdit} save={(v) => api.patch(`/students/${d.id}`, { enrolledDate: v })} onSaved={(v) => { setD({ ...d, joinedDate: v }); setHistKey((k) => k + 1); }} />],
           ['Father', d.fatherName],
           ['Father contact', d.fatherContact],
           ['Mother', d.motherName],
@@ -242,7 +278,7 @@ function StudentView({ d }) {
         ]} />
         {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Parent contact details are hidden for your role.</p>}
       </div>
-      <SemesterHistory studentId={d.id} />
+      <SemesterHistory key={histKey} studentId={d.id} canEdit={canEdit} />
       <StudentMakeups studentId={d.id} />
       <AcademicHistory studentId={d.id} />
     </div>
@@ -265,17 +301,24 @@ function StudentMakeups({ studentId }) {
 
 // Schools: the student's history semester by semester — dates/status,
 // attendance, grades per subject and the class timetable of that semester.
-function SemesterHistory({ studentId }) {
+function SemesterHistory({ studentId, canEdit }) {
   const [h, setH] = useState(null);
   const [open, setOpen] = useState({});
+  const [reload, setReload] = useState(0);
+  async function setYearClass(y, classId) {
+    try {
+      await api.post('/history/student-class', { studentId, schoolYearId: y.id, classId: classId || null });
+      toast.success('Class for that year saved'); setReload((n) => n + 1);
+    } catch (e) { toast.error(e?.response?.data?.error || 'Could not save.'); }
+  }
   useEffect(() => {
     if (!studentId) return;
-    api.get(`/details/student/${studentId}/history`).then((r) => {
+    api.get(`/details/student/${studentId}/history`, { params: { _: reload } }).then((r) => {
       setH(r.data);
       const cur = (r.data?.years || []).flatMap((y) => y.semesters).find((s) => s.status === 'current');
       if (cur) setOpen({ [cur.id]: true });
     }).catch(() => setH(null));
-  }, [studentId]);
+  }, [studentId, reload]);
   if (!h || !h.applicable) return null;
   const STATUS = { current: ['● Current', '#e8f4ec', '#1a7f4b'], upcoming: ['Upcoming', '#eef3f7', 'var(--ink)'], ended: ['Ended', '#fff3e0', '#9a5a00'], finalized: ['🔒 Finalized', '#f1f1f1', '#555'], undated: ['No dates', '#fdeee6', '#b4231e'] };
   return (
@@ -285,7 +328,21 @@ function SemesterHistory({ studentId }) {
       {(h.years || []).length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>No school years / semesters set up for this school yet.</p>}
       {(h.years || []).map((y) => (
         <div key={y.id} className="mb-3">
-          <p className="text-xs font-black uppercase mb-1.5" style={{ color: 'var(--muted)' }}>{y.name}</p>
+          <div className="flex items-center gap-2 flex-wrap mb-1.5">
+            <p className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>{y.name}</p>
+            {y.history && <span className="badge" style={{ background: '#f3eefb', color: '#5b3a99' }}>📜 Past year</span>}
+            {y.notJoined ? (
+              <span className="text-xs" style={{ color: 'var(--muted)' }}>Not at the school yet (joined {h.joinedDate})</span>
+            ) : y.classEditable && canEdit ? (
+              <span className="text-xs flex items-center gap-1">
+                <span style={{ color: 'var(--muted)' }}>Class that year:</span>
+                <select value={y.classId || ''} onChange={(e) => setYearClass(y, e.target.value)} className="rounded-lg border px-1.5 py-0.5 text-xs" style={{ borderColor: 'var(--line)' }} title="By default: the level below the current class">
+                  <option value="">— not at the school —</option>
+                  {(h.classes || []).map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+                </select>
+              </span>
+            ) : y.className ? <span className="text-xs" style={{ color: 'var(--muted)' }}>Class: <strong>{y.className}</strong></span> : null}
+          </div>
           <div className="grid gap-2">
             {y.semesters.map((sm) => {
               const [label, bg, fg] = STATUS[sm.status] || STATUS.undated;
@@ -298,6 +355,8 @@ function SemesterHistory({ studentId }) {
                     <strong className="text-ink">{sm.name}</strong>
                     <span className="text-xs" style={{ color: 'var(--muted)' }}>{sm.startDate ? `${sm.startDate} → ${sm.endDate}` : 'no dates'}</span>
                     <span className="badge" style={{ background: bg, color: fg }}>{label}</span>
+                    {sm.beforeJoining && <span className="badge" style={{ background: '#f1f1f1', color: '#777' }}>Before joining</span>}
+                    {sm.missingHistory && <span className="badge" style={{ background: '#fff3e0', color: '#9a5a00' }}>⚠️ Missing history</span>}
                     <span className="ml-auto flex gap-2 text-xs">
                       <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>🧮 {a ? `${a.rate ?? '—'}%` : 'no attendance'}</span>
                       <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>📊 {sm.average != null ? `avg ${sm.average}%` : 'no grades'}</span>
@@ -326,7 +385,7 @@ function SemesterHistory({ studentId }) {
                       <div>
                         <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Timetable</p>
                         {sm.timetable
-                          ? <a href={`/class/${sm.timetable.classId}?semester=${sm.id}`} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>{h.currentClassName || 'Class'} — {sm.timetable.periods} periods / week ↗</a>
+                          ? <a href={`/class/${sm.timetable.classId}?semester=${sm.id}`} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>{sm.className || h.currentClassName || 'Class'} — {sm.timetable.periods} periods / week ↗</a>
                           : <p className="text-xs" style={{ color: 'var(--muted)' }}>No timetable saved for this semester.</p>}
                       </div>
                     </div>
@@ -519,7 +578,7 @@ function ModalShell({ title, children }) {
 
 function AddStudentModal({ school, classes, onClose, onSaved }) {
   const isCenter = school?.kind === 'education_center';
-  const [f, setF] = useState({ fullName: '', classId: classes[0]?.id || '', birthday: '', phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
+  const [f, setF] = useState({ fullName: '', classId: classes[0]?.id || '', birthday: '', enrolledDate: todayLocal(), phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
   const [busy, setBusy] = useState(false);
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
@@ -560,6 +619,10 @@ function AddStudentModal({ school, classes, onClose, onSaved }) {
           <div className="flex-1">
             <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthday</label>
             <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={f.birthday} onChange={(e) => setF({ ...f, birthday: e.target.value })} />
+          </div>
+          <div className="flex-1">
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }} title="Attendance and grades count from this date">Joining date</label>
+            <input type="date" className={inp} style={st} value={f.enrolledDate} onChange={(e) => setF({ ...f, enrolledDate: e.target.value })} />
           </div>
           <div className="flex-1">
             <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Phone</label>

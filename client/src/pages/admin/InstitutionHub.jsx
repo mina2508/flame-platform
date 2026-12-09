@@ -17,6 +17,7 @@
 // never renders the InstitutionSwitch — the Schools ⇄ Centers toggle is only for
 // the standalone (top-nav) shared screens.
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import { todayLocal } from '../../lib/today.js';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../../components/Notify.jsx';
 import { validatePhone, dialCodeOf } from '../../lib/validate.js';
@@ -415,7 +416,7 @@ function AddPersonInline({ inst, position, onChanged }) {
 function AddStudentInline({ inst, classes, center, onChanged }) {
   const noun = center ? 'learner' : 'student';
   const [open, setOpen] = useState(false);
-  const [f, setF] = useState({ fullName: '', classId: '', gender: '', birthday: '', phone: '', courseTeacherId: '' });
+  const [f, setF] = useState({ fullName: '', classId: '', gender: '', birthday: '', enrolledDate: todayLocal(), phone: '', courseTeacherId: '' });
   const [busy, setBusy] = useState(false);
   const [dial, setDial] = useState('');
   useEffect(() => {
@@ -437,11 +438,11 @@ function AddStudentInline({ inst, classes, center, onChanged }) {
     try {
       await api.post('/students', {
         fullName: f.fullName.trim(), classId: f.classId, gender: f.gender || null,
-        birthday: f.birthday || null, phone: ph.value || null,
+        birthday: f.birthday || null, phone: ph.value || null, enrolledDate: f.enrolledDate || null,
         ...(center ? { courseTeacherId: f.courseTeacherId || null } : {}),
       });
       toast.success(center ? 'Learner added' : 'Student added');
-      setF({ fullName: '', classId: f.classId, gender: '', birthday: '', phone: '', courseTeacherId: f.courseTeacherId }); setOpen(false);
+      setF({ fullName: '', classId: f.classId, gender: '', birthday: '', enrolledDate: todayLocal(), phone: '', courseTeacherId: f.courseTeacherId }); setOpen(false);
       onChanged?.();
     } catch (err) { toast.error(err?.response?.data?.error || `Could not add the ${noun}.`); }
     finally { setBusy(false); }
@@ -475,6 +476,8 @@ function AddStudentInline({ inst, classes, center, onChanged }) {
           <option value="">Gender…</option><option value="M">Male</option><option value="F">Female</option>
         </select>
         <input type="date" value={f.birthday} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setF({ ...f, birthday: e.target.value })} className={inp} style={st} title="Birthday" />
+        <label className="flex items-center gap-1 text-xs font-bold" style={{ color: 'var(--muted)' }} title="When the student joined — attendance and grades count from this date">Joined
+          <input type="date" value={f.enrolledDate} onChange={(e) => setF({ ...f, enrolledDate: e.target.value })} className={inp} style={st} /></label>
         <div className="flex items-stretch flex-1 min-w-[180px] rounded-lg border overflow-hidden" style={st}>
           {dial && <span className="px-3 py-2 text-sm font-bold flex items-center" style={{ background: '#f7efe5', borderRight: '1px solid var(--line)' }}>{dial}</span>}
           <input placeholder="Phone" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} className="flex-1 min-w-0 px-3 py-2 text-sm outline-none" />

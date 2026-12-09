@@ -473,6 +473,9 @@ function YearsSection({ schoolId }) {
             <div key={y.id} className="rounded-xl border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
               <div className="flex items-center justify-between gap-2 px-1">
                 <span><strong>{y.name}</strong>
+                  {y.createdAt && y.endDate && String(y.createdAt).slice(0, 10) > String(y.endDate).slice(0, 10) && (
+                    <span className="badge ml-2" style={{ background: '#f3eefb', color: '#5b3a99' }} title="Added after it ended: teachers can still fill attendance, grades and timetables; promotion only records results (nobody changes class); only students who had joined by then are listed.">📜 Past year</span>
+                  )}
                   <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{y.startDate ? `${String(y.startDate).slice(0, 10)} → ${String(y.endDate || '').slice(0, 10)}` : 'no year dates'}</span>
                 </span>
                 <span className="flex items-center gap-3">
@@ -779,6 +782,7 @@ function TeacherAssign({ classSubjectId, teachers, inp, st }) {
         <span className="text-xs" style={{ color: 'var(--muted)' }}>Teacher:</span>
         <span className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 text-xs font-bold" style={{ background: '#e8f4ec', color: '#1a7f4b', border: '1px solid #b7dcc4' }}>
           ✓ Assigned to {currentName}
+          {(() => { const jd = teachers.find((t) => t.id === current?.teacherId)?.joinDate; return jd ? <span className="font-normal" style={{ color: 'var(--muted)' }}>{` · teaching here since ${String(jd).slice(0, 10)}`}</span> : null; })()}
         </span>
         <button type="button" onClick={() => setEditing(true)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Change</button>
       </div>
@@ -791,7 +795,7 @@ function TeacherAssign({ classSubjectId, teachers, inp, st }) {
         onChange={async (e) => { await change(e.target.value); setEditing(false); }}>
         <option value="">— Not assigned —</option>
         {current && !inList && <option value={current.teacherId}>{currentName}</option>}
-        {teachers.map((t) => <option key={t.id} value={t.id}>{tName(t)}</option>)}
+        {teachers.map((t) => <option key={t.id} value={t.id}>{tName(t)}{t.joinDate ? ` · joined ${String(t.joinDate).slice(0, 10)}` : ''}</option>)}
       </select>
       {current && <button type="button" onClick={() => setEditing(false)} className="text-xs font-bold" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>Cancel</button>}
       {!current && <span className="text-xs" style={{ color: '#9a5a00' }}>⚠ needs a teacher</span>}

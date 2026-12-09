@@ -165,7 +165,9 @@ export default function MarkEntry({ institutionType = 'school' }) {
                 <tbody>
                   {roster.students.map((s) => (
                     <tr key={s.studentId} style={{ borderTop: '1px solid var(--line)' }}>
-                      <td className="p-2 font-bold" style={{ position: 'sticky', left: 0, background: '#fff', color: 'var(--ink)' }}>{s.fullName}</td>
+                      <td className="p-2 font-bold" style={{ position: 'sticky', left: 0, background: '#fff', color: 'var(--ink)' }}>{s.fullName}
+                        {s.joinedDate && curSem?.startDate && s.joinedDate > curSem.startDate && <span className="block text-xs font-normal" style={{ color: '#9a5a00' }} title="Joined during this semester">{`joined ${s.joinedDate}`}</span>}
+                      </td>
                       {subjects.map((su) => {
                         const key = `${s.studentId}:${su.classSubjectId}`;
                         const v = vals[key] ?? '';
@@ -267,7 +269,7 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.5)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
       <div onClick={(e) => e.stopPropagation()} className="glass-card p-5" style={{ borderRadius: 20, background: '#fff', maxWidth: 640, width: '100%', maxHeight: '88vh', overflowY: 'auto' }}>
         <div className="flex items-center justify-between mb-3">
-          <h3 className="font-serif text-ink text-lg">{student.fullName} · {subject.name}</h3>
+          <h3 className="font-serif text-ink text-lg">{student.fullName} · {subject.name}{student.joinedDate && <span className="block text-xs font-sans" style={{ color: 'var(--muted)' }}>{`Joined ${student.joinedDate}`}</span>}</h3>
           <button onClick={onClose} className="pill-btn text-sm">Done</button>
         </div>
         <AttendanceBrief att={att} />

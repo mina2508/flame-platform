@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, fileUrl, emitDataChanged } from '../../api/client.js';
+import { todayLocal } from '../../lib/today.js';
 import { toast } from '../../components/Notify.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { Rows, EntityLink, RelatedList } from './DetailShared.jsx';
@@ -140,7 +141,7 @@ export default function ClassView({ d: initial }) {
 // On success it emits a data-changed event and refreshes the card in place.
 function AddStudentToClassModal({ cls, onClose, onSaved }) {
   const isCenter = cls.isCenter;
-  const [f, setF] = useState({ fullName: '', birthday: '', phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+  const [f, setF] = useState({ fullName: '', birthday: '', enrolledDate: todayLocal(), phone: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
   const [busy, setBusy] = useState(false);
   const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
@@ -171,6 +172,10 @@ function AddStudentToClassModal({ cls, onClose, onSaved }) {
             <div className="flex-1">
               <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthday</label>
               <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={f.birthday} onChange={(e) => setF({ ...f, birthday: e.target.value })} />
+            </div>
+            <div className="flex-1">
+              <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }} title="Attendance and grades count from this date">Joining date</label>
+              <input type="date" className={inp} style={st} value={f.enrolledDate} onChange={(e) => setF({ ...f, enrolledDate: e.target.value })} />
             </div>
             <div className="flex-1">
               <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Phone</label>

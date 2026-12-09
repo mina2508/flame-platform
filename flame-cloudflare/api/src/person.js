@@ -23,6 +23,8 @@ export const PERSON_COLUMNS = [
   // Dual-role: the base identity lives in `position`; an optional school role
   // (Teacher/Principal) assigned to a resident/priest lives in `assignedRole`.
   'assignedRole',
+  // When they started working at our school (YYYY-MM-DD) — info only.
+  'joinDate',
 ];
 
 // Normalize a date input to SQLite's `YYYY-MM-DD HH:MM:SS` form. Returns null
@@ -51,6 +53,8 @@ export function coercePerson(input) {
     const v = src[k];
     if (k === 'birthdate' || k === 'dob') {
       out[k] = normDate(v);
+    } else if (k === 'joinDate') {
+      out[k] = v ? String(v).slice(0, 10) : null;
     } else if (k === 'available' || k === 'isPriest') {
       out[k] = b(v);
     } else {
