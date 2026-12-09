@@ -401,8 +401,14 @@ function YearsSection({ schoolId }) {
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
-  function load() { api.get('/school-years', { params: { schoolId } }).then((r) => setYears(r.data || [])).catch(() => setYears([])); }
-  useEffect(() => { load(); }, [schoolId]);
+  // changed=true after any add/edit/finalize/delete → tell semester pickers elsewhere on the page to refresh.
+  function load(changed = true) {
+    api.get('/school-years', { params: { schoolId } }).then((r) => {
+      setYears(r.data || []);
+      if (changed) window.dispatchEvent(new CustomEvent('flame:semesters-changed', { detail: { schoolId } }));
+    }).catch(() => setYears([]));
+  }
+  useEffect(() => { load(false); }, [schoolId]);
 
   // Live checks shown under the form (no toasts): which field is wrong + why.
   const [tried, setTried] = useState(false);
