@@ -618,9 +618,13 @@ function ClassSubjectsSection({ schoolId }) {
       {classId && !semLocked && semesters.length > 1 && (
         <div className="flex gap-2 flex-wrap items-center mt-2 p-2 rounded-xl text-xs" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3' }}>
           <span>{attached.length ? 'Copy more subjects from' : 'No subjects yet for this semester — copy them from'}</span>
-          <select className={inp} style={st} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
-            {semesters.filter((x) => x.id !== semesterId).map((x) => <option key={x.id} value={x.id}>{x.yearName} · {x.name}</option>)}
-          </select>
+          {semesters.filter((x) => x.id !== semesterId).length === 1 ? (
+            <strong>{(() => { const x = semesters.find((y) => y.id !== semesterId); return `${x.yearName} · ${x.name}`; })()}</strong>
+          ) : (
+            <select className={inp} style={st} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)} title="Pick the semester to copy from (earlier years are listed too)">
+              {semesters.filter((x) => x.id !== semesterId).map((x) => <option key={x.id} value={x.id}>{x.yearName} · {x.name}</option>)}
+            </select>
+          )}
           <button onClick={copySubjects} className="pill-btn text-xs">⧉ Copy subjects</button>
         </div>
       )}
