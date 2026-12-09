@@ -26,6 +26,7 @@ const LogForms = lazy(() => import('../../components/admin/LogForms.jsx'));
 const Subscriptions = lazy(() => import('../../components/admin/Subscriptions.jsx'));
 const Timetables = lazy(() => import('../../components/admin/Timetables.jsx'));
 const ClassOverview = lazy(() => import('../../components/admin/ClassOverview.jsx'));
+const MissingGrades = lazy(() => import('../../components/admin/MissingGrades.jsx'));
 const AttendanceAdmin = lazy(() => import('../../components/admin/AttendanceAdmin.jsx'));
 const AttendanceReport = lazy(() => import('../../components/admin/AttendanceReport.jsx'));
 const CenterGrades = lazy(() => import('../../components/admin/CenterGrades.jsx'));
@@ -290,6 +291,7 @@ export default function AdminHome() {
         {active?.id === 'centerattendance' && <CenterAttendance />}
         {active?.id === 'grades' && <CenterGrades institutionType="education_center" />}
         {active?.id === 'classoverview' && <ClassOverview />}
+        {active?.id === 'missinggrades' && <MissingGrades />}
         {active?.id === 'academics' && <AcademicsAdmin institutionType="school" />}
         {active?.id === 'marks' && <GradeEntry institutionType="school" />}
         {active?.id === 'gradereport' && <GradesReport institutionType="school" />}
