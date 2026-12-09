@@ -527,7 +527,7 @@ function registerMarks(app) {
     for (const cs of csRows) {
       const subj = await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
       if (subj && subj.active) {
-        const comps = await all(c.env.DB, 'SELECT id, name FROM GradeComponent WHERE classSubjectId = ? ORDER BY "order" ASC, createdAt ASC', [cs.id]);
+        const comps = await all(c.env.DB, 'SELECT id, name, weight, maxScore, entryMode, bestN FROM GradeComponent WHERE classSubjectId = ? ORDER BY "order" ASC, createdAt ASC', [cs.id]);
         subjects.push({ classSubjectId: cs.id, name: subj.name, subject: subj, effective: effective(cs, subj), weightMode: cs.weightMode || 'percent', components: comps });
       }
     }
@@ -738,6 +738,11 @@ function registerComponentMarks(app) {
       const t = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [comp.classSubjectId, user.id]);
       if (!t) return c.json({ error: 'You can only enter marks for subjects you teach.' }, 403);
     }
+    const max = Number(comp.maxScore) || 100;
+    if (b.score !== '' && b.score != null) {
+      const sc = Number(b.score);
+      if (!Number.isFinite(sc) || sc < 0 || sc > max) return c.json({ error: `Score must be between 0 and ${max}.` }, 422);
+    }
     const id = uuid();
     await insert(c.env.DB, 'MarkItem', { id, componentId: b.componentId, studentId: b.studentId, semesterId: b.semesterId, label: b.label || null, score: (b.score === '' || b.score == null) ? null : Number(b.score), enteredById: user.id, enteredAt: nowIso(), createdAt: nowIso() });
     await recomputeSubjectMark(c.env, comp.classSubjectId, b.studentId, b.semesterId, user.id);
@@ -752,10 +757,13 @@ function registerComponentMarks(app) {
     if (!mi) return c.json({ error: 'Not found' }, 404);
     const b = await c.req.json();
     const data = {};
+    const comp = await one(c.env.DB, 'SELECT classSubjectId, maxScore FROM GradeComponent WHERE id = ?', [mi.componentId]);
     if ('score' in b) data.score = (b.score === '' || b.score == null) ? null : Number(b.score);
+    if (data.score != null && (!Number.isFinite(data.score) || data.score < 0 || data.score > (Number(comp?.maxScore) || 100))) {
+      return c.json({ error: `Score must be between 0 and ${Number(comp?.maxScore) || 100}.` }, 422);
+    }
     if ('label' in b) data.label = b.label || null;
     await update(c.env.DB, 'MarkItem', mi.id, data);
-    const comp = await one(c.env.DB, 'SELECT classSubjectId FROM GradeComponent WHERE id = ?', [mi.componentId]);
     await recomputeSubjectMark(c.env, comp.classSubjectId, mi.studentId, mi.semesterId, user.id);
     return c.json(await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [mi.id]));
   });
