@@ -81,8 +81,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Academics → Class subjects: collapsible "Copy subjects or Whole year — what's the difference?" panel (`ScopeHelp` in `AcademicsAdmin.jsx`) (PR #110).
 - School year form: duplicate name / overlap / bad dates shown inline (red borders, Add disabled) instead of toasts; `Notify.jsx` toasts replace an identical showing message instead of stacking, max 3 (PR #112).
 - Copy subjects: source semester shown as text when there is only one choice, dropdown otherwise (lists earlier years too) (PR #114).
-- Semester pickers refresh when years/semesters change: `YearsSection.load()` fires window event `flame:semesters-changed` ({schoolId}); `useSchoolSemesters` refetches and keeps the selection (PR #116).
-- PRs #22–#116 merged in the 2026-12-07/09 session.
+- Semester pickers refresh when years/semesters change: `YearsSection.load()` fires window event `flame:semesters-changed` ({schoolId}); `useSchoolSemesters` refetches and keeps the selection (PR #115).
+- PRs #22–#115 merged in the 2026-12-07/09 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
