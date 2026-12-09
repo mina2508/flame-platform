@@ -65,8 +65,10 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Students are server-paged: `GET /api/schools/:id/students?classId&q&limit&offset` (light rows + per-class counts). `GET /api/schools/:id` now returns `cls.studentCount` (no student rows) and checks school scope; school/class detail payloads send counts only (`canListStudents`). UI: `components/ui/StudentBrowser.jsx` (`StudentsCard`) (PR #75).
 - Grade components: add form hidden once percent weights reach 100% (PR #77).
 - Teachers/workers are server-paged: `GET /api/schools/:id/staff?kind=teacher|worker|all&q&limit&offset` (predicates in `api/src/staff.js`; contact only for admin/team/resident/priest). `GET /api/schools/:id` `people` = leadership only (principal, priests/residents) + `staffCounts`; school details send staff counts (`canListStaff`). UI: `components/ui/StaffBrowser.jsx` (`StaffCard`, `usePagedStaff`). Manage Schools classes show real student counts (PR #78).
-- PRs #22–#78 merged in the 2026-12-07/08 session.
+- Schools: ONE teacher per subject per class (`POST /api/class-subject-teachers` replaces; Academics shows "✓ Assigned to X" + Change) (PRs #80–#81). Subject Weight explained in Academics (help panel, "% of avg") (PR #82).
+- School timetables: teacher = the subject's assigned teacher (auto-filled + locked in the builder); `subjectTeacherErrors` in `timetables.js` rejects other teachers in the builder and CSV preview/commit; centers unchanged (PR #83).
+- PRs #22–#83 merged in the 2026-12-07/09 session.
 
 ## State as of 2026-12-08
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
-- Open items: server-side scope check for resident/priest writes; holidays in dashboard counts; admin password rotation (old one is in git history); editing a learner's course teacher after creation; server-side check of CSV timetable teachers; ElFayoum phone code; leftover "fake grade" level.
+- Open items: server-side scope check for resident/priest writes; holidays in dashboard counts; admin password rotation (old one is in git history); editing a learner's course teacher after creation; ElFayoum phone code; leftover "fake grade" level.
