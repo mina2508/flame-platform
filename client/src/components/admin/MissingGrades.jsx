@@ -20,7 +20,7 @@ export default function MissingGrades() {
 
   useEffect(() => { cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => {}); }, []);
   useEffect(() => {
-    const params = { kind: 'school', paged: 0 };
+    const params = { kind: 'school', paged: 0, scoped: '1' }; // only schools the user may see
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
@@ -64,13 +64,19 @@ export default function MissingGrades() {
         </p>
       </div>
 
+      {data?.mineOnly && <p className="text-xs font-bold" style={{ color: '#1d5fa8' }}>👩‍🏫 Showing only the subjects you teach.</p>}
       {schoolId && !semesters.length && <p className="text-sm" style={{ color: 'var(--muted)' }}>This school has no semesters yet — add them in Academics.</p>}
       {err && <p className="text-sm" style={{ color: 'var(--danger)' }}>{err}</p>}
       {semesterId && !data && !err && <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>}
 
       {data && (
         data.total === 0 ? (
-          data.subjectCount === 0 ? (
+          data.mineOnly && data.subjectCount === 0 ? (
+            <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, background: '#f4f8fc', color: 'var(--ink)' }}>
+              <strong>{`You don't teach any subject in ${data.semester.yearName} · ${data.semester.name}`}</strong>
+              <span className="block text-sm" style={{ color: 'var(--muted)' }}>Nothing for you to grade here.</span>
+            </div>
+          ) : data.subjectCount === 0 ? (
             <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, background: '#f4f8fc', color: 'var(--ink)' }}>
               <strong>{`No subjects are set up for ${data.semester.yearName} · ${data.semester.name}`}</strong>
               <span className="block text-sm" style={{ color: 'var(--muted)' }}>Nothing to grade. Add subjects in Academics if this semester should have grades.</span>

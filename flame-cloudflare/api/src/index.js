@@ -151,9 +151,20 @@ app.get('/api/schools', async (c) => {
   if (q.scoped === '1') {
     const scope = await resolveScope(c.env, c.get('user'));
     if (!scope.all) {
-      const ids = [...scope.schoolIds];
-      if (!ids.length) { conds.push("id IN ('__none__')"); }
-      else { conds.push(`id IN (${ids.map(() => '?').join(',')})`); params.push(...ids); }
+      const ids = new Set(scope.schoolIds);
+      // A teacher also sees the schools where they actually teach (main school,
+      // extra schools, or a subject/class they're assigned to).
+      const me = await one(c.env.DB, 'SELECT personId FROM User WHERE id = ?', [c.get('user').id]);
+      if (me?.personId) {
+        const extra = await all(c.env.DB,
+          `SELECT schoolId FROM Person WHERE id = ?1 AND schoolId IS NOT NULL
+           UNION SELECT schoolId FROM PersonSchool WHERE personId = ?1
+           UNION SELECT cl.schoolId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cst.teacherId = ?1
+           UNION SELECT cl.schoolId FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE ct.teacherId = ?1`, [me.personId]);
+        for (const r of extra) if (r.schoolId) ids.add(r.schoolId);
+      }
+      if (!ids.size) { conds.push("id IN ('__none__')"); }
+      else { conds.push(`id IN (${[...ids].map(() => '?').join(',')})`); params.push(...ids); }
     }
   }
   const where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';

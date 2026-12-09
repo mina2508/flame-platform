@@ -648,9 +648,28 @@ export function registerAcademics(app) {
   app.get('/api/semesters/:id/missing-grades', requireAuth(), async (c) => {
     const res = await missingGrades(c.env, c.req.param('id'));
     if (!res) return c.json({ error: 'Not found' }, 404);
-    const scope = await resolveScope(c.env, c.get('user'));
+    const user = c.get('user'); const roles = rolesOf(user);
+    // A teacher (with no wider role) sees ONLY the subjects they teach — in any
+    // school where they teach, even one outside their assigned schools.
+    const teacherOnly = roles.includes('teacher') && !roles.some((r) => ['admin', 'team_member', 'viewer', 'resident', 'priest', 'principal'].includes(r));
+    const { subjectTeachers, ...out } = res;
+    if (teacherOnly) {
+      const pid = await personIdOf(c.env, user);
+      out.classes = res.classes
+        .map((cl) => ({ ...cl, subjects: cl.subjects.filter((su) => su.teacherId === pid) }))
+        .filter((cl) => cl.subjects.length);
+      out.total = out.classes.reduce((n, cl) => n + cl.subjects.reduce((m, su) => m + su.students.length, 0), 0);
+      out.subjectCount = subjectTeachers.filter((t) => t === pid).length;
+      out.mineOnly = true;
+      const teachesHere = out.subjectCount > 0 || !!(await one(c.env.DB,
+        `SELECT 1 FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId
+          WHERE cst.teacherId = ? AND cl.schoolId = ? LIMIT 1`, [pid, res.semester.schoolId]));
+      if (!teachesHere && !canSchool(await resolveScope(c.env, user), res.semester.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+      return c.json(out);
+    }
+    const scope = await resolveScope(c.env, user);
     if (!canSchool(scope, res.semester.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
-    return c.json(res);
+    return c.json(out);
   });
   app.post('/api/semesters/:id/reopen', requireAuth(), async (c) => {
     if (!rolesOf(c.get('user')).includes('admin')) return c.json({ error: 'Only an admin can reopen a semester.' }, 403);
@@ -702,7 +721,7 @@ export async function missingGrades(env, semesterId) {
   const sm = await one(env.DB, 'SELECT sm.*, y.schoolId, y.name AS yearName FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [semesterId]);
   if (!sm) return null;
   // Counts that explain an empty list (no subjects vs. no students that semester).
-  let subjectCount = 0; const studentIds = new Set();
+  let subjectCount = 0; const studentIds = new Set(); let subjectTeachers = [];
   const [rows, marks, comps, items] = await Promise.all([
     all(env.DB,
       `SELECT cl.id AS classId, cl.name AS className, cs.id AS classSubjectId, su.name AS subject,
@@ -717,6 +736,7 @@ export async function missingGrades(env, semesterId) {
       const byClass = new Map();
       for (const r of subs) if (!byClass.has(r.classId)) byClass.set(r.classId, await classRoster(env, r.classId, { semesterId }));
       subjectCount = subs.length;
+      subjectTeachers = subs.map((r) => r.teacherId || null);
       for (const list of byClass.values()) for (const st of list) studentIds.add(st.id);
       return subs.flatMap((r) => byClass.get(r.classId).map((st) => ({ ...r, studentId: st.id, studentName: st.fullName })));
     }),
@@ -748,6 +768,7 @@ export async function missingGrades(env, semesterId) {
     semester: { id: sm.id, name: sm.name, yearName: sm.yearName, startDate: sm.startDate, endDate: sm.endDate, finalizedAt: sm.finalizedAt, schoolId: sm.schoolId },
     total,
     subjectCount,
+    subjectTeachers,
     studentCount: studentIds.size,
     classes: [...classes.values()].map((c) => ({ ...c, subjects: [...c.subjects.values()] })),
   };

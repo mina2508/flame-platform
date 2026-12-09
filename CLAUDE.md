@@ -90,7 +90,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Before joining: per-subject grades replaced by one total grade (PR #122).
 - `FilterPill` dropdown renders in a portal (fixed position, flips up near the bottom) so cards below can't cover it. Missing Grades: a running/upcoming semester shows neutral "🕒 not entered yet / to enter" (missing only after the end date); defaults to the latest ended-unfinalized semester (PR #123).
 - Missing Grades explains an empty result: `missingGrades` returns `subjectCount`/`studentCount` → "No subjects set up" / "No students were at the school" vs "✓ All grades entered" (PR #124).
-- PRs #22–#124 merged in the 2026-12-07/09 session.
+- Missing Grades scope (PR #125): teacher-only users get only the subjects they teach (`mineOnly`, allowed in any school they teach in); everyone else by school scope. School pickers with `?scoped=1` now also include schools a teacher teaches in (Person.schoolId, PersonSchool, ClassSubjectTeacher, ClassTeacher). Missing Grades school picker uses `scoped=1`.
+- PRs #22–#125 merged in the 2026-12-07/09 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
