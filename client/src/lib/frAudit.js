@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Pick a subject first…": "Choisissez d'abord une matière…",
+  "No teacher on this subject": "Aucun enseignant pour cette matière",
+  "Set in School Academics (one teacher per subject per class)": "Défini dans Académique (un enseignant par matière et par classe)",
   "Weight ⓘ": "Coefficient ⓘ",
   "What does Weight mean?": "Que signifie le coefficient ?",
   "all subjects count equally in the year average.": "toutes les matières comptent autant dans la moyenne annuelle.",
@@ -877,6 +880,7 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["⚠ Assign a teacher to {} in School Academics first.", "⚠ Affectez d'abord un enseignant à {} dans Académique."],
   ["{}% of avg", "{} % de la moy."],
   ["✓ Assigned to {}", "✓ Affecté à {}"],
   ["Only {}% left — the weights can't go over 100%.", "Il ne reste que {} % — les coefficients ne peuvent pas dépasser 100 %."],

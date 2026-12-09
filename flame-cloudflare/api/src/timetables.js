@@ -118,8 +118,9 @@ async function resolveClassesAndTeachers(env, schoolId, rows) {
   const people = await all(env.DB,
     `SELECT id, fullName FROM Person
        WHERE (position IN ('Teacher','Worker') AND schoolId = ?)
+          OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?)
           OR (position IN ('Priest','Resident') AND priestCountryId = ?)`,
-    [schoolId, school?.countryId || '__none__']);
+    [schoolId, schoolId, school?.countryId || '__none__']);
   const classByName = new Map(classes.map((c) => [String(c.name).trim().toLowerCase(), c.id]));
   const personByName = new Map(people.map((p) => [String(p.fullName).trim().toLowerCase(), p.id]));
   rows.forEach((r, i) => {
@@ -133,6 +134,29 @@ async function resolveClassesAndTeachers(env, schoolId, rows) {
       if (tid) r.teacherId = tid;
       else errors.push(`Row ${i + 2}: teacher "${r.teacherName}" is not a registered teacher at this school`);
     }
+  });
+  return errors;
+}
+
+// Schools: each subject of a class has exactly one assigned teacher (School
+// Academics). A timetable row for that subject must use that teacher.
+// Centers are skipped (a course can have several teachers).
+async function subjectTeacherErrors(env, school, rows, rowLabelOffset = 1) {
+  if (!school || school.kind === 'education_center') return [];
+  const links = await all(env.DB,
+    `SELECT cs.classId, LOWER(TRIM(s.name)) AS subj, s.name AS subjectName, cl.name AS className,
+            cst.teacherId, p.fullName AS teacherName
+       FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId JOIN ClassLevel cl ON cl.id = cs.classId
+       LEFT JOIN ClassSubjectTeacher cst ON cst.classSubjectId = cs.id LEFT JOIN Person p ON p.id = cst.teacherId
+      WHERE cl.schoolId = ?`, [school.id]);
+  const byKey = new Map(links.map((l) => [`${l.classId}|${l.subj}`, l]));
+  const errors = [];
+  rows.forEach((r, i) => {
+    if (!r.classId || !r.subject) return;
+    const l = byKey.get(`${r.classId}|${String(r.subject).trim().toLowerCase()}`);
+    if (!l) return;
+    if (!l.teacherId) errors.push(`Row ${i + rowLabelOffset}: ${l.subjectName} in ${l.className} has no teacher yet. Assign one in School Academics first.`);
+    else if (r.teacherId && r.teacherId !== l.teacherId) errors.push(`Row ${i + rowLabelOffset}: ${l.subjectName} in ${l.className} is taught by ${l.teacherName || 'another teacher'}.`);
   });
   return errors;
 }
@@ -393,6 +417,7 @@ export function registerTimetables(app) {
     const rows = parsed.map((p) => p.row);
     // Hard: class/teacher must exist in this school.
     const linkErrors = await resolveClassesAndTeachers(c.env, body.schoolId, rows);
+    linkErrors.push(...await subjectTeacherErrors(c.env, school, rows, 2));
     parseErrors.push(...linkErrors);
     const result = await validate(c.env, school?.countryId, rows);
     return c.json({ rows: rows.map((r) => ({ ...r, dayName: DAY_NAMES[r.day] || r.day })), parseErrors, ...result });
@@ -417,6 +442,7 @@ export function registerTimetables(app) {
     // Hard: class/teacher must exist in this school. These are NON-forceable
     // (even with ?force=1) — a timetable must never reference an unknown teacher.
     const linkErrors = await resolveClassesAndTeachers(c.env, body.schoolId, rows);
+    linkErrors.push(...await subjectTeacherErrors(c.env, school, rows, 2));
     const result = await validate(c.env, school?.countryId, rows);
     // Validation is always enforced — no "save anyway" bypass. A timetable must
     // never reference an unknown class/teacher or fail Ministry rules.
@@ -461,8 +487,9 @@ export function registerTimetables(app) {
     const people = await all(c.env.DB,
       `SELECT id, fullName FROM Person
          WHERE (position IN ('Teacher','Worker') AND schoolId = ?)
+            OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?)
             OR (position IN ('Priest','Resident') AND priestCountryId = ?)`,
-      [body.schoolId, schoolRec?.countryId || '__none__']);
+      [body.schoolId, body.schoolId, schoolRec?.countryId || '__none__']);
     const classIds = new Set(classes.map((x) => x.id));
     const personIds = new Set(people.map((x) => x.id));
     const classNameById = new Map(classes.map((x) => [x.id, x.name]));
@@ -493,6 +520,7 @@ export function registerTimetables(app) {
         teacherId: r.teacherId || null, teacherName: r.teacherId ? personNameById.get(r.teacherId) : (r.teacherName || null),
       };
     });
+    errors.push(...await subjectTeacherErrors(c.env, schoolRec, rows, 1));
     if (errors.length) return c.json({ error: 'Validation failed', parseErrors: errors, forceable: false }, 422);
 
     // Institution kind: schools and education centers both build here. The

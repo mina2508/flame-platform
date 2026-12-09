@@ -44,7 +44,7 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
     if (!classId || subjectsByClass[classId] !== undefined) return;
     try {
       const { data } = await api.get('/class-subjects', { params: { classId } });
-      setSubjectsByClass((m) => ({ ...m, [classId]: (data || []).map((cs) => ({ id: cs.subjectId, name: cs.subjectName })) }));
+      setSubjectsByClass((m) => ({ ...m, [classId]: (data || []).map((cs) => ({ id: cs.subjectId, name: cs.subjectName, teacherId: cs.teacherId || '', teacherName: cs.teacherName || '' })) }));
     } catch {
       setSubjectsByClass((m) => ({ ...m, [classId]: [] }));
     }
@@ -233,7 +233,8 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
                 // Class has subjects → enforced dropdown.
                 if (subs.length) {
                   return (
-                    <select className={inp} style={{ ...st, minWidth: 150 }} value={r.subject} onChange={(e) => setRow(i, { subject: e.target.value })}>
+                    <select className={inp} style={{ ...st, minWidth: 150 }} value={r.subject}
+                      onChange={(e) => { const sub = subs.find((x) => x.name === e.target.value); setRow(i, { subject: e.target.value, teacherId: sub?.teacherId || '' }); }}>
                       <option value="">Select subject…</option>
                       {subs.map((s) => <option key={s.id} value={s.name}>{s.name}</option>)}
                     </select>
@@ -252,6 +253,29 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
             <label className="flex flex-col gap-1">
               <span className="text-xs font-bold text-ink">Teacher</span>
               {(() => {
+                // Schools: the subject's assigned teacher (School Academics) is
+                // the only choice — filled in automatically and locked.
+                if (!isCenter) {
+                  const subs = r.classId ? subjectsByClass[r.classId] : undefined;
+                  const sub = r.subject && subs ? subs.find((x) => x.name === r.subject) : null;
+                  if (!r.subject || !sub) {
+                    return <select className={inp} style={st} disabled value=""><option value="">Pick a subject first…</option></select>;
+                  }
+                  if (!sub.teacherId) {
+                    return (
+                      <>
+                        <select className={inp} style={{ ...st, borderColor: '#f1c784' }} disabled value=""><option value="">No teacher on this subject</option></select>
+                        <span className="text-xs" style={{ color: '#9a5a00' }}>⚠ Assign a teacher to {sub.name} in School Academics first.</span>
+                      </>
+                    );
+                  }
+                  return (
+                    <span className="inline-flex items-center gap-1.5 rounded-xl px-3 py-2 text-sm font-semibold" title="Set in School Academics (one teacher per subject per class)"
+                      style={{ background: '#e8f4ec', color: '#1a7f4b', border: '1px solid #b7dcc4', minWidth: 150 }}>
+                      🔒 {sub.teacherName}
+                    </span>
+                  );
+                }
                 const opts = teachersFor(r.classId);
                 const noneForCourse = isCenter && r.classId && opts.length === 0;
                 return (
