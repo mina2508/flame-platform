@@ -12,11 +12,20 @@ export function useSchoolSemesters(schoolId, enabled = true, { allowAll = false 
   useEffect(() => {
     setSemesters([]); setSemesterId('');
     if (!schoolId || !enabled) return;
-    api.get(`/schools/${schoolId}/semesters`).then((r) => {
+    let alive = true;
+    const fetchList = (keepSelection) => api.get(`/schools/${schoolId}/semesters`, { params: { _: Date.now() } }).then((r) => {
+      if (!alive) return;
       const list = r.data?.semesters || [];
       setSemesters(list);
-      if (!allowAll) setSemesterId(r.data?.currentId || list.filter((s) => s.status !== 'finalized').slice(-1)[0]?.id || '');
-    }).catch(() => setSemesters([]));
+      const fallback = allowAll ? '' : (r.data?.currentId || list.filter((s) => s.status !== 'finalized').slice(-1)[0]?.id || '');
+      // On a refresh keep what the user picked, unless that semester was deleted.
+      setSemesterId((cur) => (keepSelection && (cur === '' ? allowAll : list.some((s) => s.id === cur)) ? cur : fallback));
+    }).catch(() => { if (alive) setSemesters([]); });
+    fetchList(false);
+    // Years/semesters added, edited, finalized or deleted elsewhere on the page.
+    const onChange = (e) => { if (!e.detail?.schoolId || e.detail.schoolId === schoolId) fetchList(true); };
+    window.addEventListener('flame:semesters-changed', onChange);
+    return () => { alive = false; window.removeEventListener('flame:semesters-changed', onChange); };
   }, [schoolId, enabled, allowAll]);
   const semester = semesters.find((s) => s.id === semesterId) || null;
   return { semesters, semesterId, setSemesterId, semester };
