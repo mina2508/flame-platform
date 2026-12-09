@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
+import PastJoinNotice from '../ui/PastJoinNotice.jsx';
 import { todayLocal } from '../../lib/today.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
@@ -132,6 +133,7 @@ export default function StudentsAdmin() {
           <input placeholder={isCtr ? 'Learner name *' : 'Student name *'} value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <DateField value={f.birthday} onChange={v => setF({ ...f, birthday: v })} max={new Date().toISOString().slice(0,10)} placeholder="Birthday" />
           <label className="flex items-center gap-1 text-xs font-bold" style={{ color: 'var(--muted)' }} title="When the student joined the school — attendance and grades count from this date">Joined <DateField value={f.enrolledDate} onChange={v => setF({ ...f, enrolledDate: v })} placeholder="Joining date" /></label>
+          <PastJoinNotice schoolId={schoolId} classId={f.classId} date={f.enrolledDate} />
           <input placeholder="Phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         </div>
         <div className="flex gap-2 flex-wrap">

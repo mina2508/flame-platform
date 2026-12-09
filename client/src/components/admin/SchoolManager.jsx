@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import PastJoinNotice from '../ui/PastJoinNotice.jsx';
 import { todayLocal } from '../../lib/today.js';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
@@ -714,6 +715,7 @@ function StudentForm({ classId, onDone, isCenter = false }) {
         <label className="text-xs font-bold" style={{ color: 'var(--muted)' }} title="When the student joined — attendance and grades count from this date">Joined</label>
         <DateField value={f.enrolledDate} onChange={v => setF({ ...f, enrolledDate: v })} placeholder="Joining date" />
       </div>
+      {!isCenter && <PastJoinNotice classId={classId} date={f.enrolledDate} />}
       {!isCenter && (
         <>
           <div className="flex gap-2 flex-wrap">

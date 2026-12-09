@@ -17,6 +17,7 @@
 // never renders the InstitutionSwitch — the Schools ⇄ Centers toggle is only for
 // the standalone (top-nav) shared screens.
 import { Suspense, lazy, useEffect, useMemo, useState } from 'react';
+import PastJoinNotice from '../../components/ui/PastJoinNotice.jsx';
 import { todayLocal } from '../../lib/today.js';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../../components/Notify.jsx';
@@ -478,6 +479,7 @@ function AddStudentInline({ inst, classes, center, onChanged }) {
         <input type="date" value={f.birthday} max={new Date().toISOString().slice(0, 10)} onChange={(e) => setF({ ...f, birthday: e.target.value })} className={inp} style={st} title="Birthday" />
         <label className="flex items-center gap-1 text-xs font-bold" style={{ color: 'var(--muted)' }} title="When the student joined — attendance and grades count from this date">Joined
           <input type="date" value={f.enrolledDate} onChange={(e) => setF({ ...f, enrolledDate: e.target.value })} className={inp} style={st} /></label>
+        {!center && <PastJoinNotice classId={f.classId} schoolId={inst?.id} date={f.enrolledDate} />}
         <div className="flex items-stretch flex-1 min-w-[180px] rounded-lg border overflow-hidden" style={st}>
           {dial && <span className="px-3 py-2 text-sm font-bold flex items-center" style={{ background: '#f7efe5', borderRight: '1px solid var(--line)' }}>{dial}</span>}
           <input placeholder="Phone" inputMode="tel" value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} className="flex-1 min-w-0 px-3 py-2 text-sm outline-none" />

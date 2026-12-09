@@ -548,7 +548,9 @@ export function registerAcademics(app) {
 
   // ═══════════ SCHOOL YEARS + SEMESTERS ═══════════
   app.get('/api/school-years', requireAuth(), async (c) => {
-    const schoolId = c.req.query('schoolId');
+    let schoolId = c.req.query('schoolId');
+    // ?classId= is accepted too (forms that only know the class).
+    if (!schoolId && c.req.query('classId')) schoolId = (await one(c.env.DB, 'SELECT schoolId FROM ClassLevel WHERE id = ?', [c.req.query('classId')]))?.schoolId;
     if (!schoolId) return c.json({ error: 'schoolId required' }, 400);
     const years = await all(c.env.DB, 'SELECT * FROM SchoolYear WHERE schoolId = ? ORDER BY startDate DESC, name DESC', [schoolId]);
     for (const y of years) y.semesters = await all(c.env.DB, 'SELECT * FROM Semester WHERE schoolYearId = ? ORDER BY "order" ASC', [y.id]);
