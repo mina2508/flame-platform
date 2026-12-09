@@ -71,7 +71,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Searchable pill pickers (`FilterPill` / `CountrySelect` in `EntityList.jsx`) for country/school/center/semester filters across the app (PRs #88–#90).
 - Grade entry: component weight + "out of N" + full-grade line + subject score so far; scores > max rejected; entry label → optional comment (`MarkItem.label`); attendance brief in the breakdown (`GET /api/attendance/student-brief`) (PRs #91–#93).
 - SCHOOL semesters (centers unaffected): `api/src/semesters.js`. Semesters need start/end dates (inside the year, no overlap); Finalize locks attendance + grades (admin can Reopen). Attendance sessions get `semesterId` (dates outside any semester or in a finalized one are rejected; roster returns `semester`/`semesterBlock`). Timetables are per (class, semester) (`Timetable.semesterId`, picker in builder/upload; readers use `TT_FOR_DATE` / `timetableForClassOn`). Reports: attendance `semesterId` filter + column; grades header shows the semester. Student page: Semester history (`GET /api/details/student/:id/history`). Enforcement only starts once a school has dated semesters (PR #94).
-- PRs #22–#94 merged in the 2026-12-07/09 session.
+- School years: no duplicate name / overlapping dates per school (PR #96). Finalize checks missing grades (`GET /api/semesters/:id/missing-grades`; 409 unless admin `force`); School → Reports → ⚠️ Missing Grades (`MissingGrades.jsx`, deep link `?school&semester`) (PR #97).
+- PRs #22–#97 merged in the 2026-12-07/09 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
