@@ -92,7 +92,11 @@ export async function timetableForClassOn(env, classId, date = todayIso(), schoo
 
 // Class subjects belong to a semester (ClassSubject.semesterId). Rows without
 // a semester are legacy and apply to every semester. Alias cs = ClassSubject.
-export const CS_IN_SEM = '(cs.semesterId = ? OR cs.semesterId IS NULL)';
+// A class-subject applies to semester ? when it belongs to that semester, or it
+// is a WHOLE-YEAR subject (semesterId NULL) of that semester's school year (or
+// a legacy row with neither set). One placeholder: the semester id.
+export const CS_IN_SEM = `cs.id IN (SELECT c2.id FROM ClassSubject c2, Semester s2 WHERE s2.id = ?
+  AND (c2.semesterId = s2.id OR (c2.semesterId IS NULL AND (c2.schoolYearId IS NULL OR c2.schoolYearId = s2.schoolYearId))))`;
 
 // The semester to use for a class when none is given: the one covering today,
 // else the latest non-finalized one, else the latest one (null if none).
