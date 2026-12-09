@@ -78,7 +78,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Whole-year subjects (PR #106): `ClassSubject.schoolYearId`; whole-year = `semesterId NULL` + `schoolYearId` (one setup shared by every semester of that year; grades still per semester). `CS_IN_SEM` (one placeholder = semester id) matches the semester's own subjects + whole-year subjects of its year. Endpoints: `POST /api/class-subjects` `wholeYear`, `POST /api/class-subjects/:id/scope`, `POST /api/class-subjects/share-year`; a subject can't be both whole-year and per-semester in one year.
 - Copy timetable from the previous semester (`GET /api/timetables/copy-check`, `POST /api/timetables/copy-semester`), only when the class has the same subjects in both semesters (PR #108).
 - Fix "Copy subjects" 500: the live `ClassSubject` table still had the original `UNIQUE(classId, subjectId)`, which blocked the same subject in a second semester. Rebuilt the table in D1 (same columns/rows, no FKs point to it) with `UNIQUE INDEX uq_classsubject_scope (classId, subjectId, IFNULL(semesterId,''), IFNULL(schoolYearId,''))` + `idx_classsubject_sem`. The table's schema lives only in D1 (no .sql file in the repo).
-- PRs #22–#108 merged in the 2026-12-07/09 session.
+- Academics → Class subjects: collapsible "Copy subjects or Whole year — what's the difference?" panel (`ScopeHelp` in `AcademicsAdmin.jsx`) (PR #110).
+- PRs #22–#110 merged in the 2026-12-07/09 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
