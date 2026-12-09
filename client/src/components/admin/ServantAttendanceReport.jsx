@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
+import { CountrySelect } from './EntityList.jsx';
 
 // Servant attendance report (FLAME Servants Management). A date-range report of
 // attendance for the FLAME Servants only (position='Servant'). Records come
@@ -64,13 +65,7 @@ export default function ServantAttendanceReport() {
       <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
         <h3 className="font-serif text-ink text-lg">Servant attendance report</h3>
         <div className="flex items-end gap-3 flex-wrap">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Country</span>
-            <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-              <option value="">All countries</option>
-              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
+          <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">From</span>
             <input type="date" className={inp} style={st} value={from} onChange={(e) => setFrom(e.target.value)} />

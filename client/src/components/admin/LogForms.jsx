@@ -8,6 +8,7 @@ import { enqueue, OFFLINE_FORMS } from '../../lib/offlineQueue.js';
 import { toast, confirmDialog } from '../../components/Notify.jsx';
 import Field from '../../components/ui/Field.jsx';
 import BackButton from '../../components/ui/BackButton.jsx';
+import { FilterPill } from './EntityList.jsx';
 
 // The 8 forms (requirements §6). `roles` = who may fill (teachers also need the
 // matching flag, enforced by the server). `fields` drives the dynamic form.
@@ -223,10 +224,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
         {accessibleSchools.length === 1 ? (
           <div className="text-sm px-3 py-2 rounded-xl" style={{ background: 'rgba(31,45,61,0.04)' }}>{accessibleSchools[0].name}</div>
         ) : (
-          <select className={inp} style={stBorder} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-            <option value="">Select a school…</option>
-            {accessibleSchools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <FilterPill icon="🏫" label="School" items={accessibleSchools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="Select a school…" />
         )}
       </Field>
 

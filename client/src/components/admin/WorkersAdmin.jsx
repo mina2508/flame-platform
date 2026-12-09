@@ -5,7 +5,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
-import { ListHeader, ListToolbar, Notice, EntityCard, inputCls } from './EntityList.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard, inputCls, FilterPill } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
@@ -111,10 +111,8 @@ export default function WorkersAdmin() {
       <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name…'}
         countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setFSchool(''); setPage(1); }}
         count={total != null ? total : workers.length} noun="workers">
-        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setPage(1); }} className={inputCls} style={{ borderColor: 'var(--line)' }}>
-          <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
-          {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        <FilterPill icon={isCtr ? '🎓' : '🏫'} label={isCtr ? 'Center' : 'School'} items={schoolsForCountry} value={fSchool}
+          onChange={(v) => { setFSchool(v); setPage(1); }} allLabel={isCtr ? 'All centers' : 'All schools'} searchPlaceholder="Type to search…" />
       </ListToolbar>
 
       {(() => {

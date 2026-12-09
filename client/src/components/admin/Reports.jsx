@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../../components/DateField.jsx';
+import { CountrySelect, FilterPill } from './EntityList.jsx';
 
 // Colour key (requirements §8): green >=90, amber 75-89, red <75.
 const colour = (p) => (p >= 90 ? '#1a7f4b' : p >= 75 ? '#b26a00' : '#b4231e');
@@ -143,21 +144,16 @@ export default function Reports() {
           </Labeled>
 
           {scopeKind !== 'system' && (
-            <Labeled label="Country">
-              <select className={`${inp} w-full`} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-                <option value="">All countries</option>
-                {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
-            </Labeled>
+            <div className="flex items-end">
+              <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
+            </div>
           )}
 
           {(scopeKind === 'school' || scopeKind === 'teacher') && (
-            <Labeled label="School">
-              <select className={`${inp} w-full`} style={st} value={schoolId} onChange={(e) => { setSchoolId(e.target.value); setTeacherId(''); }}>
-                <option value="">Select a school…</option>
-                {schools.filter((s) => !countryId || s.countryId === countryId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </Labeled>
+            <div className="flex items-end">
+              <FilterPill icon="🏫" label="School" items={schools.filter((s) => !countryId || s.countryId === countryId)} value={schoolId}
+                onChange={(v) => { setSchoolId(v); setTeacherId(''); }} searchPlaceholder="Type to search…" emptyLabel="Select a school…" />
+            </div>
           )}
           {scopeKind === 'teacher' && (
             <Labeled label="Teacher">

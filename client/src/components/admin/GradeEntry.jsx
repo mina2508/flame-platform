@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
+import { FilterPill } from './EntityList.jsx';
 
 // Mark entry (SCHOOLS). Pick school → class grade → school year → semester,
 // then a grid of students × the class's subjects. Each cell is a score on that
@@ -103,11 +104,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Pick a school, class grade, year and semester, then enter each student's mark per subject. Teachers can only enter subjects they teach.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</span>
-            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select></label>
+          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="{isCenter ? 'No education centers' : 'No schools'}" />
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? 'Select…' : 'No classes'}</option>

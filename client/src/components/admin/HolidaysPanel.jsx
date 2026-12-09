@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
+import { FilterPill } from './EntityList.jsx';
 
 // Holidays (spec: student-attendance). Per-country date ranges that block
 // attendance submission. Embedded inside the Timetables tab. Add a holiday
@@ -72,12 +73,7 @@ export default function HolidaysPanel() {
   return (
     <div className="space-y-4">
       <div className="flex items-end gap-3 flex-wrap">
-        <label className="flex flex-col gap-1">
-          <span className="text-xs font-bold text-ink">Country</span>
-          <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-            {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-        </label>
+        <FilterPill icon="🌍" label="Country" items={countries} value={countryId} onChange={setCountryId} searchPlaceholder="Type a country…" emptyLabel="Select…" />
         <label className="flex flex-col gap-1">
           <span className="text-xs font-bold text-ink">Start</span>
           <DateField value={startDate} onChange={setStartDate} />

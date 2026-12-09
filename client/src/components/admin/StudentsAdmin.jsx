@@ -3,7 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import Pagination from './Pagination.jsx';
-import { ListHeader, ListToolbar, Notice, EntityCard, inputCls } from './EntityList.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard, inputCls, FilterPill } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { usePeopleScope } from '../../lib/peopleScope.jsx';
 import CourseTeacherPicker, { needsTeacherChoice } from './CourseTeacherPicker.jsx';
@@ -147,10 +147,8 @@ export default function StudentsAdmin() {
       <ListToolbar q={q} onQ={setQ} placeholder={'🔍 Search by name…'}
         countries={countries} country={fCountry} onCountry={(id) => { setFCountry(id); setFSchool(''); setFClass(''); setPage(1); }}
         count={total != null ? total : students.length} noun={isCtr ? 'learners' : 'students'}>
-        <select value={fSchool} onChange={e => { setFSchool(e.target.value); setFClass(''); setPage(1); }} className={inputCls} style={{ borderColor: 'var(--line)' }}>
-          <option value="">{isCtr ? 'All centers' : 'All schools'}</option>
-          {schoolsForCountry.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        <FilterPill icon={isCtr ? '🎓' : '🏫'} label={isCtr ? 'Center' : 'School'} items={schoolsForCountry} value={fSchool}
+          onChange={(v) => { setFSchool(v); setFClass(''); setPage(1); }} allLabel={isCtr ? 'All centers' : 'All schools'} searchPlaceholder="Type to search…" />
         <select value={fClass} onChange={e => { setFClass(e.target.value); setPage(1); }} className={inputCls} style={{ borderColor: 'var(--line)' }} disabled={!fSchool}>
           <option value="">All classes</option>
           {filterClasses.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}

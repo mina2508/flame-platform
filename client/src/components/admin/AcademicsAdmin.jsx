@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
+import { FilterPill } from './EntityList.jsx';
 
 // School Academics admin (SCHOOLS ONLY). Three sections:
 //   1. Subjects catalog (scale + pass + weight + Required-to-pass)
@@ -52,11 +53,7 @@ export default function AcademicsAdmin({ institutionType = 'school', schoolId: s
       {!preScoped && (
         <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
           <div className="flex items-center gap-2 flex-wrap">
-            <label className="text-sm font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</label>
-            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="{isCenter ? 'No education centers' : 'No schools'}" />
             <span className="text-xs" style={{ color: 'var(--muted)' }}>{isCenter ? 'Monthly grading per course.' : 'Subjects, years & semesters, and per-class subject setup.'}</span>
           </div>
         </div>

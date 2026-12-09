@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { can } from '../../lib/permissions.js';
+import { CountrySelect } from './EntityList.jsx';
 
 // Servant attendance (FLAME Servants Management). Daily attendance for the
 // FLAME Servants only (position='Servant') — the people added in the Servants
@@ -92,13 +93,7 @@ export default function ServantAttendance() {
           </p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-          <label className="flex flex-col gap-1">
-            <span className="text-xs font-bold text-ink">Country</span>
-            <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-              <option value="">All countries</option>
-              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select>
-          </label>
+          <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">Date</span>
             <input type="date" className={inp} style={st} max={today()} value={date} onChange={(e) => setDate(e.target.value)} />
