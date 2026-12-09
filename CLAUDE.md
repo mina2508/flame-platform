@@ -67,7 +67,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Teachers/workers are server-paged: `GET /api/schools/:id/staff?kind=teacher|worker|all&q&limit&offset` (predicates in `api/src/staff.js`; contact only for admin/team/resident/priest). `GET /api/schools/:id` `people` = leadership only (principal, priests/residents) + `staffCounts`; school details send staff counts (`canListStaff`). UI: `components/ui/StaffBrowser.jsx` (`StaffCard`, `usePagedStaff`). Manage Schools classes show real student counts (PR #78).
 - Schools: ONE teacher per subject per class (`POST /api/class-subject-teachers` replaces; Academics shows "✓ Assigned to X" + Change) (PRs #80–#81). Subject Weight explained in Academics (help panel, "% of avg") (PR #82).
 - School timetables: teacher = the subject's assigned teacher (auto-filled + locked in the builder); `subjectTeacherErrors` in `timetables.js` rejects other teachers in the builder and CSV preview/commit; centers unchanged (PR #83).
-- PRs #22–#83 merged in the 2026-12-07/09 session.
+- School → Manage → 🗂️ Class Overview (`ClassOverview.jsx`, country + school filters, expandable classes) using shared `pages/detail/ClassAcademics.jsx` (`SubjectCards`, weekly `TimetableGrid`), also on the class page. Class detail payload includes subject teacher, weightMode, grade components and slot times (PRs #85–#86).
+- PRs #22–#86 merged in the 2026-12-07/09 session.
 
 ## State as of 2026-12-08
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
