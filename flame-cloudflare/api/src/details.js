@@ -1,5 +1,5 @@
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE } from './staff.js';
-import { TT_FOR_DATE, todayIso, timetableForClassOn } from './semesters.js';
+import { TT_FOR_DATE, todayIso, timetableForClassOn, CS_IN_SEM, defaultSemesterForSchool } from './semesters.js';
 // ─────────────────────────────────────────────────────────────────────────
 // Detail endpoints for search results / list clicks. Each is scope + role
 // aware (requirements §3). Contact details for people are only returned to
@@ -286,8 +286,13 @@ export function registerDetails(app) {
     // Subjects attached to this class (schools): name + effective per-class
     // config + linked curriculum. Centers have no subjects.
     const subjects = [];
+    let subjectsSemester = null;
     if (!isCenter) {
-      const csRows = await all(c.env.DB, 'SELECT * FROM ClassSubject WHERE classId = ?', [cls.id]);
+      // Subjects of the requested semester, else the current one.
+      subjectsSemester = c.req.query('semesterId') || await defaultSemesterForSchool(c.env, cls.schoolId);
+      const csRows = subjectsSemester
+        ? await all(c.env.DB, `SELECT * FROM ClassSubject cs WHERE cs.classId = ? AND ${CS_IN_SEM}`, [cls.id, subjectsSemester])
+        : await all(c.env.DB, 'SELECT * FROM ClassSubject WHERE classId = ?', [cls.id]);
       for (const cs of csRows) {
         const subj = await one(c.env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
         if (!subj) continue;
@@ -366,7 +371,9 @@ export function registerDetails(app) {
         [cls.curriculumId || '__none__', cls.id]),
       gradeScaleMax: cls.gradeScaleMax ?? null, gradePassMark: cls.gradePassMark ?? null,
       counts: { students: studentCount, subjects: subjects.length, timetable: timetable.length, grades: grades.length },
-      students: [], canListStudents: canPeople, subjects, timetable, timetableSemester, grades,
+      students: [], canListStudents: canPeople, subjects,
+      subjectsSemester: subjectsSemester ? await one(c.env.DB, 'SELECT id, name, startDate, endDate, finalizedAt FROM Semester WHERE id = ?', [subjectsSemester]) : null,
+      timetable, timetableSemester, grades,
       canManage: roles.includes('admin'),
     });
   });

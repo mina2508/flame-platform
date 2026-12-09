@@ -142,14 +142,15 @@ async function resolveClassesAndTeachers(env, schoolId, rows) {
 // Schools: each subject of a class has exactly one assigned teacher (School
 // Academics). A timetable row for that subject must use that teacher.
 // Centers are skipped (a course can have several teachers).
-async function subjectTeacherErrors(env, school, rows, rowLabelOffset = 1) {
+async function subjectTeacherErrors(env, school, rows, rowLabelOffset = 1, semesterId = null) {
   if (!school || school.kind === 'education_center') return [];
   const links = await all(env.DB,
     `SELECT cs.classId, LOWER(TRIM(s.name)) AS subj, s.name AS subjectName, cl.name AS className,
             cst.teacherId, p.fullName AS teacherName
        FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId JOIN ClassLevel cl ON cl.id = cs.classId
        LEFT JOIN ClassSubjectTeacher cst ON cst.classSubjectId = cs.id LEFT JOIN Person p ON p.id = cst.teacherId
-      WHERE cl.schoolId = ?`, [school.id]);
+      WHERE cl.schoolId = ? AND (? = '' OR cs.semesterId = ? OR cs.semesterId IS NULL)
+      ORDER BY CASE WHEN cs.semesterId IS NULL THEN 0 ELSE 1 END`, [school.id, semesterId || '', semesterId || '']);
   const byKey = new Map(links.map((l) => [`${l.classId}|${l.subj}`, l]));
   const errors = [];
   rows.forEach((r, i) => {
@@ -439,7 +440,7 @@ export function registerTimetables(app) {
     const rows = parsed.map((p) => p.row);
     // Hard: class/teacher must exist in this school.
     const linkErrors = await resolveClassesAndTeachers(c.env, body.schoolId, rows);
-    linkErrors.push(...await subjectTeacherErrors(c.env, school, rows, 2));
+    { const sp = await resolveTimetableSemester(c.env, school, body.semesterId); linkErrors.push(...await subjectTeacherErrors(c.env, school, rows, 2, sp.semesterId || null)); }
     parseErrors.push(...linkErrors);
     const result = await validate(c.env, school?.countryId, rows);
     return c.json({ rows: rows.map((r) => ({ ...r, dayName: DAY_NAMES[r.day] || r.day })), parseErrors, ...result });
@@ -464,7 +465,7 @@ export function registerTimetables(app) {
     // Hard: class/teacher must exist in this school. These are NON-forceable
     // (even with ?force=1) — a timetable must never reference an unknown teacher.
     const linkErrors = await resolveClassesAndTeachers(c.env, body.schoolId, rows);
-    linkErrors.push(...await subjectTeacherErrors(c.env, school, rows, 2));
+    { const sp = await resolveTimetableSemester(c.env, school, body.semesterId); linkErrors.push(...await subjectTeacherErrors(c.env, school, rows, 2, sp.semesterId || null)); }
     const result = await validate(c.env, school?.countryId, rows);
     // Validation is always enforced — no "save anyway" bypass. A timetable must
     // never reference an unknown class/teacher or fail Ministry rules.
@@ -522,10 +523,11 @@ export function registerTimetables(app) {
     // row's subject must be one of them. Classes with NO attached subjects keep
     // accepting free-text (backward compatible with pre-academics timetables).
     const subjectsByClass = {}; // classId -> Set(lowercased subject names) | null (free-text allowed)
+    const semPre = (await resolveTimetableSemester(c.env, schoolRec, body.semesterId)).semesterId || '';
     for (const clsId of classIds) {
       const names = await all(c.env.DB,
-        `SELECT s.name AS name FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId WHERE cs.classId = ? AND s.active = 1`,
-        [clsId]);
+        `SELECT s.name AS name FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId WHERE cs.classId = ? AND s.active = 1 AND (? = '' OR cs.semesterId = ? OR cs.semesterId IS NULL)`,
+        [clsId, semPre, semPre]);
       subjectsByClass[clsId] = names.length ? new Set(names.map((n) => String(n.name).trim().toLowerCase())) : null;
     }
     const errors = [];
@@ -544,7 +546,7 @@ export function registerTimetables(app) {
         teacherId: r.teacherId || null, teacherName: r.teacherId ? personNameById.get(r.teacherId) : (r.teacherName || null),
       };
     });
-    errors.push(...await subjectTeacherErrors(c.env, schoolRec, rows, 1));
+    errors.push(...await subjectTeacherErrors(c.env, schoolRec, rows, 1, semPre || null));
     if (errors.length) return c.json({ error: 'Validation failed', parseErrors: errors, forceable: false }, 422);
 
     // Institution kind: schools and education centers both build here. The
