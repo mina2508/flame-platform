@@ -275,18 +275,18 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
                 </span>
               </div>
               <div className="grid gap-1 mt-2">
-                {(d?.items || []).map((it) => (
+                {(d?.items || []).map((it, idx) => (
                   <div key={it.id} className="flex items-center gap-2 text-xs">
-                    <span className="flex-1">{it.label || 'entry'}</span>
-                    <span className="font-bold">{it.score}/{c.maxScore ?? 100}</span>
+                    <span className="font-bold" style={{ minWidth: 64 }}>#{idx + 1} · {it.score}/{c.maxScore ?? 100}</span>
+                    <span className="flex-1 truncate" style={{ color: 'var(--muted)', fontStyle: it.label ? 'italic' : 'normal' }}>{it.label ? `💬 ${it.label}` : ''}</span>
                     <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
                   </div>
                 ))}
                 {(d?.items || []).length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>No entries yet.</span>}
               </div>
-              <div className="flex items-end gap-2 mt-2">
-                <input className={inp} style={{ ...st, width: 120 }} placeholder="Label (e.g. Quiz 1)" value={a.label} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, label: e.target.value } }))} />
-                <input type="number" min="0" max={c.maxScore ?? 100} className={inp} style={{ ...st, width: 90 }} placeholder={`out of ${c.maxScore ?? 100}`} value={a.score} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, score: e.target.value } }))} />
+              <div className="flex items-end gap-2 mt-2 flex-wrap">
+                <input type="number" min="0" max={c.maxScore ?? 100} className={inp} style={{ ...st, width: 100 }} placeholder={`out of ${c.maxScore ?? 100}`} value={a.score} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, score: e.target.value } }))} />
+                <input className={inp} style={{ ...st, flex: 1, minWidth: 140 }} placeholder="Comment (optional)" maxLength={300} value={a.label} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, label: e.target.value } }))} />
                 <button onClick={() => addEntry(c.id)} className="pill-btn pill-btn-primary text-xs">+ Add entry</button>
               </div>
             </div>
