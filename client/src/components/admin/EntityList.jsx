@@ -79,6 +79,12 @@ export function EntityCard({ title, badges, meta, chips, warn, warnLabel, action
 // painful at hundreds of countries, so this is a type-ahead popover: a flame-
 // tinted trigger (active state when a country is chosen) + a searchable list.
 export function CountrySelect({ countries, value, onChange }) {
+  return <FilterPill icon="🌍" label="Country" items={countries} value={value} onChange={onChange} allLabel="All countries" searchPlaceholder="Type a country…" />;
+}
+
+// Generic searchable pill dropdown (the Schools-list country filter look).
+// `allLabel` adds an "All …" option (value ''); omit it to force a choice.
+export function FilterPill({ icon, label, items = [], value, onChange, allLabel, searchPlaceholder = 'Type to search…', emptyLabel = 'None' }) {
   const [open, setOpen] = useState(false);
   const [q, setQ] = useState('');
   const ref = useRef(null);
@@ -89,11 +95,11 @@ export function CountrySelect({ countries, value, onChange }) {
     return () => document.removeEventListener('mousedown', close);
   }, [open]);
 
-  const selected = countries.find((c) => c.id === value) || null;
+  const selected = items.find((c) => c.id === value) || null;
   const f = q.trim().toLowerCase();
-  const list = countries.filter((c) => !f || String(c.name).toLowerCase().includes(f));
-
-  const trigStyle = value
+  const list = items.filter((c) => !f || String(c.name).toLowerCase().includes(f));
+  const active = !!value && !!allLabel; // highlighted when narrowing from "All"
+  const trigStyle = active
     ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: '2px solid transparent' }
     : { background: '#eaf3fb', color: 'var(--ink)', border: '2px solid var(--sky)' };
 
@@ -102,22 +108,24 @@ export function CountrySelect({ countries, value, onChange }) {
       <button type="button" onClick={() => { setOpen((o) => !o); setQ(''); }}
         className="inline-flex items-center gap-2 font-bold text-sm"
         style={{ borderRadius: 12, padding: '8px 14px', cursor: 'pointer', ...trigStyle }}>
-        <span style={{ fontSize: '1.05rem' }}>🌍</span>
-        <span className="text-xs font-black uppercase" style={{ letterSpacing: '0.06em', opacity: value ? 0.85 : 1, color: value ? 'rgba(255,255,255,.85)' : 'var(--sky)' }}>Country</span>
-        <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected ? selected.name : 'All countries'}</span>
+        <span style={{ fontSize: '1.05rem' }}>{icon}</span>
+        <span className="text-xs font-black uppercase" style={{ letterSpacing: '0.06em', opacity: active ? 0.85 : 1, color: active ? 'rgba(255,255,255,.85)' : 'var(--sky)' }}>{label}</span>
+        <span style={{ maxWidth: 220, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{selected ? selected.name : (allLabel || emptyLabel)}</span>
         <span style={{ fontSize: '.7em', opacity: .7 }}>▾</span>
       </button>
       {open && (
         <div className="absolute z-30" style={{ top: 'calc(100% + 8px)', left: 0, minWidth: 260, background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.2)', overflow: 'hidden' }}>
           <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--line)', background: '#faf7f3' }}>
             <span>🔍</span>
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder="Type a country…" className="flex-1 text-sm" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
+            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} className="flex-1 text-sm" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
           </div>
           <div style={{ maxHeight: 260, overflowY: 'auto', padding: 6 }}>
-            <button type="button" onClick={() => { onChange(''); setOpen(false); }}
-              className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: value ? 'transparent' : '#fff2ec', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: value ? 600 : 800, color: value ? 'var(--ink)' : 'var(--flame-deep)' }}>
-              🌍 All countries
-            </button>
+            {allLabel && (
+              <button type="button" onClick={() => { onChange(''); setOpen(false); }}
+                className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: value ? 'transparent' : '#fff2ec', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: value ? 600 : 800, color: value ? 'var(--ink)' : 'var(--flame-deep)' }}>
+                {icon} {allLabel}
+              </button>
+            )}
             {list.map((c) => (
               <button key={c.id} type="button" onClick={() => { onChange(c.id); setOpen(false); }}
                 className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: c.id === value ? '#fff2ec' : 'transparent', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: c.id === value ? 800 : 600, color: c.id === value ? 'var(--flame-deep)' : 'var(--ink)' }}>

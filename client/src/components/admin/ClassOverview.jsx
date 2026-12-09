@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { SubjectCards, TimetableGrid } from '../../pages/detail/ClassAcademics.jsx';
+import { CountrySelect, FilterPill } from './EntityList.jsx';
 
 const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
 const st = { borderColor: 'var(--line)' };
@@ -95,17 +96,10 @@ export default function ClassOverview() {
   return (
     <div className="space-y-4">
       <div className="glass-card p-4 fade-up flex items-center gap-2 flex-wrap" style={{ borderRadius: 18 }}>
-        <label className="text-sm font-bold text-ink">Country</label>
-        <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-          <option value="">All countries</option>
-          {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-        </select>
-        <label className="text-sm font-bold text-ink">School</label>
-        <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-          {schools.length === 0 && <option value="">{countryId ? 'No schools in this country' : 'No schools'}</option>}
-          {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
-        <span className="text-xs" style={{ color: 'var(--muted)' }}>Each class with its subjects, teachers and weekly timetable. Edit them in Academics and Timetables.</span>
+        <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
+        <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId}
+          searchPlaceholder="Type a school…" emptyLabel={countryId ? 'No schools in this country' : 'No schools'} />
+        <span className="text-xs basis-full" style={{ color: 'var(--muted)' }}>Each class with its subjects, teachers and weekly timetable. Edit them in Academics and Timetables.</span>
         {classes && classes.length > 0 && (
           <button type="button" className="pill-btn text-xs ml-auto" onClick={() => setOpen(allOpen ? {} : Object.fromEntries(classes.map((c) => [c.id, true])))}>
             {allOpen ? 'Collapse all' : 'Expand all'}
