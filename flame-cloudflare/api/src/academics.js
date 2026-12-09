@@ -472,6 +472,18 @@ export function registerAcademics(app) {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
     const b = await c.req.json();
     if (!b.schoolId || !b.name) return c.json({ error: 'schoolId and name required' }, 400);
+    // One school year per name per school, and no overlapping year dates.
+    const name = String(b.name).trim();
+    const dup = await one(c.env.DB, 'SELECT id FROM SchoolYear WHERE schoolId = ? AND LOWER(TRIM(name)) = LOWER(?) LIMIT 1', [b.schoolId, name]);
+    if (dup) return c.json({ error: `This school already has a year named "${name}".` }, 409);
+    if (b.startDate && b.endDate) {
+      if (b.startDate > b.endDate) return c.json({ error: 'The end date must be after the start date.' }, 422);
+      const ov = await one(c.env.DB,
+        'SELECT name, startDate, endDate FROM SchoolYear WHERE schoolId = ? AND startDate IS NOT NULL AND endDate IS NOT NULL AND startDate <= ? AND endDate >= ? LIMIT 1',
+        [b.schoolId, b.endDate, b.startDate]);
+      if (ov) return c.json({ error: `These dates overlap the year ${ov.name} (${ov.startDate} → ${ov.endDate}).` }, 409);
+    }
+    b.name = name;
     const id = uuid();
     await insert(c.env.DB, 'SchoolYear', { id, schoolId: b.schoolId, name: b.name, startDate: b.startDate || null, endDate: b.endDate || null, active: b.active === false ? 0 : 1, createdAt: nowIso() });
     // optional: create semesters inline

@@ -934,6 +934,8 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ['This school already has a year named "{}".', "Cette école a déjà une année nommée « {} »."],
+  ["These dates overlap the year {} ({} → {}).", "Ces dates chevauchent l'année {} ({} → {})."],
   ["Saved into {} ({})", "Enregistré dans {} ({})"],
   ["Saved into {} ({}) — finalized, pick another semester", "Enregistré dans {} ({}) — clôturé, choisissez un autre semestre"],
   ["🧮 Attendance {}%", "🧮 Présence {} %"],

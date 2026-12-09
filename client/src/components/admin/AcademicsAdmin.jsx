@@ -380,6 +380,9 @@ function YearsSection({ schoolId }) {
     if (!f.name.trim()) { toast.error('Year name is required.'); return; }
     if (!f.startDate || !f.endDate) { toast.error('Set the year start and end dates — semesters are split from them.'); return; }
     if (f.startDate > f.endDate) { toast.error('The end date must be after the start date.'); return; }
+    if (years.some((y) => String(y.name).trim().toLowerCase() === f.name.trim().toLowerCase())) { toast.error(`This school already has a year named "${f.name.trim()}".`); return; }
+    const ov = years.find((y) => y.startDate && y.endDate && String(y.startDate).slice(0, 10) <= f.endDate && String(y.endDate).slice(0, 10) >= f.startDate);
+    if (ov) { toast.error(`These dates overlap the year ${ov.name} (${String(ov.startDate).slice(0, 10)} → ${String(ov.endDate).slice(0, 10)}).`); return; }
     setBusy(true);
     try {
       const n = Math.max(1, Math.min(6, Number(f.count) || 1));
