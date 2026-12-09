@@ -1,5 +1,6 @@
 import { useState } from 'react';
 import { api, fileUrl, emitDataChanged } from '../../api/client.js';
+import PastJoinNotice from '../../components/ui/PastJoinNotice.jsx';
 import { todayLocal } from '../../lib/today.js';
 import { toast } from '../../components/Notify.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
@@ -182,6 +183,7 @@ function AddStudentToClassModal({ cls, onClose, onSaved }) {
               <input className={inp} style={st} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
             </div>
           </div>
+          {!isCenter && <PastJoinNotice classId={cls.id} date={f.enrolledDate} />}
           <div className="flex gap-2">
             <input className={inp} style={st} placeholder="Father name" value={f.fatherName} onChange={(e) => setF({ ...f, fatherName: e.target.value })} />
             <input className={inp} style={st} placeholder="Father contact" value={f.fatherContact} onChange={(e) => setF({ ...f, fatherContact: e.target.value })} />

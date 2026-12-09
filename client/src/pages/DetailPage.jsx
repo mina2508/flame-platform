@@ -1,5 +1,6 @@
 import { useEffect, useState, lazy, Suspense, useCallback } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
+import PastJoinNotice from '../components/ui/PastJoinNotice.jsx';
 import { todayLocal } from '../lib/today.js';
 import { api, cachedGet, fileUrl, emitDataChanged } from '../api/client.js';
 import { validatePhone, dialCodeOf } from '../lib/validate.js';
@@ -629,6 +630,7 @@ function AddStudentModal({ school, classes, onClose, onSaved }) {
             <input className={inp} style={st} value={f.phone} onChange={(e) => setF({ ...f, phone: e.target.value })} />
           </div>
         </div>
+        <PastJoinNotice schoolId={school?.id} date={f.enrolledDate} />
         <div className="flex gap-2">
           <input className={inp} style={st} placeholder="Father name" value={f.fatherName} onChange={(e) => setF({ ...f, fatherName: e.target.value })} />
           <input className={inp} style={st} placeholder="Father contact" value={f.fatherContact} onChange={(e) => setF({ ...f, fatherContact: e.target.value })} />
