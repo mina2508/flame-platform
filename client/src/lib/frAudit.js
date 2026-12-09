@@ -131,6 +131,7 @@ export const FR_AUDIT = {
   "⚠️ Enter the year name.": "⚠️ Saisissez le nom de l'année.",
   "⚠️ The end date must be after the start date.": "⚠️ La date de fin doit être après la date de début.",
   "⚠️ Set the year start and end dates — semesters are split from them.": "⚠️ Indiquez les dates de début et de fin de l'année — les semestres en sont déduits.",
+  "Pick the semester to copy from (earlier years are listed too)": "Choisissez le semestre à copier (les années précédentes sont aussi listées)",
   "What does Weight mean?": "Que signifie le coefficient ?",
   "all subjects count equally in the year average.": "toutes les matières comptent autant dans la moyenne annuelle.",
   "subjects with a higher weight count more in the year average.": "les matières avec un coefficient plus élevé comptent plus dans la moyenne annuelle.",
