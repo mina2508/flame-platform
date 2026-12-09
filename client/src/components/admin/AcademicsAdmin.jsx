@@ -624,6 +624,7 @@ function ClassSubjectsSection({ schoolId }) {
           {attached.some((x) => x.semesterId) && <button onClick={shareAll} className="pill-btn text-xs ml-auto">📅 Share all with the whole year</button>}
         </div>
       )}
+      {classId && semesters.length > 1 && <ScopeHelp />}
       {classId && !semLocked && (
         <div className="flex gap-2 flex-wrap items-end mt-2 mb-3 p-2 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
           <label className="flex flex-col gap-1">
@@ -883,6 +884,42 @@ function weightShare(cs, attached) {
 }
 
 // Plain-language explainer for subject weights, using this class's subjects.
+// Explains "Copy subjects" vs "Whole year" vs "This semester only".
+function ScopeHelp() {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-lg px-3 py-2 text-xs mt-2" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3', color: 'var(--ink)' }}>
+      <button type="button" onClick={() => setOpen((o) => !o)} className="font-bold" style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--sky)', padding: 0 }}>
+        {open ? '▾ ' : '▸ '}{"Copy subjects or Whole year — what's the difference?"}
+      </button>
+      {!open && <span style={{ color: 'var(--muted)' }}>{' — whole year = one shared setup; copy = a separate setup you can change.'}</span>}
+      {open && (
+        <div className="mt-1.5 grid gap-1.5" style={{ lineHeight: 1.5 }}>
+          <div className="rounded-md p-2" style={{ background: '#e8f4ec' }}>
+            <div className="font-bold" style={{ color: '#1a7f4b' }}>📅 Whole year</div>
+            <div>One setup used by every semester of the year: same teacher, same grade components and weights.</div>
+            <div>Change it once and every semester sees the change.</div>
+            <div>Grades are still entered and finalized separately in each semester.</div>
+            <div style={{ color: 'var(--muted)' }}>Best for subjects that stay the same all year.</div>
+          </div>
+          <div className="rounded-md p-2" style={{ background: '#eef4fb' }}>
+            <div className="font-bold" style={{ color: 'var(--sky)' }}>⧉ Copy subjects</div>
+            <div>{"Makes a separate copy in this semester of the other semester's subjects (settings, teacher, grade components — no grades)."}</div>
+            <div>Each copy can then be changed on its own without touching the original.</div>
+            <div style={{ color: 'var(--muted)' }}>Best when this semester starts like the last one but may change (new teacher, other components).</div>
+          </div>
+          <div className="rounded-md p-2" style={{ background: '#fff8e1' }}>
+            <div className="font-bold" style={{ color: '#8a6400' }}>This semester only</div>
+            <div>The subject exists only in the selected semester.</div>
+            <div>{'"Share with whole year" on one subject turns it into a whole-year subject (it does not copy it). "Make this semester only" turns it back — not possible once it has grades in another semester.'}</div>
+          </div>
+          <div style={{ color: 'var(--muted)' }}>{"A subject can't be both: if it already exists separately in another semester, keep the separate copies or remove the other one before sharing it with the whole year."}</div>
+        </div>
+      )}
+    </div>
+  );
+}
+
 function WeightHelp({ attached }) {
   const [open, setOpen] = useState(false);
   const total = attached.reduce((n, x) => n + Number(x.effective?.weight ?? 1), 0);
