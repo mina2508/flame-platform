@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import DateField from '../../components/DateField.jsx';
 import Reports from './Reports.jsx';
+import { FilterPill } from './EntityList.jsx';
 
 // Requirements §3: viewers (and scoped roles) can see logs (date + data) and
 // reports. This tab holds both, as a simple toggle.
@@ -72,10 +73,7 @@ function LogsBrowser() {
           <option value="">All form types</option>
           {Object.entries(FORM_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <select className={`${inp} w-full`} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-          <option value="">All schools</option>
-          {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-        </select>
+        <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" allLabel="All schools" />
         <DateField value={from} onChange={setFrom} max={to || undefined} placeholder="From" />
         <DateField value={to} onChange={setTo} min={from || undefined} placeholder="To" />
       </div>

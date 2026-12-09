@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
+import { CountrySelect, FilterPill } from './EntityList.jsx';
 
 // Timetable UI builder (spec: student-attendance). A dropdown-driven
 // alternative to the CSV uploader. Class and teacher dropdowns are populated
@@ -157,16 +158,8 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
       {!preScoped && (
         <div className="flex items-center gap-2 flex-wrap">
           {/* Country filter scopes the institution picker to one country. */}
-          <label className="text-sm font-bold text-ink">Country</label>
-          <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-            <option value="">All countries</option>
-            {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-          </select>
-          <label className="text-sm font-bold text-ink">{isCenter ? 'Education Center' : 'School'}</label>
-          <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-            {schools.length === 0 && <option value="">{isCenter ? 'No education centers' : 'No schools'}</option>}
-            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
+          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="{isCenter ? 'No education centers' : 'No schools'}" />
         </div>
       )}
 

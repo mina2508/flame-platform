@@ -3,6 +3,7 @@ import { MapContainer, TileLayer, Marker, Popup, CircleMarker, useMap, Attributi
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
 import { api } from '../../api/client.js';
+import { CountrySelect } from '../../components/admin/EntityList.jsx';
 
 // Pan/zoom to fit all markers whenever they change.
 function FitBounds({ points }) {
@@ -74,11 +75,8 @@ export default function WorldMap() {
       <div className="glass-card p-4 fade-up flex items-end gap-4 flex-wrap" style={{ borderRadius: 20, animationDelay: '0.1s' }}>
         <label className="grid gap-1.5 text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>
           Country
-          <select value={country} onChange={e => { setCountry(e.target.value); setCity(''); }}
-            className="pill-btn text-sm font-normal px-4 min-w-[160px]">
-            <option value="">All Countries</option>
-            {filters.countries.map(c => <option key={c} value={c}>{c}</option>)}
-          </select>
+          <CountrySelect countries={filters.countries.map((c) => ({ id: c, name: c }))} value={country}
+            onChange={(v) => { setCountry(v); setCity(''); }} />
         </label>
         <label className="grid gap-1.5 text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>
           City / Region

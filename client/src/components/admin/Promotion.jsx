@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { hasRole } from '../../lib/permissions.js';
+import { CountrySelect, FilterPill } from './EntityList.jsx';
 
 // Year-end promotion (SCHOOLS). Filter by country, pick school → class grade →
 // school year, then preview each student's weighted accumulative % and decision
@@ -102,16 +103,8 @@ export default function Promotion() {
           <p className="text-sm" style={{ color: 'var(--muted)' }}>A student is promoted only if they pass every <strong>Required to pass</strong> subject. Failing one blocks promotion; failing other subjects is shown but doesn't block. Held students get a manual decision.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Country</span>
-            <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-              <option value="">All countries</option>
-              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select></label>
-          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">School</span>
-            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              {schools.length === 0 && <option value="">No schools</option>}
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select></label>
+          <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
+          <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No schools" />
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? 'Select…' : 'No classes'}</option>

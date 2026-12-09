@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import RemovedName from '../RemovedName.jsx';
 import { api, cachedGet } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
+import { CountrySelect, FilterPill } from './EntityList.jsx';
 
 // Grades report & analysis (SCHOOLS). Class × subjects grid of pass/fail +
 // per-subject averages & pass %, each student's weighted accumulative % and
@@ -87,16 +88,8 @@ export default function GradesReport({ institutionType = 'school' }) {
       <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
         <h3 className="font-serif text-ink text-lg">Grades report &amp; analysis</h3>
         <div className="flex items-end gap-3 flex-wrap">
-          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Country</span>
-            <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
-              <option value="">All countries</option>
-              {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-            </select></label>
-          <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">School</span>
-            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              {schools.length === 0 && <option value="">No schools</option>}
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select></label>
+          <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
+          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No schools" />
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? 'Select…' : 'No classes'}</option>
