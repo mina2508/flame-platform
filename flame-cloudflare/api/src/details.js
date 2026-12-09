@@ -245,6 +245,10 @@ export function registerDetails(app) {
           weight: cs.weight ?? subj.weight ?? 1,
           affectsPromotion: cs.affectsPromotion === null || cs.affectsPromotion === undefined ? !!subj.affectsPromotion : !!cs.affectsPromotion,
           curriculum: curriculum ? { id: curriculum.id, title: curriculum.title, fileUrl: curriculum.fileUrl } : null,
+          // Schools: the one assigned teacher + grade components of this subject.
+          teacher: await one(c.env.DB, 'SELECT p.id, p.fullName, p.position FROM ClassSubjectTeacher cst JOIN Person p ON p.id = cst.teacherId WHERE cst.classSubjectId = ? LIMIT 1', [cs.id]),
+          weightMode: cs.weightMode || 'percent',
+          components: await all(c.env.DB, 'SELECT id, name, weight, maxScore, entryMode FROM GradeComponent WHERE classSubjectId = ? ORDER BY "order" ASC, createdAt ASC', [cs.id]),
         });
       }
       subjects.sort((a, b2) => a.subjectName.localeCompare(b2.subjectName));
@@ -262,6 +266,7 @@ export function registerDetails(app) {
         for (const s of subjects) if (s.curriculum) curMap[s.subjectName.toLowerCase()] = s.curriculum;
         timetable = trs.map((r) => ({
           id: r.id, day: r.day, dayName: DAY[r.day] || r.day, period: r.period,
+          startTime: r.startTime || null, endTime: r.endTime || null,
           subject: r.subject, teacherName: r.teacherName || null, teacherId: r.teacherId || null,
           curriculum: r.subject ? (curMap[String(r.subject).toLowerCase()] || null) : null,
         }));

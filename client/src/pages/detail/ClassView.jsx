@@ -4,6 +4,7 @@ import { toast } from '../../components/Notify.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { Rows, EntityLink, RelatedList } from './DetailShared.jsx';
 import { StudentsCard } from '../../components/ui/StudentBrowser.jsx';
+import { SubjectCards, TimetableGrid } from './ClassAcademics.jsx';
 
 // Class / course detail: summary, students, subjects, timetable and grades
 // tables. Table-heavy, so it is code-split into its own chunk and loaded on
@@ -80,68 +81,15 @@ export default function ClassView({ d: initial }) {
       {!d.isCenter && (
         <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
           <h3 className="font-serif text-ink text-lg mb-2">📚 Subjects <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.subjects || []).length})</span></h3>
-          {(d.subjects || []).length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>No subjects attached yet. Add them in School Academics → Subjects per Class Grade.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-                <thead><tr>
-                  {['Subject', 'Scale', 'Pass', 'Weight', 'Required to pass', 'Curriculum'].map((h) => (
-                    <th key={h} style={{ padding: '6px 8px', fontSize: '.72rem', textTransform: 'uppercase', color: 'var(--muted)', textAlign: 'left', fontWeight: 800 }}>{h}</th>
-                  ))}
-                </tr></thead>
-                <tbody>
-                  {d.subjects.map((s) => (
-                    <tr key={s.id}>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)', fontWeight: 700 }}>{s.subjectName}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{scaleText(s)}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{s.passThreshold}{s.scaleType === 'letter' ? '%' : ''}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{s.weight}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }} title="Failing this subject blocks the student's promotion.">{s.affectsPromotion ? '🚫 Required to pass' : '—'}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>
-                        {s.curriculum ? <a href={fileUrl(s.curriculum.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--flame-deep)', fontWeight: 700 }}>📘 {s.curriculum.title}</a> : <span style={{ color: 'var(--muted)' }}>—</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
+          <SubjectCards d={d} />
         </div>
       )}
 
-      {/* Timetable slots for this class / course. */}
-      {(
-        <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
-          <h3 className="font-serif text-ink text-lg mb-2">🗓️ Timetable <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.timetable || []).length})</span></h3>
-          {(d.timetable || []).length === 0 ? (
-            <p className="text-sm" style={{ color: 'var(--muted)' }}>No timetable yet. Build it in the Timetables tab.</p>
-          ) : (
-            <div className="overflow-x-auto">
-              <table style={{ borderCollapse: 'collapse', width: '100%' }}>
-                <thead><tr>
-                  {['Day', 'Period', 'Subject', 'Teacher', 'Curriculum'].map((h) => (
-                    <th key={h} style={{ padding: '6px 8px', fontSize: '.72rem', textTransform: 'uppercase', color: 'var(--muted)', textAlign: 'left', fontWeight: 800 }}>{h}</th>
-                  ))}
-                </tr></thead>
-                <tbody>
-                  {d.timetable.map((r) => (
-                    <tr key={r.id}>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{r.dayName}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{r.period}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)', fontWeight: 700 }}>{r.subject}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>{r.teacherId ? <EntityLink to={`/person/${r.teacherId}`} label={r.teacherName} /> : (r.teacherName || '—')}</td>
-                      <td style={{ padding: '6px 8px', borderTop: '1px solid var(--line)' }}>
-                        {r.curriculum ? <a href={fileUrl(r.curriculum.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--flame-deep)', fontWeight: 700 }}>📘 {r.curriculum.title}</a> : <span style={{ color: 'var(--muted)' }}>—</span>}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </div>
-      )}
+      {/* Weekly timetable for this class / course. */}
+      <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+        <h3 className="font-serif text-ink text-lg mb-2">🗓️ Timetable <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.timetable || []).length} periods / week)</span></h3>
+        <TimetableGrid d={d} />
+      </div>
 
       {/* Grades summary (schools). */}
       {!d.isCenter && (
