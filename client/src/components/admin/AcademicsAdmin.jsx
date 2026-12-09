@@ -459,7 +459,7 @@ function YearsSection({ schoolId }) {
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink"># Semesters</span>
           <input type="number" min="1" max="6" className={inp} style={{ ...st, width: 70 }} value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /></label>
         <button disabled={busy || !!formIssue} className="pill-btn pill-btn-primary text-sm" style={{ opacity: (busy || formIssue) ? 0.5 : 1, cursor: formIssue ? 'not-allowed' : 'pointer' }}>{busy ? 'Saving…' : '+ Add year'}</button>
-        {shownIssue && <div className="w-full text-xs font-bold rounded-lg px-2 py-1.5" style={{ color: '#b42318', background: '#fdecec', border: '1px solid #f5c2c2' }}>⚠️ {shownIssue}</div>}
+        {shownIssue && <div className="w-full text-xs font-bold rounded-lg px-2 py-1.5" style={{ color: '#b42318', background: '#fdecec', border: '1px solid #f5c2c2' }}>{`⚠️ ${shownIssue}`}</div>}
       </form>
       {years.length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No school years yet.</p> : (
         <div className="grid gap-2">
