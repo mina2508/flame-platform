@@ -1,4 +1,5 @@
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE } from './staff.js';
+import { TT_FOR_DATE, todayIso, timetableForClassOn } from './semesters.js';
 // ─────────────────────────────────────────────────────────────────────────
 // Detail endpoints for search results / list clicks. Each is scope + role
 // aware (requirements §3). Contact details for people are only returned to
@@ -58,7 +59,7 @@ export function registerDetails(app) {
         `SELECT tr.day, tr.period, tr.startTime, tr.endTime, tr.subject, cl.id AS classId, cl.name AS className, sc.name AS schoolName
            FROM TimetableRow tr JOIN Timetable t ON t.id = tr.timetableId AND t.active = 1
            LEFT JOIN ClassLevel cl ON cl.id = tr.classId LEFT JOIN School sc ON sc.id = t.schoolId
-          WHERE tr.teacherId = ? ORDER BY tr.day, tr.period`, [p.id]),
+          WHERE tr.teacherId = ? AND ${TT_FOR_DATE} ORDER BY tr.day, tr.period`, [p.id, todayIso(), todayIso()]),
     ]);
     const isPrincipal = !!p.schoolId && (p.position === 'Principal' || p.assignedRole === 'Principal');
     const isTeacher = p.position === 'Teacher' || p.assignedRole === 'Teacher'
@@ -121,6 +122,60 @@ export function registerDetails(app) {
       motherContact: showContact ? (s.motherContact || null) : null,
       contactHidden: !showContact,
     });
+  });
+
+  // ── Student semester history (schools only): per school year → semester:
+  //    dates/status, attendance counts, marks per subject, class timetable. ──
+  app.get('/api/details/student/:id/history', requireAuth(), async (c) => {
+    const user = c.get('user'); const roles = rolesOf(user);
+    if (roles.includes('viewer') && !roles.some((r) => r !== 'viewer')) return c.json({ error: 'Forbidden' }, 403);
+    const st = await one(c.env.DB, 'SELECT s.*, cl.schoolId, cl.name AS className FROM Student s LEFT JOIN ClassLevel cl ON cl.id = s.classId WHERE s.id = ?', [c.req.param('id')]);
+    if (!st) return c.json({ error: 'Not found' }, 404);
+    const scope = await resolveScope(c.env, user);
+    if (st.schoolId && !canSchool(scope, st.schoolId)) return c.json({ error: 'Forbidden' }, 403);
+    const school = st.schoolId ? await one(c.env.DB, 'SELECT id, kind FROM School WHERE id = ?', [st.schoolId]) : null;
+    if (!school || school.kind === 'education_center') return c.json({ applicable: false, years: [] });
+
+    const sems = await all(c.env.DB,
+      `SELECT sm.id, sm.name, sm."order", sm.startDate, sm.endDate, sm.finalizedAt, y.id AS yearId, y.name AS yearName
+         FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId
+        WHERE y.schoolId = ? ORDER BY COALESCE(sm.startDate, y.startDate, '') DESC, sm."order" DESC`, [school.id]);
+    const [att, marks, tts] = await Promise.all([
+      all(c.env.DB,
+        `SELECT a.semesterId, r.status, COUNT(*) AS n FROM AttendanceRecord r JOIN AttendanceSession a ON a.id = r.sessionId
+          WHERE r.studentId = ? AND a.semesterId IS NOT NULL GROUP BY a.semesterId, r.status`, [st.id]),
+      all(c.env.DB,
+        `SELECT m.semesterId, m.pct, m.letter, m.passed, m.classId, cl.name AS className, su.name AS subjectName
+           FROM Mark m JOIN ClassSubject cs ON cs.id = m.classSubjectId JOIN Subject su ON su.id = cs.subjectId
+           LEFT JOIN ClassLevel cl ON cl.id = m.classId
+          WHERE m.studentId = ? ORDER BY su.name`, [st.id]),
+      st.classId ? all(c.env.DB,
+        `SELECT t.semesterId, t.classId, (SELECT COUNT(*) FROM TimetableRow WHERE timetableId = t.id) AS periods
+           FROM Timetable t WHERE t.classId = ? AND t.active = 1 AND t.semesterId IS NOT NULL`, [st.classId]) : [],
+    ]);
+    const today = new Date().toISOString().slice(0, 10);
+    const status = (sm) => (sm.finalizedAt ? 'finalized' : (!sm.startDate || !sm.endDate) ? 'undated' : today < sm.startDate ? 'upcoming' : today > sm.endDate ? 'ended' : 'current');
+    const years = [];
+    for (const sm of sems) {
+      let y = years.find((x) => x.id === sm.yearId);
+      if (!y) { y = { id: sm.yearId, name: sm.yearName, semesters: [] }; years.push(y); }
+      const counts = { present: 0, absent: 0, late: 0, excused: 0 };
+      for (const r of att.filter((a) => a.semesterId === sm.id)) counts[r.status] = (counts[r.status] || 0) + r.n;
+      const total = counts.present + counts.absent + counts.late + counts.excused;
+      const denom = counts.present + counts.late + counts.absent;
+      const sMarks = marks.filter((m) => m.semesterId === sm.id);
+      const avg = sMarks.filter((m) => m.pct != null);
+      const tt = tts.find((t) => t.semesterId === sm.id);
+      y.semesters.push({
+        id: sm.id, name: sm.name, startDate: sm.startDate, endDate: sm.endDate, status: status(sm),
+        attendance: total ? { ...counts, total, rate: denom ? Math.round(((counts.present + counts.late) / denom) * 100) : null } : null,
+        marks: sMarks.map((m) => ({ subject: m.subjectName, pct: m.pct, letter: m.letter, passed: m.passed == null ? null : !!m.passed, className: m.className })),
+        average: avg.length ? Math.round(avg.reduce((n, m) => n + m.pct, 0) / avg.length) : null,
+        className: sMarks[0]?.className || null,
+        timetable: tt ? { classId: tt.classId, periods: tt.periods } : null,
+      });
+    }
+    return c.json({ applicable: true, currentClassId: st.classId, currentClassName: st.className, years });
   });
 
   // ── School detail (scope aware) ──
@@ -256,8 +311,14 @@ export function registerDetails(app) {
 
     // Timetable slots for this class (active timetable), with curriculum per slot.
     let timetable = [];
+    let timetableSemester = null;
     {  // schools AND center courses have a per-class timetable
-      const tt = await one(c.env.DB, 'SELECT id FROM Timetable WHERE classId = ? AND active = 1 ORDER BY version DESC LIMIT 1', [cls.id]);
+      // The timetable of the requested semester, else the one that applies today.
+      const semQ = c.req.query('semesterId');
+      const tt = semQ
+        ? await one(c.env.DB, 'SELECT id, semesterId FROM Timetable WHERE classId = ? AND active = 1 AND semesterId = ? ORDER BY version DESC LIMIT 1', [cls.id, semQ])
+        : await timetableForClassOn(c.env, cls.id);
+      if (tt?.semesterId) timetableSemester = await one(c.env.DB, 'SELECT id, name, startDate, endDate, finalizedAt FROM Semester WHERE id = ?', [tt.semesterId]);
       if (tt) {
         const DAY = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
         const trs = await all(c.env.DB, 'SELECT * FROM TimetableRow WHERE timetableId = ? ORDER BY day ASC, period ASC', [tt.id]);
@@ -305,7 +366,7 @@ export function registerDetails(app) {
         [cls.curriculumId || '__none__', cls.id]),
       gradeScaleMax: cls.gradeScaleMax ?? null, gradePassMark: cls.gradePassMark ?? null,
       counts: { students: studentCount, subjects: subjects.length, timetable: timetable.length, grades: grades.length },
-      students: [], canListStudents: canPeople, subjects, timetable, grades,
+      students: [], canListStudents: canPeople, subjects, timetable, timetableSemester, grades,
       canManage: roles.includes('admin'),
     });
   });

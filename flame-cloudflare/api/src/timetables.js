@@ -12,6 +12,7 @@ import { all, one, run, insert, del, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
 import { CAN_EDIT_CONTENT, CAN_FILL_VISITATION } from './permissions.js';
+import { semesterForDate, hasDatedSemesters, todayIso, TT_FOR_DATE } from './semesters.js';
 
 const DAY_NAMES = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
 const DAY_LOOKUP = {
@@ -161,6 +162,23 @@ async function subjectTeacherErrors(env, school, rows, rowLabelOffset = 1) {
   return errors;
 }
 
+// Schools: which semester a timetable save goes into. Explicit body.semesterId
+// (must belong to the school and not be finalized), else the current one.
+async function resolveTimetableSemester(env, school, requested) {
+  if (!school || school.kind === 'education_center') return { semesterId: null };
+  if (requested) {
+    const sm = await one(env.DB, 'SELECT sm.*, y.schoolId FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [requested]);
+    if (!sm || sm.schoolId !== school.id) return { error: 'That semester is not part of this school.' };
+    if (sm.finalizedAt) return { error: `${sm.name} is finalized — its timetable can no longer change.` };
+    return { semesterId: sm.id };
+  }
+  if (!(await hasDatedSemesters(env, school.id))) return { semesterId: null };
+  const cur = await semesterForDate(env, school.id, todayIso());
+  if (!cur) return { error: 'No current semester — pick the semester this timetable is for.' };
+  if (cur.finalizedAt) return { error: `${cur.name} is finalized — pick the next semester.` };
+  return { semesterId: cur.id };
+}
+
 // Validate normalised rows against the Ministry rules for a country.
 // Returns { errors:[], warnings:[], summary:{} }.
 async function validate(env, countryId, rows) {
@@ -198,7 +216,7 @@ async function validate(env, countryId, rows) {
 // `rows` must already be resolved (classId required; className/teacherName set).
 // `kind` tags each NEWLY created Timetable with its institution kind
 // ('school' | 'education_center') so center timetables are queryable/flagged.
-async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, userId = null, kind = null } = {}) {
+async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, userId = null, kind = null, semesterId = null } = {}) {
   const now = nowIso();
   let saved = 0, updated = 0;
   const byClass = new Map();
@@ -206,13 +224,14 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
 
   async function timetableForClass(classId) {
     if (byClass.has(classId)) return byClass.get(classId);
+    // One active timetable per (class, semester); centers/legacy use no semester.
     let tt = await one(env.DB,
-      'SELECT * FROM Timetable WHERE schoolId = ? AND classId = ? AND active = 1 ORDER BY version DESC LIMIT 1',
-      [schoolId, classId]);
+      "SELECT * FROM Timetable WHERE schoolId = ? AND classId = ? AND active = 1 AND IFNULL(semesterId, '') = ? ORDER BY version DESC LIMIT 1",
+      [schoolId, classId, semesterId || '']);
     if (!tt) {
       const prev = await one(env.DB, 'SELECT MAX(version) AS v FROM Timetable WHERE schoolId = ? AND classId = ?', [schoolId, classId]);
       const id = uuid();
-      await insert(env.DB, 'Timetable', { id, schoolId, classId, schoolYearId: schoolYearId || null, version: (prev?.v || 0) + 1, active: 1, kind: kind || null, createdAt: now });
+      await insert(env.DB, 'Timetable', { id, schoolId, classId, schoolYearId: schoolYearId || null, version: (prev?.v || 0) + 1, active: 1, kind: kind || null, semesterId: semesterId || null, createdAt: now });
       tt = await one(env.DB, 'SELECT * FROM Timetable WHERE id = ?', [id]);
     }
     byClass.set(classId, tt);
@@ -236,7 +255,7 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
           conflicts.push({ type: 'teacher', teacherId: r.teacherId, teacherName: r.teacherName, className: r.className, subject: r.subject, day: r.day, period: r.period, inBatch: true });
         } else seenTeacher.set(key, r.classId);
       }
-      const found = await findSlotConflicts(env, schoolId, r.day, r.period, r.teacherId || null, r.classId, null);
+      const found = await findSlotConflicts(env, schoolId, r.day, r.period, r.teacherId || null, r.classId, null, semesterId);
       // Centers may run the same course twice at the same time with different
       // teachers (parallel sessions) — that is not a class conflict there.
       for (const cf of found) {
@@ -265,7 +284,7 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
       updated++; touched.push({ id: existing.id, classId: r.classId });
     } else {
       if (confirm && r.period != null && r.teacherId) {
-        const found = await findSlotConflicts(env, schoolId, r.day, r.period, r.teacherId, r.classId, null);
+        const found = await findSlotConflicts(env, schoolId, r.day, r.period, r.teacherId, r.classId, null, semesterId);
         for (const cf of found.filter((x) => x.type === 'teacher')) {
           const crow = await one(env.DB, 'SELECT * FROM TimetableRow WHERE id = ?', [cf.rowId]);
           if (crow) await archiveRow(env, { ...crow, schoolId }, 'teacher_conflict', userId);
@@ -289,15 +308,16 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
 //                       per-class model, but guards against stale data)
 // `ignoreRowId` excludes the row currently being edited. Returns an array of
 // conflict descriptors (empty = no conflict).
-async function findSlotConflicts(env, schoolId, day, period, teacherId, classId, ignoreRowId) {
+async function findSlotConflicts(env, schoolId, day, period, teacherId, classId, ignoreRowId, semesterId = null) {
   if (period == null) return [];
   const rows = await all(env.DB,
     `SELECT tr.*, cl.name AS clsName
        FROM TimetableRow tr
        JOIN Timetable t ON t.id = tr.timetableId
        LEFT JOIN ClassLevel cl ON cl.id = tr.classId
-      WHERE t.schoolId = ? AND t.active = 1 AND tr.day = ? AND tr.period = ?`,
-    [schoolId, day, period]);
+      WHERE t.schoolId = ? AND t.active = 1 AND tr.day = ? AND tr.period = ?
+        AND (? = '' OR t.semesterId IS NULL OR t.semesterId = ?)`,
+    [schoolId, day, period, semesterId || '', semesterId || '']);
   const conflicts = [];
   for (const row of rows) {
     if (ignoreRowId && row.id === ignoreRowId) continue;
@@ -362,9 +382,11 @@ export function registerTimetables(app) {
     // for legacy rows. Ordering groups center timetables alongside school ones.
     const rows = await all(c.env.DB,
       `SELECT t.*, s.name AS schoolName, s.kind AS schoolKind, cl.name AS className,
+              sm.name AS semesterName, sm.startDate AS semesterStart, sm.endDate AS semesterEnd, sm.finalizedAt AS semesterFinalizedAt,
               (SELECT COUNT(*) FROM TimetableRow WHERE timetableId = t.id) AS rowCount
        FROM Timetable t
        LEFT JOIN School s ON s.id = t.schoolId
+       LEFT JOIN Semester sm ON sm.id = t.semesterId
        LEFT JOIN ClassLevel cl ON cl.id = t.classId${where}
        ORDER BY COALESCE(t.kind, s.kind, 'school') ASC, t.createdAt DESC`, params);
     return c.json(rows.map((r) => {
@@ -462,7 +484,9 @@ export function registerTimetables(app) {
     // builds are flagged the same way as UI builds (Requirement 10.2). The
     // School row's own kind is authoritative; fall back to a client hint.
     const kind = school?.kind || body.kind || 'school';
-    const res = await upsertRows(c.env, body.schoolId, body.schoolYearId, rows, { confirm, userId: user.id, kind });
+    const semR = await resolveTimetableSemester(c.env, school, body.semesterId);
+    if (semR.error) return c.json({ error: semR.error, parseErrors: [semR.error], forceable: false }, 422);
+    const res = await upsertRows(c.env, body.schoolId, body.schoolYearId, rows, { confirm, userId: user.id, kind, semesterId: semR.semesterId });
     if (res.conflict) return c.json({ conflict: true, conflicts: res.conflicts, message: res.message }, 409);
     const { saved, updated, touched, timetableIds, first } = res;
     return c.json({ id: first?.id || null, version: first?.version || null, timetableIds, saved, updated, touched, parseErrors, errors: result.errors, warnings: result.warnings }, 201);
@@ -533,7 +557,9 @@ export function registerTimetables(app) {
     // Same per-(school, class) append/upsert as the CSV upload. Conflicts
     // require confirm (?confirm=1 or body.confirm).
     const confirmB = body.confirm === true || c.req.query('confirm') === '1';
-    const resB = await upsertRows(c.env, body.schoolId, body.schoolYearId, rows, { confirm: confirmB, userId: user.id, kind });
+    const semB = await resolveTimetableSemester(c.env, schoolRec, body.semesterId);
+    if (semB.error) return c.json({ error: semB.error, parseErrors: [semB.error], forceable: false }, 422);
+    const resB = await upsertRows(c.env, body.schoolId, body.schoolYearId, rows, { confirm: confirmB, userId: user.id, kind, semesterId: semB.semesterId });
     if (resB.conflict) return c.json({ conflict: true, conflicts: resB.conflicts, message: resB.message }, 409);
     const { saved, updated, touched, timetableIds, first } = resB;
     return c.json({ id: first?.id || null, version: first?.version || null, timetableIds, saved, updated, touched }, 201);
@@ -574,7 +600,7 @@ export function registerTimetables(app) {
     // a different teacher). Unless the caller confirms, return the conflicts so
     // the UI can alert and ask to proceed. Nothing is deleted — replaced rows
     // are archived into history.
-    const conflicts = await findSlotConflicts(c.env, tt.schoolId, day, periodNum, r.teacherId || null, classId, existing?.id);
+    const conflicts = await findSlotConflicts(c.env, tt.schoolId, day, periodNum, r.teacherId || null, classId, existing?.id, tt.semesterId);
     if (conflicts.length && !r.confirm) {
       return c.json({ conflict: true, conflicts, message: conflictMessage(conflicts) }, 409);
     }
@@ -624,7 +650,7 @@ export function registerTimetables(app) {
     const newTeacherId = r.teacherId !== undefined ? (r.teacherId || null) : row.teacherId;
 
     // Re-check for double-booking when the slot/teacher changed.
-    const conflicts = await findSlotConflicts(c.env, tt.schoolId, day, period, newTeacherId, row.classId, row.id);
+    const conflicts = await findSlotConflicts(c.env, tt.schoolId, day, period, newTeacherId, row.classId, row.id, tt.semesterId);
     if (conflicts.length && !r.confirm) {
       return c.json({ conflict: true, conflicts, message: conflictMessage(conflicts) }, 409);
     }
@@ -675,8 +701,8 @@ export function registerTimetables(app) {
          JOIN Timetable t ON t.id = tr.timetableId AND t.active = 1
          LEFT JOIN School s ON s.id = t.schoolId
          LEFT JOIN ClassLevel cl ON cl.id = tr.classId
-        WHERE tr.teacherId = ?
-        ORDER BY tr.day ASC, tr.period ASC`, [u.personId]);
+        WHERE tr.teacherId = ? AND ${TT_FOR_DATE}
+        ORDER BY tr.day ASC, tr.period ASC`, [u.personId, todayIso(), todayIso()]);
     await attachCurriculum(c.env, rows);
     return c.json({
       person: person ? { id: person.id, fullName: person.fullName } : null,

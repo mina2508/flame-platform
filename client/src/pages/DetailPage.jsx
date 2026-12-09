@@ -38,7 +38,11 @@ export default function DetailPage({ type }) {
     if (type === 'student') return `/details/student/${params.id}`;
     if (type === 'school') return `/details/school/${params.id}`;
     if (type === 'country') return `/details/country/${params.id}`;
-    if (type === 'class') return `/details/class/${params.id}`;
+    if (type === 'class') {
+      // ?semester=<id> shows that semester's timetable (school history links).
+      const sem = new URLSearchParams(window.location.search).get('semester');
+      return `/details/class/${params.id}${sem ? `?semesterId=${encodeURIComponent(sem)}` : ''}`;
+    }
     if (type === 'mission') return `/missions/${params.id}`;
     if (type === 'timetable') return `/timetables/${params.id}`;
     if (type === 'news') return `/details/news/${params.id}`;
@@ -237,7 +241,86 @@ function StudentView({ d }) {
         ]} />
         {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Parent contact details are hidden for your role.</p>}
       </div>
+      <SemesterHistory studentId={d.id} />
       <AcademicHistory studentId={d.id} />
+    </div>
+  );
+}
+
+// Schools: the student's history semester by semester — dates/status,
+// attendance, grades per subject and the class timetable of that semester.
+function SemesterHistory({ studentId }) {
+  const [h, setH] = useState(null);
+  const [open, setOpen] = useState({});
+  useEffect(() => {
+    if (!studentId) return;
+    api.get(`/details/student/${studentId}/history`).then((r) => {
+      setH(r.data);
+      const cur = (r.data?.years || []).flatMap((y) => y.semesters).find((s) => s.status === 'current');
+      if (cur) setOpen({ [cur.id]: true });
+    }).catch(() => setH(null));
+  }, [studentId]);
+  if (!h || !h.applicable) return null;
+  const STATUS = { current: ['● Current', '#e8f4ec', '#1a7f4b'], upcoming: ['Upcoming', '#eef3f7', 'var(--ink)'], ended: ['Ended', '#fff3e0', '#9a5a00'], finalized: ['🔒 Finalized', '#f1f1f1', '#555'], undated: ['No dates', '#fdeee6', '#b4231e'] };
+  return (
+    <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+      <h3 className="font-serif text-ink text-lg mb-1">🗓️ Semester history</h3>
+      <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>Attendance, grades and timetable for each semester.</p>
+      {(h.years || []).length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>No school years / semesters set up for this school yet.</p>}
+      {(h.years || []).map((y) => (
+        <div key={y.id} className="mb-3">
+          <p className="text-xs font-black uppercase mb-1.5" style={{ color: 'var(--muted)' }}>{y.name}</p>
+          <div className="grid gap-2">
+            {y.semesters.map((sm) => {
+              const [label, bg, fg] = STATUS[sm.status] || STATUS.undated;
+              const a = sm.attendance;
+              const isOpen = !!open[sm.id];
+              return (
+                <div key={sm.id} className="rounded-xl border bg-white" style={{ borderColor: sm.status === 'current' ? '#b7dcc4' : 'var(--line)' }}>
+                  <button type="button" onClick={() => setOpen((o) => ({ ...o, [sm.id]: !o[sm.id] }))} className="w-full flex items-center gap-2 flex-wrap p-3 text-left" style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+                    <span style={{ color: 'var(--muted)' }}>{isOpen ? '▾' : '▸'}</span>
+                    <strong className="text-ink">{sm.name}</strong>
+                    <span className="text-xs" style={{ color: 'var(--muted)' }}>{sm.startDate ? `${sm.startDate} → ${sm.endDate}` : 'no dates'}</span>
+                    <span className="badge" style={{ background: bg, color: fg }}>{label}</span>
+                    <span className="ml-auto flex gap-2 text-xs">
+                      <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>🧮 {a ? `${a.rate ?? '—'}%` : 'no attendance'}</span>
+                      <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>📊 {sm.average != null ? `avg ${sm.average}%` : 'no grades'}</span>
+                    </span>
+                  </button>
+                  {isOpen && (
+                    <div className="px-3 pb-3 grid gap-3 text-sm">
+                      <div>
+                        <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Attendance</p>
+                        {a ? (
+                          <p className="text-xs">{a.present} present · {a.absent} absent · {a.late} late · {a.excused} excused <span style={{ color: 'var(--muted)' }}>(of {a.total})</span></p>
+                        ) : <p className="text-xs" style={{ color: 'var(--muted)' }}>No attendance recorded in this semester.</p>}
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Grades{sm.className ? ` · ${sm.className}` : ''}</p>
+                        {sm.marks.length ? (
+                          <div className="flex flex-wrap gap-1.5">
+                            {sm.marks.map((m, i) => (
+                              <span key={i} className="badge" style={{ background: m.passed === false ? '#fdeee6' : '#e8f4ec', color: m.passed === false ? '#b4231e' : '#1a7f4b' }}>
+                                {m.subject}: {m.letter || (m.pct != null ? `${Math.round(m.pct)}%` : '—')}{m.passed === false ? ' ✗' : ''}
+                              </span>
+                            ))}
+                          </div>
+                        ) : <p className="text-xs" style={{ color: 'var(--muted)' }}>No grades entered in this semester.</p>}
+                      </div>
+                      <div>
+                        <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Timetable</p>
+                        {sm.timetable
+                          ? <a href={`/class/${sm.timetable.classId}?semester=${sm.id}`} className="text-xs font-bold" style={{ color: 'var(--sky)' }}>{h.currentClassName || 'Class'} — {sm.timetable.periods} periods / week ↗</a>
+                          : <p className="text-xs" style={{ color: 'var(--muted)' }}>No timetable saved for this semester.</p>}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </div>
   );
 }

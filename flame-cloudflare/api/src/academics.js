@@ -9,6 +9,7 @@
 import { all, one, run, insert, update, del, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
+import { schoolSemesters, validateSemesterDates, statusOf } from './semesters.js';
 import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE, CAN_EDIT_CONTENT } from './permissions.js';
 
 const has = (roles, list) => roles.some((r) => list.includes(r));
@@ -475,8 +476,16 @@ export function registerAcademics(app) {
     await insert(c.env.DB, 'SchoolYear', { id, schoolId: b.schoolId, name: b.name, startDate: b.startDate || null, endDate: b.endDate || null, active: b.active === false ? 0 : 1, createdAt: nowIso() });
     // optional: create semesters inline
     if (Array.isArray(b.semesters)) {
+      // Each semester needs its own start/end dates (checked once the year exists).
+      for (const sm of b.semesters) {
+        if (!sm.startDate || !sm.endDate) { await del(c.env.DB, 'SchoolYear', id); return c.json({ error: 'Each semester needs a start and end date.' }, 422); }
+      }
       let o = 1;
-      for (const sm of b.semesters) await insert(c.env.DB, 'Semester', { id: uuid(), schoolYearId: id, name: sm.name || `Semester ${o}`, order: sm.order ?? o++, startDate: sm.startDate || null, endDate: sm.endDate || null, createdAt: nowIso() });
+      for (const sm of b.semesters) {
+        const bad = await validateSemesterDates(c.env, { schoolYearId: id, startDate: sm.startDate, endDate: sm.endDate });
+        if (bad) { await run(c.env.DB, 'DELETE FROM Semester WHERE schoolYearId = ?', [id]); await del(c.env.DB, 'SchoolYear', id); return c.json({ error: `${sm.name || 'Semester'}: ${bad}` }, 422); }
+        await insert(c.env.DB, 'Semester', { id: uuid(), schoolYearId: id, name: sm.name || `Semester ${o}`, order: sm.order ?? o++, startDate: sm.startDate || null, endDate: sm.endDate || null, createdAt: nowIso() });
+      }
     }
     const y = await one(c.env.DB, 'SELECT * FROM SchoolYear WHERE id = ?', [id]);
     y.semesters = await all(c.env.DB, 'SELECT * FROM Semester WHERE schoolYearId = ? ORDER BY "order" ASC', [id]);
@@ -487,9 +496,53 @@ export function registerAcademics(app) {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
     const b = await c.req.json();
     if (!b.schoolYearId || !b.name) return c.json({ error: 'schoolYearId and name required' }, 400);
+    const bad = await validateSemesterDates(c.env, { schoolYearId: b.schoolYearId, startDate: b.startDate, endDate: b.endDate });
+    if (bad) return c.json({ error: bad }, 422);
     const id = uuid();
     await insert(c.env.DB, 'Semester', { id, schoolYearId: b.schoolYearId, name: b.name, order: b.order ?? 1, startDate: b.startDate || null, endDate: b.endDate || null, createdAt: nowIso() });
+    await retagAttendance(c.env, id);
     return c.json(await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [id]), 201);
+  });
+
+  // Edit a semester's name / dates (not once finalized).
+  app.patch('/api/semesters/:id', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const sm = await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [c.req.param('id')]);
+    if (!sm) return c.json({ error: 'Not found' }, 404);
+    if (sm.finalizedAt) return c.json({ error: 'This semester is finalized. Reopen it first.' }, 423);
+    const b = await c.req.json();
+    const startDate = 'startDate' in b ? (b.startDate || null) : sm.startDate;
+    const endDate = 'endDate' in b ? (b.endDate || null) : sm.endDate;
+    const bad = await validateSemesterDates(c.env, { schoolYearId: sm.schoolYearId, startDate, endDate, excludeId: sm.id });
+    if (bad) return c.json({ error: bad }, 422);
+    const data = { startDate, endDate };
+    if (b.name) data.name = String(b.name).trim();
+    await update(c.env.DB, 'Semester', sm.id, data);
+    await retagAttendance(c.env, sm.id);
+    return c.json(await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [sm.id]));
+  });
+
+  // Finalize: closes the semester (attendance + grades locked). Reopen undoes it.
+  app.post('/api/semesters/:id/finalize', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const sm = await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [c.req.param('id')]);
+    if (!sm) return c.json({ error: 'Not found' }, 404);
+    if (!sm.startDate || !sm.endDate) return c.json({ error: 'Set the semester dates first.' }, 422);
+    await update(c.env.DB, 'Semester', sm.id, { finalizedAt: nowIso(), finalizedById: c.get('user').id });
+    return c.json(await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [sm.id]));
+  });
+  app.post('/api/semesters/:id/reopen', requireAuth(), async (c) => {
+    if (!rolesOf(c.get('user')).includes('admin')) return c.json({ error: 'Only an admin can reopen a semester.' }, 403);
+    await update(c.env.DB, 'Semester', c.req.param('id'), { finalizedAt: null, finalizedById: null });
+    return c.json(await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [c.req.param('id')]));
+  });
+
+  // Flat semester list of a school with status (upcoming/current/ended/finalized).
+  app.get('/api/schools/:id/semesters', requireAuth(), async (c) => {
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, c.req.param('id'))) return c.json({ error: 'Outside your scope' }, 403);
+    const list = await schoolSemesters(c.env, c.req.param('id'));
+    return c.json({ semesters: list, currentId: list.find((x) => x.status === 'current')?.id || null });
   });
 
   app.delete('/api/semesters/:id', requireAuth(), async (c) => {
@@ -509,6 +562,21 @@ export function registerAcademics(app) {
   registerComponentMarks(app);
   registerPromotion(app);
   registerGradeReports(app);
+}
+
+// Re-attach a school's attendance sessions to the semester covering their date.
+async function retagAttendance(env, semesterId) {
+  const sm = await one(env.DB, 'SELECT sm.*, y.schoolId FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [semesterId]);
+  if (!sm || !sm.startDate || !sm.endDate) return;
+  await run(env.DB, 'UPDATE AttendanceSession SET semesterId = NULL WHERE semesterId = ?', [sm.id]);
+  await run(env.DB, 'UPDATE AttendanceSession SET semesterId = ? WHERE schoolId = ? AND sessionDate >= ? AND sessionDate <= ?', [sm.id, sm.schoolId, sm.startDate, sm.endDate]);
+}
+
+// A finalized semester is closed for grading.
+async function semesterClosed(env, semesterId) {
+  if (!semesterId) return null;
+  const sm = await one(env.DB, 'SELECT name, finalizedAt FROM Semester WHERE id = ?', [semesterId]);
+  return sm?.finalizedAt ? `${sm.name} is finalized — grades can no longer be changed.` : null;
 }
 
 // ═══════════ MARKS ═══════════
@@ -551,6 +619,7 @@ function registerMarks(app) {
     const b = await c.req.json();
     const { classId, semesterId, marks } = b;
     if (!classId || !semesterId || !Array.isArray(marks)) return c.json({ error: 'classId, semesterId and marks[] required' }, 400);
+    { const closed = await semesterClosed(c.env, semesterId); if (closed) return c.json({ error: closed }, 423); }
     const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
     if (!cls) return c.json({ error: 'Class not found' }, 404);
     const scope = await resolveScope(c.env, c.get('user'));
@@ -726,6 +795,7 @@ function registerComponentMarks(app) {
     if (!has(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
     const b = await c.req.json();
     if (!b.componentId || !b.studentId || !b.semesterId) return c.json({ error: 'componentId, studentId, semesterId required' }, 400);
+    { const closed = await semesterClosed(c.env, b.semesterId); if (closed) return c.json({ error: closed }, 423); }
     const comp = await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [b.componentId]);
     if (!comp) return c.json({ error: 'Component not found' }, 404);
     const cs = await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [comp.classSubjectId]);
@@ -755,6 +825,7 @@ function registerComponentMarks(app) {
     if (!has(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
     const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
     if (!mi) return c.json({ error: 'Not found' }, 404);
+    { const closed = await semesterClosed(c.env, mi.semesterId); if (closed) return c.json({ error: closed }, 423); }
     const b = await c.req.json();
     const data = {};
     const comp = await one(c.env.DB, 'SELECT classSubjectId, maxScore FROM GradeComponent WHERE id = ?', [mi.componentId]);
@@ -773,6 +844,7 @@ function registerComponentMarks(app) {
     if (!has(rolesOf(user), CAN_MARK_ATTENDANCE)) return c.json({ error: 'Not allowed' }, 403);
     const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
     if (!mi) return c.body(null, 204);
+    { const closed = await semesterClosed(c.env, mi.semesterId); if (closed) return c.json({ error: closed }, 423); }
     const comp = await one(c.env.DB, 'SELECT classSubjectId FROM GradeComponent WHERE id = ?', [mi.componentId]);
     await del(c.env.DB, 'MarkItem', mi.id);
     await recomputeSubjectMark(c.env, comp.classSubjectId, mi.studentId, mi.semesterId, user.id);

@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { FilterPill } from './EntityList.jsx';
+import { useAuth } from '../../lib/auth.jsx';
 
 // School Academics admin (SCHOOLS ONLY). Three sections:
 //   1. Subjects catalog (scale + pass + weight + Required-to-pass)
@@ -53,7 +54,7 @@ export default function AcademicsAdmin({ institutionType = 'school', schoolId: s
       {!preScoped && (
         <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
           <div className="flex items-center gap-2 flex-wrap">
-            <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="{isCenter ? 'No education centers' : 'No schools'}" />
+            <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
             <span className="text-xs" style={{ color: 'var(--muted)' }}>{isCenter ? 'Monthly grading per course.' : 'Subjects, years & semesters, and per-class subject setup.'}</span>
           </div>
         </div>
@@ -289,7 +290,82 @@ function SubjectsSection({ schoolId }) {
 }
 
 // ───────────── School Year + Semesters ─────────────
+const SEM_STATUS = {
+  current: { label: '● Current', bg: '#e8f4ec', fg: '#1a7f4b' },
+  upcoming: { label: 'Upcoming', bg: '#eef3f7', fg: 'var(--ink)' },
+  ended: { label: 'Ended — not finalized', bg: '#fff3e0', fg: '#9a5a00' },
+  finalized: { label: '🔒 Finalized', bg: '#f1f1f1', fg: '#555' },
+  undated: { label: '⚠ No dates', bg: '#fdeee6', fg: '#b4231e' },
+};
+const semStatus = (sm) => {
+  const t = new Date().toISOString().slice(0, 10);
+  if (sm.finalizedAt) return 'finalized';
+  if (!sm.startDate || !sm.endDate) return 'undated';
+  if (t < sm.startDate) return 'upcoming';
+  if (t > sm.endDate) return 'ended';
+  return 'current';
+};
+// Split [start, end] into n consecutive date ranges (inclusive).
+function splitRange(start, end, n) {
+  const d0 = new Date(`${start}T00:00:00Z`); const d1 = new Date(`${end}T00:00:00Z`);
+  const days = Math.round((d1 - d0) / 86400000) + 1;
+  const out = [];
+  for (let i = 0; i < n; i++) {
+    const a = new Date(d0.getTime() + Math.floor((days * i) / n) * 86400000);
+    const b = new Date(d0.getTime() + (Math.floor((days * (i + 1)) / n) - 1) * 86400000);
+    out.push({ startDate: a.toISOString().slice(0, 10), endDate: b.toISOString().slice(0, 10) });
+  }
+  return out;
+}
+
+function SemesterRow({ sm, onChanged, isAdmin }) {
+  const [f, setF] = useState({ name: sm.name, startDate: sm.startDate || '', endDate: sm.endDate || '' });
+  const [busy, setBusy] = useState(false);
+  const status = semStatus(sm);
+  const meta = SEM_STATUS[status];
+  const locked = !!sm.finalizedAt;
+  const dirty = f.name !== sm.name || f.startDate !== (sm.startDate || '') || f.endDate !== (sm.endDate || '');
+  const inp = 'px-2 py-1 rounded-lg border text-xs outline-none';
+  const st = { borderColor: 'var(--line)' };
+  async function save() {
+    setBusy(true);
+    try { await api.patch(`/semesters/${sm.id}`, f); toast.success('Semester saved'); onChanged(); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not save.'); } finally { setBusy(false); }
+  }
+  async function finalize() {
+    if (!(await confirmDialog({ title: `Finalize ${sm.name}?`, message: 'Attendance and grades of this semester will be locked. Make sure all marks are entered.', confirmLabel: 'Finalize' }))) return;
+    try { await api.post(`/semesters/${sm.id}/finalize`); toast.success(`${sm.name} finalized`); onChanged(); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not finalize.'); }
+  }
+  async function reopen() {
+    if (!(await confirmDialog({ title: `Reopen ${sm.name}?`, message: 'Attendance and grades of this semester can be changed again.', confirmLabel: 'Reopen' }))) return;
+    try { await api.post(`/semesters/${sm.id}/reopen`); toast.success(`${sm.name} reopened`); onChanged(); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not reopen.'); }
+  }
+  async function remove() {
+    if (!(await confirmDialog({ title: `Delete ${sm.name}?`, message: 'Attendance stays, but it will no longer be attached to this semester.', confirmLabel: 'Delete' }))) return;
+    await api.delete(`/semesters/${sm.id}`); onChanged();
+  }
+  return (
+    <div className="flex items-center gap-2 flex-wrap rounded-lg px-2 py-1.5" style={{ background: status === 'current' ? '#f4fbf6' : 'transparent' }}>
+      <input className={inp} style={{ ...st, width: 110 }} value={f.name} disabled={locked} onChange={(e) => setF({ ...f, name: e.target.value })} />
+      <input type="date" className={inp} style={st} value={f.startDate} disabled={locked} onChange={(e) => setF({ ...f, startDate: e.target.value })} />
+      <span className="text-xs" style={{ color: 'var(--muted)' }}>→</span>
+      <input type="date" className={inp} style={st} value={f.endDate} disabled={locked} onChange={(e) => setF({ ...f, endDate: e.target.value })} />
+      <span className="badge" style={{ background: meta.bg, color: meta.fg }}>{meta.label}</span>
+      {dirty && !locked && <button onClick={save} disabled={busy} className="pill-btn pill-btn-primary text-xs">{busy ? 'Saving…' : 'Save'}</button>}
+      <span className="ml-auto flex items-center gap-2">
+        {!locked && (status === 'ended' || status === 'current') && <button onClick={finalize} className="pill-btn text-xs">🔒 Finalize</button>}
+        {locked && isAdmin && <button onClick={reopen} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Reopen</button>}
+        {!locked && <button onClick={remove} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>}
+      </span>
+    </div>
+  );
+}
+
 function YearsSection({ schoolId }) {
+  const { user } = useAuth();
+  const isAdmin = (user?.roles || []).includes('admin');
   const [years, setYears] = useState([]);
   const [f, setF] = useState({ name: '', startDate: '', endDate: '', count: 2 });
   const [busy, setBusy] = useState(false);
@@ -302,41 +378,63 @@ function YearsSection({ schoolId }) {
   async function save(e) {
     e.preventDefault();
     if (!f.name.trim()) { toast.error('Year name is required.'); return; }
+    if (!f.startDate || !f.endDate) { toast.error('Set the year start and end dates — semesters are split from them.'); return; }
+    if (f.startDate > f.endDate) { toast.error('The end date must be after the start date.'); return; }
     setBusy(true);
     try {
-      const semesters = Array.from({ length: Math.max(1, Number(f.count) || 1) }, (_, i) => ({ name: `Semester ${i + 1}`, order: i + 1 }));
-      await api.post('/school-years', { schoolId, name: f.name.trim(), startDate: f.startDate || null, endDate: f.endDate || null, semesters });
+      const n = Math.max(1, Math.min(6, Number(f.count) || 1));
+      const semesters = splitRange(f.startDate, f.endDate, n).map((r, i) => ({ name: `Semester ${i + 1}`, order: i + 1, ...r }));
+      await api.post('/school-years', { schoolId, name: f.name.trim(), startDate: f.startDate, endDate: f.endDate, semesters });
       setF({ name: '', startDate: '', endDate: '', count: 2 }); load();
-      toast.success('School year created');
+      toast.success('School year created — check each semester\'s dates');
     } catch (err) { toast.error(err?.response?.data?.error || 'Could not create year.'); } finally { setBusy(false); }
+  }
+  async function addSemester(y) {
+    const n = (y.semesters || []).length + 1;
+    const last = (y.semesters || []).filter((x) => x.endDate).map((x) => x.endDate).sort().pop();
+    const start = last ? new Date(new Date(`${last}T00:00:00Z`).getTime() + 86400000).toISOString().slice(0, 10) : (y.startDate || '');
+    const end = y.endDate || '';
+    if (!start || !end || start > end) { toast.error('No free dates left in this year — adjust the other semesters or the year dates first.'); return; }
+    try { await api.post('/semesters', { schoolYearId: y.id, name: `Semester ${n}`, order: n, startDate: start, endDate: end }); load(); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not add semester.'); }
   }
   async function removeYear(id) { if (await confirmDialog({ message: 'Delete this school year and its semesters?' })) { await api.delete(`/school-years/${id}`); load(); toast.success('Deleted'); } }
 
   return (
     <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
-      <h3 className="font-serif text-ink text-lg mb-3"><span>🗓️ School Years &amp; Semesters</span> <span>({years.length})</span></h3>
+      <h3 className="font-serif text-ink text-lg mb-1"><span>🗓️ School Years &amp; Semesters</span> <span>({years.length})</span></h3>
+      <p className="text-xs mb-3" style={{ color: 'var(--muted)' }}>
+        Each semester has its own dates. Attendance, grades and timetables belong to the semester whose dates cover them.
+        When a semester ends, <strong>Finalize</strong> it to lock its attendance and grades — the next semester then takes over.
+      </p>
       <form onSubmit={save} className="flex gap-2 flex-wrap items-end p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Year name *</span>
           <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="2026/2027" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
-        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Start</span>
+        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Start *</span>
           <input type="date" className={inp} style={st} value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></label>
-        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">End</span>
+        <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">End *</span>
           <input type="date" className={inp} style={st} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></label>
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink"># Semesters</span>
           <input type="number" min="1" max="6" className={inp} style={{ ...st, width: 70 }} value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /></label>
         <button disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : '+ Add year'}</button>
       </form>
       {years.length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No school years yet.</p> : (
-        <div className="grid gap-1.5">
+        <div className="grid gap-2">
           {years.map((y) => (
-            <div key={y.id} className="flex items-center justify-between gap-2 rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
-              <span className="flex-1"><strong>{y.name}</strong>
-                <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>
-                  {(y.semesters || []).map((s) => s.name).join(', ') || 'no semesters'}
-                  {y.startDate ? ` · ${String(y.startDate).slice(0, 10)}→${String(y.endDate || '').slice(0, 10)}` : ''}
+            <div key={y.id} className="rounded-xl border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
+              <div className="flex items-center justify-between gap-2 px-1">
+                <span><strong>{y.name}</strong>
+                  <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{y.startDate ? `${String(y.startDate).slice(0, 10)} → ${String(y.endDate || '').slice(0, 10)}` : 'no year dates'}</span>
                 </span>
-              </span>
-              <button onClick={() => removeYear(y.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                <span className="flex items-center gap-3">
+                  <button onClick={() => addSemester(y)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>+ Semester</button>
+                  <button onClick={() => removeYear(y.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                </span>
+              </div>
+              <div className="mt-1">
+                {(y.semesters || []).map((sm) => <SemesterRow key={`${sm.id}-${sm.startDate}-${sm.endDate}-${sm.finalizedAt}`} sm={sm} onChanged={load} isAdmin={isAdmin} />)}
+                {(y.semesters || []).length === 0 && <p className="text-xs px-1" style={{ color: 'var(--muted)' }}>No semesters.</p>}
+              </div>
             </div>
           ))}
         </div>
