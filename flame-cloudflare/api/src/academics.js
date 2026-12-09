@@ -316,7 +316,9 @@ export function registerAcademics(app) {
       const curriculum = cs.curriculumId
         ? await one(c.env.DB, 'SELECT id, title, fileUrl FROM Curriculum WHERE id = ?', [cs.curriculumId])
         : null;
-      out.push({ ...cs, subjectName: subj.name, subject: subj, curriculum, effective: effective(cs, subj) });
+      // The single assigned teacher (schools: one per subject per class).
+      const t = await one(c.env.DB, 'SELECT p.id, p.fullName FROM ClassSubjectTeacher cst JOIN Person p ON p.id = cst.teacherId WHERE cst.classSubjectId = ? LIMIT 1', [cs.id]);
+      out.push({ ...cs, subjectName: subj.name, subject: subj, curriculum, effective: effective(cs, subj), teacherId: t?.id || null, teacherName: t?.fullName || null });
     }
     out.sort((a, b2) => a.subjectName.localeCompare(b2.subjectName));
     return c.json(out);
