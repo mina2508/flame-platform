@@ -404,20 +404,30 @@ function YearsSection({ schoolId }) {
   function load() { api.get('/school-years', { params: { schoolId } }).then((r) => setYears(r.data || [])).catch(() => setYears([])); }
   useEffect(() => { load(); }, [schoolId]);
 
+  // Live checks shown under the form (no toasts): which field is wrong + why.
+  const [tried, setTried] = useState(false);
+  const nameDup = f.name.trim() && years.some((y) => String(y.name).trim().toLowerCase() === f.name.trim().toLowerCase());
+  const badOrder = f.startDate && f.endDate && f.startDate > f.endDate;
+  const overlap = !badOrder && f.startDate && f.endDate
+    ? years.find((y) => y.startDate && y.endDate && String(y.startDate).slice(0, 10) <= f.endDate && String(y.endDate).slice(0, 10) >= f.startDate) : null;
+  const formIssue = nameDup ? `This school already has a year named "${f.name.trim()}" — pick another name.`
+    : badOrder ? 'The end date must be after the start date.'
+    : overlap ? `These dates overlap ${overlap.name} (${String(overlap.startDate).slice(0, 10)} → ${String(overlap.endDate).slice(0, 10)}) — a new year must start after it ends.`
+    : '';
+  const missing = !f.name.trim() ? 'Enter the year name.' : (!f.startDate || !f.endDate) ? 'Set the year start and end dates — semesters are split from them.' : '';
+  const shownIssue = formIssue || (tried ? missing : '');
+  const errBorder = { borderColor: '#d64545', boxShadow: '0 0 0 2px rgba(214,69,69,.15)' };
+
   async function save(e) {
     e.preventDefault();
-    if (!f.name.trim()) { toast.error('Year name is required.'); return; }
-    if (!f.startDate || !f.endDate) { toast.error('Set the year start and end dates — semesters are split from them.'); return; }
-    if (f.startDate > f.endDate) { toast.error('The end date must be after the start date.'); return; }
-    if (years.some((y) => String(y.name).trim().toLowerCase() === f.name.trim().toLowerCase())) { toast.error(`This school already has a year named "${f.name.trim()}".`); return; }
-    const ov = years.find((y) => y.startDate && y.endDate && String(y.startDate).slice(0, 10) <= f.endDate && String(y.endDate).slice(0, 10) >= f.startDate);
-    if (ov) { toast.error(`These dates overlap the year ${ov.name} (${String(ov.startDate).slice(0, 10)} → ${String(ov.endDate).slice(0, 10)}).`); return; }
+    setTried(true);
+    if (formIssue || missing) return;
     setBusy(true);
     try {
       const n = Math.max(1, Math.min(6, Number(f.count) || 1));
       const semesters = splitRange(f.startDate, f.endDate, n).map((r, i) => ({ name: `Semester ${i + 1}`, order: i + 1, ...r }));
       await api.post('/school-years', { schoolId, name: f.name.trim(), startDate: f.startDate, endDate: f.endDate, semesters });
-      setF({ name: '', startDate: '', endDate: '', count: 2 }); load();
+      setF({ name: '', startDate: '', endDate: '', count: 2 }); setTried(false); load();
       toast.success('School year created — check each semester\'s dates');
     } catch (err) { toast.error(err?.response?.data?.error || 'Could not create year.'); } finally { setBusy(false); }
   }
@@ -441,14 +451,15 @@ function YearsSection({ schoolId }) {
       </p>
       <form onSubmit={save} className="flex gap-2 flex-wrap items-end p-3 rounded-xl mb-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Year name *</span>
-          <input className={inp} style={{ ...st, minWidth: 130 }} placeholder="2026/2027" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
+          <input className={inp} style={{ ...st, minWidth: 130, ...((nameDup || (tried && !f.name.trim())) ? errBorder : {}) }} placeholder="2026/2027" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} /></label>
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Start *</span>
-          <input type="date" className={inp} style={st} value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></label>
+          <input type="date" className={inp} style={{ ...st, ...((badOrder || overlap || (tried && !f.startDate)) ? errBorder : {}) }} value={f.startDate} onChange={(e) => setF({ ...f, startDate: e.target.value })} /></label>
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">End *</span>
-          <input type="date" className={inp} style={st} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></label>
+          <input type="date" className={inp} style={{ ...st, ...((badOrder || overlap || (tried && !f.endDate)) ? errBorder : {}) }} value={f.endDate} onChange={(e) => setF({ ...f, endDate: e.target.value })} /></label>
         <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink"># Semesters</span>
           <input type="number" min="1" max="6" className={inp} style={{ ...st, width: 70 }} value={f.count} onChange={(e) => setF({ ...f, count: e.target.value })} /></label>
-        <button disabled={busy} className="pill-btn pill-btn-primary text-sm">{busy ? 'Saving…' : '+ Add year'}</button>
+        <button disabled={busy || !!formIssue} className="pill-btn pill-btn-primary text-sm" style={{ opacity: (busy || formIssue) ? 0.5 : 1, cursor: formIssue ? 'not-allowed' : 'pointer' }}>{busy ? 'Saving…' : '+ Add year'}</button>
+        {shownIssue && <div className="w-full text-xs font-bold rounded-lg px-2 py-1.5" style={{ color: '#b42318', background: '#fdecec', border: '1px solid #f5c2c2' }}>⚠️ {shownIssue}</div>}
       </form>
       {years.length === 0 ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No school years yet.</p> : (
         <div className="grid gap-2">
