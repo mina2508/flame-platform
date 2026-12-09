@@ -1,6 +1,14 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "⚠️ Missing Grades": "⚠️ Notes manquantes",
+  "⚠️ View missing grades →": "⚠️ Voir les notes manquantes →",
+  "Finalize anyway": "Clôturer quand même",
+  "✏️ Open Grade Entry": "✏️ Ouvrir la saisie des notes",
+  "Enter the missing grades first, or as an admin you can finalize anyway — the missing grades stay empty and are locked.": "Saisissez d'abord les notes manquantes, ou en tant qu'admin clôturez quand même — les notes manquantes restent vides et verrouillées.",
+  "Enter the missing grades first. Only an admin can finalize a semester with missing grades.": "Saisissez d'abord les notes manquantes. Seul un admin peut clôturer un semestre avec des notes manquantes.",
+  "All grades are entered. Attendance and grades of this semester will be locked.": "Toutes les notes sont saisies. Les présences et les notes de ce semestre seront verrouillées.",
+  "no teacher assigned": "aucun enseignant affecté",
   "🗓️ Semester history": "🗓️ Historique par semestre",
   "Attendance, grades and timetable for each semester.": "Présences, notes et emploi du temps pour chaque semestre.",
   "No school years / semesters set up for this school yet.": "Aucune année / semestre configuré pour cette école.",
@@ -934,6 +942,9 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["⚠ {} grade(s) are still missing", "⚠ {} note(s) manquent encore"],
+  ["⚠ {} grade(s) missing", "⚠ {} note(s) manquante(s)"],
+  ["{} missing", "{} manquante(s)"],
   ['This school already has a year named "{}".', "Cette école a déjà une année nommée « {} »."],
   ["These dates overlap the year {} ({} → {}).", "Ces dates chevauchent l'année {} ({} → {})."],
   ["Saved into {} ({})", "Enregistré dans {} ({})"],

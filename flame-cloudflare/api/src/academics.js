@@ -540,8 +540,24 @@ export function registerAcademics(app) {
     const sm = await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [c.req.param('id')]);
     if (!sm) return c.json({ error: 'Not found' }, 404);
     if (!sm.startDate || !sm.endDate) return c.json({ error: 'Set the semester dates first.' }, 422);
+    // Every grade must be in — only an admin may finalize anyway (force).
+    const b = await c.req.json().catch(() => ({}));
+    const miss = await missingGrades(c.env, sm.id);
+    if (miss && miss.total > 0) {
+      const isAdmin = rolesOf(c.get('user')).includes('admin');
+      if (!b.force) return c.json({ error: `${miss.total} grade(s) are still missing in ${sm.name}.`, missing: miss.total, classes: miss.classes.length, canForce: isAdmin }, 409);
+      if (!isAdmin) return c.json({ error: 'Only an admin can finalize a semester with missing grades.' }, 403);
+    }
     await update(c.env.DB, 'Semester', sm.id, { finalizedAt: nowIso(), finalizedById: c.get('user').id });
     return c.json(await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [sm.id]));
+  });
+  // Missing grades of a semester (per class → subject → students).
+  app.get('/api/semesters/:id/missing-grades', requireAuth(), async (c) => {
+    const res = await missingGrades(c.env, c.req.param('id'));
+    if (!res) return c.json({ error: 'Not found' }, 404);
+    const scope = await resolveScope(c.env, c.get('user'));
+    if (!canSchool(scope, res.semester.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    return c.json(res);
   });
   app.post('/api/semesters/:id/reopen', requireAuth(), async (c) => {
     if (!rolesOf(c.get('user')).includes('admin')) return c.json({ error: 'Only an admin can reopen a semester.' }, 403);
@@ -582,6 +598,54 @@ async function retagAttendance(env, semesterId) {
   if (!sm || !sm.startDate || !sm.endDate) return;
   await run(env.DB, 'UPDATE AttendanceSession SET semesterId = NULL WHERE semesterId = ?', [sm.id]);
   await run(env.DB, 'UPDATE AttendanceSession SET semesterId = ? WHERE schoolId = ? AND sessionDate >= ? AND sessionDate <= ?', [sm.id, sm.schoolId, sm.startDate, sm.endDate]);
+}
+
+// Grades still missing in a semester for a school: every current student ×
+// every subject of their class. A component subject counts as missing for a
+// student when any of its components has no entry yet.
+async function missingGrades(env, semesterId) {
+  const sm = await one(env.DB, 'SELECT sm.*, y.schoolId, y.name AS yearName FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [semesterId]);
+  if (!sm) return null;
+  const [rows, marks, comps, items] = await Promise.all([
+    all(env.DB,
+      `SELECT cl.id AS classId, cl.name AS className, cs.id AS classSubjectId, su.name AS subject,
+              (SELECT p.fullName FROM ClassSubjectTeacher cst JOIN Person p ON p.id = cst.teacherId WHERE cst.classSubjectId = cs.id LIMIT 1) AS teacherName,
+              st.id AS studentId, st.fullName AS studentName
+         FROM ClassLevel cl
+         JOIN ClassSubject cs ON cs.classId = cl.id
+         JOIN Subject su ON su.id = cs.subjectId AND su.active = 1
+         JOIN Student st ON st.classId = cl.id
+        WHERE cl.schoolId = ?
+        ORDER BY cl."order", cl.name, su.name, st.fullName`, [sm.schoolId]),
+    all(env.DB, "SELECT studentId, classSubjectId FROM Mark WHERE semesterId = ? AND (score IS NOT NULL OR pct IS NOT NULL OR (letter IS NOT NULL AND letter <> ''))", [semesterId]),
+    all(env.DB, 'SELECT gc.id, gc.classSubjectId, gc.name FROM GradeComponent gc JOIN ClassSubject cs ON cs.id = gc.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId = ?', [sm.schoolId]),
+    all(env.DB, 'SELECT DISTINCT componentId, studentId FROM MarkItem WHERE semesterId = ? AND score IS NOT NULL', [semesterId]),
+  ]);
+  const hasMark = new Set(marks.map((m) => `${m.studentId}|${m.classSubjectId}`));
+  const compsBySubject = new Map();
+  for (const cp of comps) { if (!compsBySubject.has(cp.classSubjectId)) compsBySubject.set(cp.classSubjectId, []); compsBySubject.get(cp.classSubjectId).push(cp); }
+  const hasItem = new Set(items.map((i) => `${i.componentId}|${i.studentId}`));
+  const classes = new Map();
+  let total = 0;
+  for (const r of rows) {
+    const cps = compsBySubject.get(r.classSubjectId) || [];
+    let missingParts = null;
+    if (cps.length) {
+      const miss = cps.filter((cp) => !hasItem.has(`${cp.id}|${r.studentId}`)).map((cp) => cp.name);
+      if (!miss.length) continue;
+      missingParts = miss;
+    } else if (hasMark.has(`${r.studentId}|${r.classSubjectId}`)) continue;
+    total++;
+    if (!classes.has(r.classId)) classes.set(r.classId, { classId: r.classId, className: r.className, subjects: new Map() });
+    const cl = classes.get(r.classId);
+    if (!cl.subjects.has(r.classSubjectId)) cl.subjects.set(r.classSubjectId, { classSubjectId: r.classSubjectId, subject: r.subject, teacherName: r.teacherName, students: [] });
+    cl.subjects.get(r.classSubjectId).students.push({ studentId: r.studentId, name: r.studentName, missing: missingParts });
+  }
+  return {
+    semester: { id: sm.id, name: sm.name, yearName: sm.yearName, startDate: sm.startDate, endDate: sm.endDate, finalizedAt: sm.finalizedAt, schoolId: sm.schoolId },
+    total,
+    classes: [...classes.values()].map((c) => ({ ...c, subjects: [...c.subjects.values()] })),
+  };
 }
 
 // A finalized semester is closed for grading.

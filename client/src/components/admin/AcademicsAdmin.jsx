@@ -318,7 +318,7 @@ function splitRange(start, end, n) {
   return out;
 }
 
-function SemesterRow({ sm, onChanged, isAdmin }) {
+function SemesterRow({ sm, onChanged, isAdmin, schoolId }) {
   const [f, setF] = useState({ name: sm.name, startDate: sm.startDate || '', endDate: sm.endDate || '' });
   const [busy, setBusy] = useState(false);
   const status = semStatus(sm);
@@ -332,9 +332,17 @@ function SemesterRow({ sm, onChanged, isAdmin }) {
     try { await api.patch(`/semesters/${sm.id}`, f); toast.success('Semester saved'); onChanged(); }
     catch (e) { toast.error(e?.response?.data?.error || 'Could not save.'); } finally { setBusy(false); }
   }
+  const [check, setCheck] = useState(null); // { total, classes } when grades are missing
   async function finalize() {
-    if (!(await confirmDialog({ title: `Finalize ${sm.name}?`, message: 'Attendance and grades of this semester will be locked. Make sure all marks are entered.', confirmLabel: 'Finalize' }))) return;
-    try { await api.post(`/semesters/${sm.id}/finalize`); toast.success(`${sm.name} finalized`); onChanged(); }
+    // Check missing grades first: block (admin may override).
+    let miss = null;
+    try { const r = await api.get(`/semesters/${sm.id}/missing-grades`); miss = r.data; } catch { /* server re-checks */ }
+    if (miss && miss.total > 0) { setCheck({ total: miss.total, classes: miss.classes.length }); return; }
+    if (!(await confirmDialog({ title: `Finalize ${sm.name}?`, message: 'All grades are entered. Attendance and grades of this semester will be locked.', confirmLabel: 'Finalize' }))) return;
+    await doFinalize(false);
+  }
+  async function doFinalize(force) {
+    try { await api.post(`/semesters/${sm.id}/finalize`, force ? { force: true } : {}); toast.success(`${sm.name} finalized`); setCheck(null); onChanged(); }
     catch (e) { toast.error(e?.response?.data?.error || 'Could not finalize.'); }
   }
   async function reopen() {
@@ -347,6 +355,25 @@ function SemesterRow({ sm, onChanged, isAdmin }) {
     await api.delete(`/semesters/${sm.id}`); onChanged();
   }
   return (
+    <>
+    {check && (
+      <div onClick={() => setCheck(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+        <div onClick={(e) => e.stopPropagation()} className="glass-card p-6" style={{ borderRadius: 20, background: '#fff', maxWidth: 480, width: '100%' }}>
+          <h3 className="font-serif text-ink text-xl mb-2">Finalize {sm.name}?</h3>
+          <div className="rounded-xl px-3 py-2 mb-3 text-sm" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784' }}>
+            <strong>⚠ {check.total} grade(s) are still missing</strong> in {check.classes} class(es).
+          </div>
+          <a href={`/admin?tab=missinggrades&school=${schoolId}&semester=${sm.id}`} className="pill-btn text-sm inline-block mb-3">⚠️ View missing grades →</a>
+          <p className="text-sm mb-4" style={{ color: 'var(--muted)' }}>
+            {isAdmin ? 'Enter the missing grades first, or as an admin you can finalize anyway — the missing grades stay empty and are locked.' : 'Enter the missing grades first. Only an admin can finalize a semester with missing grades.'}
+          </p>
+          <div className="flex justify-end gap-2">
+            <button onClick={() => setCheck(null)} className="pill-btn text-sm">Cancel</button>
+            {isAdmin && <button onClick={() => doFinalize(true)} className="pill-btn text-sm" style={{ background: 'var(--danger)', color: '#fff', borderColor: 'transparent' }}>Finalize anyway</button>}
+          </div>
+        </div>
+      </div>
+    )}
     <div className="flex items-center gap-2 flex-wrap rounded-lg px-2 py-1.5" style={{ background: status === 'current' ? '#f4fbf6' : 'transparent' }}>
       <input className={inp} style={{ ...st, width: 110 }} value={f.name} disabled={locked} onChange={(e) => setF({ ...f, name: e.target.value })} />
       <input type="date" className={inp} style={st} value={f.startDate} disabled={locked} onChange={(e) => setF({ ...f, startDate: e.target.value })} />
@@ -360,6 +387,7 @@ function SemesterRow({ sm, onChanged, isAdmin }) {
         {!locked && <button onClick={remove} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>}
       </span>
     </div>
+    </>
   );
 }
 
@@ -435,7 +463,7 @@ function YearsSection({ schoolId }) {
                 </span>
               </div>
               <div className="mt-1">
-                {(y.semesters || []).map((sm) => <SemesterRow key={`${sm.id}-${sm.startDate}-${sm.endDate}-${sm.finalizedAt}`} sm={sm} onChanged={load} isAdmin={isAdmin} />)}
+                {(y.semesters || []).map((sm) => <SemesterRow key={`${sm.id}-${sm.startDate}-${sm.endDate}-${sm.finalizedAt}`} sm={sm} onChanged={load} isAdmin={isAdmin} schoolId={schoolId} />)}
                 {(y.semesters || []).length === 0 && <p className="text-xs px-1" style={{ color: 'var(--muted)' }}>No semesters.</p>}
               </div>
             </div>

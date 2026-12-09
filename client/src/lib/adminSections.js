@@ -109,6 +109,7 @@ export function adminSectionsFor(roles, opts) {
     { id: 'timetables',   label: '📅 Timetables',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
     { id: 'attendance',   label: '🧮 Attendance',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'markAttendance'),     manage: true },
     { id: 'promotion',    label: '⬆️ Promotion',         group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin,                          manage: true },
+    { id: 'missinggrades', label: '⚠️ Missing Grades', group: AREA_SCHOOL, sub: 'Reports', show: isAdmin || canViewReports,       manage: false },
     { id: 'gradereport',  label: '📈 Grades Report',    group: AREA_SCHOOL, sub: 'Reports', show: canViewReports,                   manage: false },
     { id: 'attreport',    label: '📊 Attendance Report', group: AREA_SCHOOL, sub: 'Reports', show: canViewReports,                  manage: false },
 
