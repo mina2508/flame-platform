@@ -44,10 +44,18 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
   const inp = 'px-2 py-2 rounded-xl border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
 
+  // Subjects differ per semester: reload them when the semester changes.
+  useEffect(() => { setSubjectsByClass({}); }, [semesterId]);
+  useEffect(() => {
+    if (Object.keys(subjectsByClass).length) return;
+    [...new Set(rows.map((r) => r.classId).filter(Boolean))].forEach((cid) => ensureSubjects(cid));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [subjectsByClass]);
+
   async function ensureSubjects(classId) {
     if (!classId || subjectsByClass[classId] !== undefined) return;
     try {
-      const { data } = await api.get('/class-subjects', { params: { classId } });
+      const { data } = await api.get('/class-subjects', { params: { classId, semesterId: semesterId || undefined } });
       setSubjectsByClass((m) => ({ ...m, [classId]: (data || []).map((cs) => ({ id: cs.subjectId, name: cs.subjectName, teacherId: cs.teacherId || '', teacherName: cs.teacherName || '' })) }));
     } catch {
       setSubjectsByClass((m) => ({ ...m, [classId]: [] }));

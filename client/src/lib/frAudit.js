@@ -1,6 +1,12 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "⧉ Copy subjects": "⧉ Copier les matières",
+  "Copy subjects?": "Copier les matières ?",
+  "Copy more subjects from": "Copier d'autres matières depuis",
+  "No subjects yet for this semester — copy them from": "Aucune matière pour ce semestre — copiez-les depuis",
+  "🔒 This semester is finalized — its subjects are read-only.": "🔒 Ce semestre est clôturé — ses matières sont en lecture seule.",
+  "Pick a semester": "Choisissez un semestre",
   "☀️ Make-up exams": "☀️ Examens de rattrapage",
   "☀️ Summer make-up": "☀️ Rattrapage d'été",
   "➡️ Carried to next year": "➡️ Reporté à l'année suivante",
@@ -973,6 +979,9 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Subjects for {} ({})", "Matières de {} ({})"],
+  ["Subjects for {} ({}) — finalized, read-only", "Matières de {} ({}) — clôturé, lecture seule"],
+  ["Copied {} subject(s)", "{} matière(s) copiée(s)"],
   ["Promoted {} · held {} · completed {}", "Promus {} · retenus {} · terminés {}"],
   ["opens {}", "ouvre le {}"],
   ["pass {}/{}", "passage {}/{}"],

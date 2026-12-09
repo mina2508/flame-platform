@@ -214,21 +214,24 @@ export function registerMy(app) {
     const rows = await all(c.env.DB,
       `SELECT cs.id AS classSubjectId, cs.classId, sub.name AS subjectName,
               cl.name AS className, cl.schoolId, s.name AS schoolName,
-              cu.id AS curriculumId, cu.title AS curriculumTitle, cu.fileUrl AS curriculumUrl
+              cu.id AS curriculumId, cu.title AS curriculumTitle, cu.fileUrl AS curriculumUrl,
+              sm.name AS semesterName, sm.startDate AS semesterStart, sm.endDate AS semesterEnd, sm.finalizedAt AS semesterFinalizedAt
          FROM ClassSubjectTeacher cst
          JOIN ClassSubject cs ON cs.id = cst.classSubjectId
+         LEFT JOIN Semester sm ON sm.id = cs.semesterId
          JOIN Subject sub ON sub.id = cs.subjectId
          LEFT JOIN ClassLevel cl ON cl.id = cs.classId
          LEFT JOIN School s ON s.id = cl.schoolId
          LEFT JOIN Curriculum cu ON cu.id = cs.curriculumId
         WHERE cst.teacherId = ?
-        ORDER BY s.name ASC, cl.name ASC, sub.name ASC`, [person.id]);
+        ORDER BY s.name ASC, cl.name ASC, IFNULL(sm.startDate, '') DESC, sub.name ASC`, [person.id]);
     return c.json({
       person: { id: person.id, fullName: person.fullName },
       subjects: rows.map((r) => ({
         classSubjectId: r.classSubjectId, classId: r.classId, subjectName: r.subjectName,
         className: r.className || null, schoolId: r.schoolId, schoolName: r.schoolName || null,
         curriculum: r.curriculumId ? { id: r.curriculumId, title: r.curriculumTitle, fileUrl: r.curriculumUrl || null } : null,
+        semester: r.semesterName ? { name: r.semesterName, startDate: r.semesterStart, endDate: r.semesterEnd, finalized: !!r.semesterFinalizedAt } : null,
       })),
     });
   });

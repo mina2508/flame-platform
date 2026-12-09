@@ -57,7 +57,9 @@ export default function MySubjects() {
             <div className="grid gap-2" style={{ gridTemplateColumns: 'repeat(auto-fill, minmax(220px, 1fr))' }}>
               {grp.items.map((sj) => (
                 <div key={sj.classSubjectId} className="p-3 rounded-xl" style={{ border: '1px solid var(--line)' }}>
-                  <div className="font-bold text-ink text-sm mb-1">{sj.subjectName}</div>
+                  <div className="font-bold text-ink text-sm mb-1">{sj.subjectName}
+                    {sj.semester && <span className="badge ml-1" style={{ background: sj.semester.finalized ? '#f1f1f1' : '#eef3f7', color: 'var(--ink)', fontWeight: 600 }}>{sj.semester.name}{sj.semester.finalized ? ' 🔒' : ''}</span>}
+                  </div>
                   {sj.curriculum ? (
                     sj.curriculum.fileUrl ? (
                       <a href={sj.curriculum.fileUrl} target="_blank" rel="noreferrer" className="text-xs" style={{ color: 'var(--sky)' }}>

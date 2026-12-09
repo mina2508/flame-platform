@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { FilterPill } from './EntityList.jsx';
 import { useAuth } from '../../lib/auth.jsx';
+import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
 
 // School Academics admin (SCHOOLS ONLY). Three sections:
 //   1. Subjects catalog (scale + pass + weight + Required-to-pass)
@@ -487,6 +488,10 @@ function ClassSubjectsSection({ schoolId }) {
   const [curricula, setCurricula] = useState([]); // curriculum library (documents)
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
   const st = { borderColor: 'var(--line)' };
+  // Subjects are set per SEMESTER (defaults to the current one).
+  const { semesters, semesterId, setSemesterId, semester } = useSchoolSemesters(schoolId, true);
+  const semLocked = semester?.status === 'finalized';
+  const [copyFrom, setCopyFrom] = useState('');
 
   function loadSubjects() { return api.get('/subjects', { params: { schoolId } }).then((r) => { setSubjects(r.data || []); return r.data || []; }).catch(() => []); }
   useEffect(() => {
@@ -498,13 +503,25 @@ function ClassSubjectsSection({ schoolId }) {
     api.get('/curriculum-docs').then((r) => setCurricula(Array.isArray(r.data) ? r.data : [])).catch(() => setCurricula([]));
   }, [schoolId]);
 
-  function loadAttached() { if (classId) api.get('/class-subjects', { params: { classId } }).then((r) => setAttached(r.data || [])).catch(() => setAttached([])); }
-  useEffect(() => { loadAttached(); }, [classId]);
+  function loadAttached() { if (classId) api.get('/class-subjects', { params: { classId, semesterId: semesterId || undefined } }).then((r) => setAttached(r.data || [])).catch(() => setAttached([])); }
+  useEffect(() => { loadAttached(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [classId, semesterId]);
+  // Suggest copying from the previous semester that has subjects set up.
+  useEffect(() => {
+    const idx = semesters.findIndex((x) => x.id === semesterId);
+    setCopyFrom(idx > 0 ? semesters[idx - 1].id : (semesters.find((x) => x.id !== semesterId)?.id || ''));
+  }, [semesters, semesterId]);
+  async function copySubjects() {
+    if (!copyFrom) return;
+    const from = semesters.find((x) => x.id === copyFrom);
+    if (!(await confirmDialog({ title: 'Copy subjects?', message: `Copy this class's subjects from ${from?.name} (settings, curriculum, teacher and grade components — no grades) into ${semester?.name}? Subjects already here are kept.`, confirmLabel: 'Copy' }))) return;
+    try { const { data } = await api.post('/class-subjects/copy', { classId, fromSemesterId: copyFrom, toSemesterId: semesterId }); toast.success(`Copied ${data.copied} subject(s)${data.skipped ? `, ${data.skipped} already here` : ''}`); loadAttached(); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not copy.'); }
+  }
 
   // Attach an EXISTING subject (by id from the dropdown) to this class.
   async function attach() {
     if (!pick) return;
-    try { await api.post('/class-subjects', { classId, subjectId: pick }); setPick(''); loadAttached(); toast.success('Subject attached'); }
+    try { await api.post('/class-subjects', { classId, subjectId: pick, semesterId: semesterId || undefined }); setPick(''); loadAttached(); toast.success('Subject attached'); }
     catch (err) { toast.error(err?.response?.data?.error || 'Could not attach.'); }
   }
   // Create a NEW subject name AND attach it to this class in one step, so a
@@ -524,7 +541,7 @@ function ClassSubjectsSection({ schoolId }) {
         await loadSubjects();
       }
       if (attached.some((a) => a.subjectId === subj.id)) { toast.error('That subject is already on this class.'); }
-      else { await api.post('/class-subjects', { classId, subjectId: subj.id }); loadAttached(); toast.success('Subject added to class'); }
+      else { await api.post('/class-subjects', { classId, subjectId: subj.id, semesterId: semesterId || undefined }); loadAttached(); toast.success('Subject added to class'); }
       setNewName('');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not add subject.');
@@ -556,6 +573,15 @@ function ClassSubjectsSection({ schoolId }) {
         </div>
       ) : (
       <>
+      {/* Semester — every semester has its own subjects, teachers and components. */}
+      {semesters.length > 0 && (
+        <div className="flex gap-2 flex-wrap items-center mb-2">
+          <SemesterPill semesters={semesters} value={semesterId} onChange={setSemesterId} />
+          <span className="text-xs" style={{ color: semLocked ? 'var(--danger)' : 'var(--muted)' }}>
+            {semester ? `Subjects for ${semester.name} (${semesterRange(semester)})${semLocked ? ' — finalized, read-only' : ''}` : 'Pick a semester'}
+          </span>
+        </div>
+      )}
       {/* STEP 1 — pick the class/level. */}
       <div className="flex gap-2 flex-wrap items-center mb-1">
         <span className="text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>Class / Level</span>
@@ -567,8 +593,20 @@ function ClassSubjectsSection({ schoolId }) {
 
       {!classId && <p className="text-sm mt-2" style={{ color: 'var(--muted)' }}>👆 Select a class / level above to add and configure its subjects.</p>}
 
+      {/* Copy from another semester (handy at the start of a new semester). */}
+      {classId && !semLocked && semesters.length > 1 && (
+        <div className="flex gap-2 flex-wrap items-center mt-2 p-2 rounded-xl text-xs" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3' }}>
+          <span>{attached.length ? 'Copy more subjects from' : 'No subjects yet for this semester — copy them from'}</span>
+          <select className={inp} style={st} value={copyFrom} onChange={(e) => setCopyFrom(e.target.value)}>
+            {semesters.filter((x) => x.id !== semesterId).map((x) => <option key={x.id} value={x.id}>{x.yearName} · {x.name}</option>)}
+          </select>
+          <button onClick={copySubjects} className="pill-btn text-xs">⧉ Copy subjects</button>
+        </div>
+      )}
+      {semLocked && classId && <p className="text-xs mt-2" style={{ color: '#555' }}>🔒 This semester is finalized — its subjects are read-only.</p>}
+
       {/* STEP 2 — add subjects to the chosen class (existing OR a new name). */}
-      {classId && (
+      {classId && !semLocked && (
         <div className="flex gap-2 flex-wrap items-end mt-2 mb-3 p-2 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">Add existing subject</span>

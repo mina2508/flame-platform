@@ -35,7 +35,7 @@ function ClassPanel({ cls, open, onToggle }) {
           {d && (
             <>
               <div>
-                <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Subjects</h4>
+                <h4 className="text-xs font-black uppercase mb-2" style={{ color: 'var(--muted)' }}>Subjects{d.subjectsSemester ? ` · ${d.subjectsSemester.name}` : ''}</h4>
                 <SubjectCards d={d} />
               </div>
               <div>

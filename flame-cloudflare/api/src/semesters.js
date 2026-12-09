@@ -89,3 +89,17 @@ export async function timetableForClassOn(env, classId, date = todayIso(), schoo
       ORDER BY CASE WHEN t.semesterId IS NULL THEN 1 ELSE 0 END, t.version DESC LIMIT 1`,
     schoolId ? [classId, schoolId, date, date] : [classId, date, date]);
 }
+
+// Class subjects belong to a semester (ClassSubject.semesterId). Rows without
+// a semester are legacy and apply to every semester. Alias cs = ClassSubject.
+export const CS_IN_SEM = '(cs.semesterId = ? OR cs.semesterId IS NULL)';
+
+// The semester to use for a class when none is given: the one covering today,
+// else the latest non-finalized one, else the latest one (null if none).
+export async function defaultSemesterForSchool(env, schoolId) {
+  const cur = await semesterForDate(env, schoolId, todayIso());
+  if (cur) return cur.id;
+  const list = await schoolSemesters(env, schoolId);
+  const open = list.filter((x) => !x.finalizedAt);
+  return (open[open.length - 1] || list[list.length - 1])?.id || null;
+}

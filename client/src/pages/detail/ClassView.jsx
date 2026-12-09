@@ -80,7 +80,9 @@ export default function ClassView({ d: initial }) {
       {/* Subjects attached to this class with their per-class config + curriculum. */}
       {!d.isCenter && (
         <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
-          <h3 className="font-serif text-ink text-lg mb-2">📚 Subjects <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.subjects || []).length})</span></h3>
+          <h3 className="font-serif text-ink text-lg mb-2">📚 Subjects <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.subjects || []).length})</span>
+            {d.subjectsSemester && <span className="badge ml-2" style={{ background: '#eef3f7', color: 'var(--ink)', fontFamily: 'inherit' }}>{d.subjectsSemester.name}{d.subjectsSemester.startDate ? ` · ${d.subjectsSemester.startDate} → ${d.subjectsSemester.endDate}` : ''}{d.subjectsSemester.finalizedAt ? ' 🔒' : ''}</span>}
+          </h3>
           <SubjectCards d={d} />
         </div>
       )}
