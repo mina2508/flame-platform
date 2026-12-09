@@ -701,6 +701,8 @@ async function retagAttendance(env, semesterId) {
 export async function missingGrades(env, semesterId) {
   const sm = await one(env.DB, 'SELECT sm.*, y.schoolId, y.name AS yearName FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [semesterId]);
   if (!sm) return null;
+  // Counts that explain an empty list (no subjects vs. no students that semester).
+  let subjectCount = 0; const studentIds = new Set();
   const [rows, marks, comps, items] = await Promise.all([
     all(env.DB,
       `SELECT cl.id AS classId, cl.name AS className, cs.id AS classSubjectId, su.name AS subject,
@@ -714,6 +716,8 @@ export async function missingGrades(env, semesterId) {
       // Students who were in each class that semester and had joined by its end.
       const byClass = new Map();
       for (const r of subs) if (!byClass.has(r.classId)) byClass.set(r.classId, await classRoster(env, r.classId, { semesterId }));
+      subjectCount = subs.length;
+      for (const list of byClass.values()) for (const st of list) studentIds.add(st.id);
       return subs.flatMap((r) => byClass.get(r.classId).map((st) => ({ ...r, studentId: st.id, studentName: st.fullName })));
     }),
     all(env.DB, "SELECT studentId, classSubjectId FROM Mark WHERE semesterId = ? AND (score IS NOT NULL OR pct IS NOT NULL OR (letter IS NOT NULL AND letter <> ''))", [semesterId]),
@@ -743,6 +747,8 @@ export async function missingGrades(env, semesterId) {
   return {
     semester: { id: sm.id, name: sm.name, yearName: sm.yearName, startDate: sm.startDate, endDate: sm.endDate, finalizedAt: sm.finalizedAt, schoolId: sm.schoolId },
     total,
+    subjectCount,
+    studentCount: studentIds.size,
     classes: [...classes.values()].map((c) => ({ ...c, subjects: [...c.subjects.values()] })),
   };
 }

@@ -70,9 +70,21 @@ export default function MissingGrades() {
 
       {data && (
         data.total === 0 ? (
-          <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, background: '#e8f4ec', color: '#1a7f4b' }}>
-            <strong>✓ All grades are entered</strong> for {data.semester.name}. It can be finalized.
-          </div>
+          data.subjectCount === 0 ? (
+            <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, background: '#f4f8fc', color: 'var(--ink)' }}>
+              <strong>{`No subjects are set up for ${data.semester.yearName} · ${data.semester.name}`}</strong>
+              <span className="block text-sm" style={{ color: 'var(--muted)' }}>Nothing to grade. Add subjects in Academics if this semester should have grades.</span>
+            </div>
+          ) : data.studentCount === 0 ? (
+            <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, background: '#f4f8fc', color: 'var(--ink)' }}>
+              <strong>{`No students were at the school during ${data.semester.yearName} · ${data.semester.name}`}</strong>
+              <span className="block text-sm" style={{ color: 'var(--muted)' }}>{`Every current student joined after ${data.semester.endDate}, so there is nothing to grade here. Set an earlier joining date on a student's page to include them.`}</span>
+            </div>
+          ) : (
+            <div className="glass-card p-5 fade-up" style={{ borderRadius: 18, background: '#e8f4ec', color: '#1a7f4b' }}>
+              <strong>✓ All grades are entered</strong> {`for ${data.semester.name} (${data.studentCount} student(s)). It can be finalized.`}
+            </div>
+          )
         ) : (
           <>
             <div className="glass-card p-4 fade-up flex items-center gap-3 flex-wrap" style={{ borderRadius: 18, background: tone.bg, color: tone.fg }}>
