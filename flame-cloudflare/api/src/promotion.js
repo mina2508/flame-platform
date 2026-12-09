@@ -18,6 +18,15 @@ import { resolveScope, canSchool, rolesOf } from './scope.js';
 import { computeAccumulative, missingGrades } from './academics.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
+
+// Promotion view of a student's year: a REQUIRED subject with no grade at all
+// counts as not passed (so a student can't move up on missing grades).
+async function evaluate(env, studentId, classId, schoolYearId) {
+  const acc = await computeAccumulative(env, studentId, classId, schoolYearId);
+  const noGrade = (acc.perSubject || []).filter((p) => p.affectsPromotion && p.pct == null && p.classSubjectId)
+    .map((p) => ({ classSubjectId: p.classSubjectId, subject: `${p.subject} (no grade)`, pct: null, passPct: 50 }));
+  return { ...acc, failed: [...(acc.failed || []), ...noGrade] };
+}
 const isAdminRole = (roles) => roles.includes('admin');
 
 // The class of the next level at the same school (by global Level ordinal,
@@ -59,7 +68,7 @@ export async function runSchoolPromotion(env, schoolId, schoolYearId, userId = '
   for (const { st, cls, next } of plan) {
     const en = await one(env.DB, 'SELECT * FROM Enrollment WHERE studentId = ? AND schoolYearId = ?', [st.id, schoolYearId]);
     if (en && (DECIDED.has(en.status) || en.status === 'promoted' || en.status === 'passed')) { skipped++; continue; }
-    const acc = await computeAccumulative(env, st.id, cls.id, schoolYearId);
+    const acc = await evaluate(env, st.id, cls.id, schoolYearId);
     const base = { classId: cls.id, accumulativePct: acc.pct, blockedBy: acc.failed.length ? JSON.stringify(acc.failed) : null, decidedBy: userId, decidedAt: nowIso() };
     if (acc.failed.length) {
       await upsertEnrollment(env, st.id, schoolYearId, { ...base, status: 'failed', promotedToClassId: null, note: 'held — failed required subjects' });
@@ -169,7 +178,7 @@ export function registerPromotionV2(app) {
         if (en) {
           status = en.status; pct = en.accumulativePct; failed = en.blockedBy ? (() => { try { const v = JSON.parse(en.blockedBy); return Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? { subject: x } : x)) : []; } catch { return []; } })() : [];
         } else {
-          const acc = await computeAccumulative(c.env, sid, cls.id, year.id);
+          const acc = await evaluate(c.env, sid, cls.id, year.id);
           status = acc.failed.length ? 'will_hold' : 'will_promote'; pct = acc.pct; failed = acc.failed;
         }
         const key = status === 'failed' || status === 'will_hold' ? 'held' : status === 'promoted' || status === 'promoted_manual' ? 'promoted' : status === 'passed' ? 'graduated' : status === 'will_promote' ? 'pending' : status;
@@ -209,7 +218,7 @@ export function registerPromotionV2(app) {
     const scope = await resolveScope(c.env, user);
     if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
     const next = await nextClassOf(c.env, cls);
-    const acc = await computeAccumulative(c.env, studentId, cls.id, schoolYearId);
+    const acc = await evaluate(c.env, studentId, cls.id, schoolYearId);
     const failed = acc.failed;
     const base = { classId: cls.id, accumulativePct: acc.pct, blockedBy: failed.length ? JSON.stringify(failed) : null, decidedBy: user.id, decidedAt: nowIso() };
 
