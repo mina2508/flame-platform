@@ -1,5 +1,6 @@
 // "Before joining" — optional background a school can record for a student:
-// previous school / level / year, previous grades, supporting documents
+// previous school / level / year, ONE total grade (percent, level A/B…, or
+// points out of N), supporting documents
 // (uploaded via /api/uploads/file) and a first-impression comment.
 // Table StudentBackground (one row per student). Everything is optional.
 import { one, run, nowIso } from './db.js';
@@ -30,7 +31,7 @@ export function registerBackground(app) {
       canEdit: roles.some((r) => EDITORS.includes(r)),
       background: b ? {
         previousSchool: b.previousSchool, previousLevel: b.previousLevel, previousYear: b.previousYear,
-        previousGrades: parseList(b.previousGrades), documents: parseList(b.documents),
+        totalGradeType: b.totalGradeType, totalGrade: b.totalGrade, totalGradeMax: b.totalGradeMax, documents: parseList(b.documents),
         firstImpression: b.firstImpression, updatedAt: b.updatedAt, updatedBy: by?.name || null,
       } : null,
     });
@@ -43,9 +44,21 @@ export function registerBackground(app) {
     const body = await c.req.json();
     const row = { studentId: s.id, updatedById: c.get('user').id, updatedAt: nowIso() };
     for (const k of TEXT) row[k] = body[k] != null && String(body[k]).trim() ? String(body[k]).trim().slice(0, k === 'firstImpression' ? 4000 : 200) : null;
-    row.previousGrades = JSON.stringify((Array.isArray(body.previousGrades) ? body.previousGrades : [])
-      .map((g) => ({ subject: String(g.subject || '').trim().slice(0, 100), grade: String(g.grade || '').trim().slice(0, 50) }))
-      .filter((g) => g.subject || g.grade).slice(0, 60));
+    // Total grade: percent (0–100) | level (free text, e.g. A, B+, Excellent) | points (value out of max).
+    const type = ['percent', 'level', 'points'].includes(body.totalGradeType) ? body.totalGradeType : null;
+    const val = body.totalGrade != null ? String(body.totalGrade).trim().slice(0, 50) : '';
+    row.totalGradeType = val ? type || 'level' : null;
+    row.totalGrade = val || null;
+    row.totalGradeMax = null;
+    if (val && type === 'percent') {
+      const n = Number(val); if (!Number.isFinite(n) || n < 0 || n > 100) return c.json({ error: 'Percentage must be a number from 0 to 100.' }, 400);
+    }
+    if (val && type === 'points') {
+      const n = Number(val); const m = Number(body.totalGradeMax);
+      if (!Number.isFinite(m) || m <= 0) return c.json({ error: 'Enter what the grade is out of (e.g. 50).' }, 400);
+      if (!Number.isFinite(n) || n < 0 || n > m) return c.json({ error: `The grade must be between 0 and ${m}.` }, 400);
+      row.totalGradeMax = m;
+    }
     row.documents = JSON.stringify((Array.isArray(body.documents) ? body.documents : [])
       .filter((d) => d && typeof d.url === 'string' && d.url.startsWith('/uploads/'))
       .map((d) => ({ url: d.url, fileName: String(d.fileName || 'file').slice(0, 200), mimeType: String(d.mimeType || '').slice(0, 100), label: String(d.label || '').slice(0, 100) }))

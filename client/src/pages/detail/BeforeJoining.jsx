@@ -2,9 +2,14 @@ import { useEffect, useState } from 'react';
 import { api, fileUrl } from '../../api/client.js';
 import { toast } from '../../components/Notify.jsx';
 
-// Student page → "Before joining" (all OPTIONAL): previous school, previous
-// grades, documents that prove them, and a first-impression comment.
-const EMPTY = { previousSchool: '', previousLevel: '', previousYear: '', previousGrades: [], documents: [], firstImpression: '' };
+// Student page → "Before joining" (all OPTIONAL): previous school, ONE total
+// grade (percentage, level A/B…, or out of N), documents that prove them, and a first-impression comment.
+const EMPTY = { previousSchool: '', previousLevel: '', previousYear: '', totalGradeType: 'percent', totalGrade: '', totalGradeMax: '', documents: [], firstImpression: '' };
+function gradeText(b) {
+  if (b.totalGradeType === 'percent') return `${b.totalGrade}%`;
+  if (b.totalGradeType === 'points') return `${b.totalGrade} / ${b.totalGradeMax}`;
+  return b.totalGrade;
+}
 const inp = 'w-full px-3 py-2 rounded-xl border text-sm outline-none';
 const st = { borderColor: 'var(--line)' };
 
@@ -24,7 +29,7 @@ export default function BeforeJoining({ studentId, studentName }) {
   if (!data) return null;
 
   const b = data.background;
-  const has = b && (b.previousSchool || b.previousLevel || b.previousYear || b.previousGrades?.length || b.documents?.length || b.firstImpression);
+  const has = b && (b.previousSchool || b.previousLevel || b.previousYear || b.totalGrade || b.documents?.length || b.firstImpression);
 
   async function upload(files) {
     const fd = new FormData();
@@ -40,7 +45,6 @@ export default function BeforeJoining({ studentId, studentName }) {
     try { await api.put(`/students/${studentId}/background`, f); toast.success('Saved'); setEditing(false); load(); }
     catch (e) { toast.error(e?.response?.data?.error || 'Could not save.'); } finally { setBusy(false); }
   }
-  const setGrade = (i, k, v) => setF((p) => ({ ...p, previousGrades: p.previousGrades.map((g, j) => (j === i ? { ...g, [k]: v } : g)) }));
 
   return (
     <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
@@ -53,7 +57,7 @@ export default function BeforeJoining({ studentId, studentName }) {
       </div>
       <div className="rounded-lg px-3 py-2 text-xs mt-2" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3', color: 'var(--ink)', lineHeight: 1.5 }}>
         <div className="font-bold">{`📅 ${studentName || 'This student'} joined our school on ${data.joinedDate}.`}</div>
-        <div style={{ color: 'var(--muted)' }}>Nothing before that date is required. If useful, you can record where they studied before, their previous grades, documents that prove them, and a first impression — all optional.</div>
+        <div style={{ color: 'var(--muted)' }}>Nothing before that date is required. If useful, you can record where they studied before, their total grade there, documents that prove it, and a first impression — all optional.</div>
       </div>
 
       {!editing && (has ? (
@@ -62,13 +66,9 @@ export default function BeforeJoining({ studentId, studentName }) {
             <div><span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>Previous school: </span>
               {[b.previousSchool, b.previousLevel, b.previousYear].filter(Boolean).join(' · ')}</div>
           )}
-          {b.previousGrades?.length > 0 && (
-            <div>
-              <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Previous grades</p>
-              <div className="flex flex-wrap gap-1.5">
-                {b.previousGrades.map((g, i) => <span key={i} className="badge" style={{ background: '#f6f1ea', color: 'var(--ink)' }}>{g.subject}{g.grade ? `: ${g.grade}` : ''}</span>)}
-              </div>
-            </div>
+          {b.totalGrade && (
+            <div><span className="text-xs font-bold" style={{ color: 'var(--muted)' }}>Total grade: </span>
+              <strong>{gradeText(b)}</strong></div>
           )}
           {b.documents?.length > 0 && (
             <div>
@@ -108,16 +108,23 @@ export default function BeforeJoining({ studentId, studentName }) {
           </div>
 
           <div>
-            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Previous grades</label>
-            <div className="grid gap-1.5">
-              {f.previousGrades.map((g, i) => (
-                <div key={i} className="flex gap-2 items-center">
-                  <input className={inp} style={st} value={g.subject} onChange={(e) => setGrade(i, 'subject', e.target.value)} placeholder="Subject" />
-                  <input className={inp} style={{ ...st, maxWidth: 140 }} value={g.grade} onChange={(e) => setGrade(i, 'grade', e.target.value)} placeholder="Grade (e.g. 85 / A)" />
-                  <button type="button" onClick={() => setF({ ...f, previousGrades: f.previousGrades.filter((_, j) => j !== i) })} className="text-xs font-bold" style={{ color: '#b42318', background: 'none', border: 'none', cursor: 'pointer' }} title="Remove">✕</button>
-                </div>
-              ))}
-              <button type="button" onClick={() => setF({ ...f, previousGrades: [...f.previousGrades, { subject: '', grade: '' }] })} className="pill-btn text-xs justify-self-start">+ Add a grade</button>
+            <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Total grade</label>
+            <div className="flex gap-2 flex-wrap items-center">
+              <select className={inp} style={{ ...st, maxWidth: 170 }} value={f.totalGradeType || 'percent'} onChange={(e) => setF({ ...f, totalGradeType: e.target.value })}>
+                <option value="percent">Percentage (%)</option>
+                <option value="level">Level (A, B…)</option>
+                <option value="points">Out of a number</option>
+              </select>
+              <input className={inp} style={{ ...st, maxWidth: 140 }} value={f.totalGrade ?? ''} onChange={(e) => setF({ ...f, totalGrade: e.target.value })}
+                inputMode={f.totalGradeType === 'level' ? 'text' : 'decimal'}
+                placeholder={f.totalGradeType === 'percent' ? 'e.g. 85' : f.totalGradeType === 'level' ? 'e.g. A, B+, Excellent' : 'e.g. 42'} />
+              {f.totalGradeType === 'percent' && <span className="text-sm font-bold">%</span>}
+              {f.totalGradeType === 'points' && (
+                <>
+                  <span className="text-sm" style={{ color: 'var(--muted)' }}>out of</span>
+                  <input className={inp} style={{ ...st, maxWidth: 100 }} inputMode="decimal" value={f.totalGradeMax ?? ''} onChange={(e) => setF({ ...f, totalGradeMax: e.target.value })} placeholder="e.g. 50" />
+                </>
+              )}
             </div>
           </div>
 
