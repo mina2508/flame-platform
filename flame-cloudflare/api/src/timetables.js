@@ -12,7 +12,7 @@ import { all, one, run, insert, del, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
 import { CAN_EDIT_CONTENT, CAN_FILL_VISITATION } from './permissions.js';
-import { semesterForDate, hasDatedSemesters, todayIso, TT_FOR_DATE } from './semesters.js';
+import { semesterForDate, hasDatedSemesters, todayIso, TT_FOR_DATE, CS_IN_SEM } from './semesters.js';
 
 const DAY_NAMES = { 1: 'Monday', 2: 'Tuesday', 3: 'Wednesday', 4: 'Thursday', 5: 'Friday', 6: 'Saturday', 7: 'Sunday' };
 const DAY_LOOKUP = {
@@ -149,7 +149,7 @@ async function subjectTeacherErrors(env, school, rows, rowLabelOffset = 1, semes
             cst.teacherId, p.fullName AS teacherName
        FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId JOIN ClassLevel cl ON cl.id = cs.classId
        LEFT JOIN ClassSubjectTeacher cst ON cst.classSubjectId = cs.id LEFT JOIN Person p ON p.id = cst.teacherId
-      WHERE cl.schoolId = ? AND (? = '' OR cs.semesterId = ? OR cs.semesterId IS NULL)
+      WHERE cl.schoolId = ? AND (? = '' OR ${CS_IN_SEM})
       ORDER BY CASE WHEN cs.semesterId IS NULL THEN 0 ELSE 1 END`, [school.id, semesterId || '', semesterId || '']);
   const byKey = new Map(links.map((l) => [`${l.classId}|${l.subj}`, l]));
   const errors = [];
@@ -526,7 +526,7 @@ export function registerTimetables(app) {
     const semPre = (await resolveTimetableSemester(c.env, schoolRec, body.semesterId)).semesterId || '';
     for (const clsId of classIds) {
       const names = await all(c.env.DB,
-        `SELECT s.name AS name FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId WHERE cs.classId = ? AND s.active = 1 AND (? = '' OR cs.semesterId = ? OR cs.semesterId IS NULL)`,
+        `SELECT s.name AS name FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId WHERE cs.classId = ? AND s.active = 1 AND (? = '' OR ${CS_IN_SEM})`,
         [clsId, semPre, semPre]);
       subjectsByClass[clsId] = names.length ? new Set(names.map((n) => String(n.name).trim().toLowerCase())) : null;
     }

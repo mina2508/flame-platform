@@ -492,6 +492,7 @@ function ClassSubjectsSection({ schoolId }) {
   const { semesters, semesterId, setSemesterId, semester } = useSchoolSemesters(schoolId, true);
   const semLocked = semester?.status === 'finalized';
   const [copyFrom, setCopyFrom] = useState('');
+  const [wholeYear, setWholeYear] = useState(true); // new subjects: shared by every semester of the year
 
   function loadSubjects() { return api.get('/subjects', { params: { schoolId } }).then((r) => { setSubjects(r.data || []); return r.data || []; }).catch(() => []); }
   useEffect(() => {
@@ -521,7 +522,7 @@ function ClassSubjectsSection({ schoolId }) {
   // Attach an EXISTING subject (by id from the dropdown) to this class.
   async function attach() {
     if (!pick) return;
-    try { await api.post('/class-subjects', { classId, subjectId: pick, semesterId: semesterId || undefined }); setPick(''); loadAttached(); toast.success('Subject attached'); }
+    try { await api.post('/class-subjects', { classId, subjectId: pick, semesterId: semesterId || undefined, wholeYear }); setPick(''); loadAttached(); toast.success('Subject attached'); }
     catch (err) { toast.error(err?.response?.data?.error || 'Could not attach.'); }
   }
   // Create a NEW subject name AND attach it to this class in one step, so a
@@ -541,11 +542,20 @@ function ClassSubjectsSection({ schoolId }) {
         await loadSubjects();
       }
       if (attached.some((a) => a.subjectId === subj.id)) { toast.error('That subject is already on this class.'); }
-      else { await api.post('/class-subjects', { classId, subjectId: subj.id, semesterId: semesterId || undefined }); loadAttached(); toast.success('Subject added to class'); }
+      else { await api.post('/class-subjects', { classId, subjectId: subj.id, semesterId: semesterId || undefined, wholeYear }); loadAttached(); toast.success('Subject added to class'); }
       setNewName('');
     } catch (err) {
       toast.error(err?.response?.data?.error || 'Could not add subject.');
     } finally { setBusy(false); }
+  }
+  async function setScope(cs, toWhole) {
+    try { await api.post(`/class-subjects/${cs.id}/scope`, { wholeYear: toWhole, semesterId }); toast.success(toWhole ? `${cs.subjectName} is now shared by the whole year` : `${cs.subjectName} is now for ${semester?.name} only`); loadAttached(); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not change.'); }
+  }
+  async function shareAll() {
+    if (!(await confirmDialog({ title: 'Share all subjects with the whole year?', message: `Every subject set only for ${semester?.name} becomes the same for all semesters of the year (one setup — teacher, components, weight). Grades stay per semester.`, confirmLabel: 'Share all' }))) return;
+    try { const { data } = await api.post('/class-subjects/share-year', { classId, semesterId }); toast.success(`${data.shared} subject(s) now whole-year`); if (data.skipped?.length) toast.error(data.skipped.join(' · ')); loadAttached(); }
+    catch (e) { toast.error(e?.response?.data?.error || 'Could not share.'); }
   }
   async function detach(id) { if (await confirmDialog({ message: 'Remove this subject from the class?' })) { await api.delete(`/class-subjects/${id}`); loadAttached(); } }
   async function override(cs, patch) {
@@ -606,6 +616,14 @@ function ClassSubjectsSection({ schoolId }) {
       {semLocked && classId && <p className="text-xs mt-2" style={{ color: '#555' }}>🔒 This semester is finalized — its subjects are read-only.</p>}
 
       {/* STEP 2 — add subjects to the chosen class (existing OR a new name). */}
+      {classId && !semLocked && semesters.length > 0 && (
+        <div className="flex gap-3 flex-wrap items-center mt-2 text-xs">
+          <span className="font-bold text-ink">New subjects are:</span>
+          <label className="flex items-center gap-1 cursor-pointer"><input type="radio" checked={wholeYear} onChange={() => setWholeYear(true)} /> 📅 Shared by the whole year (all semesters)</label>
+          <label className="flex items-center gap-1 cursor-pointer"><input type="radio" checked={!wholeYear} onChange={() => setWholeYear(false)} /> Only for {semester?.name || 'this semester'}</label>
+          {attached.some((x) => x.semesterId) && <button onClick={shareAll} className="pill-btn text-xs ml-auto">📅 Share all with the whole year</button>}
+        </div>
+      )}
       {classId && !semLocked && (
         <div className="flex gap-2 flex-wrap items-end mt-2 mb-3 p-2 rounded-xl" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
           <label className="flex flex-col gap-1">
@@ -641,7 +659,16 @@ function ClassSubjectsSection({ schoolId }) {
           {attached.map((cs) => (
             <div key={cs.id} className="rounded-lg border p-2 bg-white text-sm" style={{ borderColor: 'var(--line)' }}>
               <div className="flex items-center gap-2">
-                <span className="flex-1"><strong>{cs.subjectName}</strong></span>
+                <span className="flex-1"><strong>{cs.subjectName}</strong>
+                  {semesters.length > 0 && (
+                    <span className="ml-2 text-xs">
+                      <span className="badge" style={{ background: cs.semesterId ? '#fff8e1' : '#e8f4ec', color: cs.semesterId ? '#8a6400' : '#1a7f4b' }}>
+                        {cs.semesterId ? `${semester?.name || 'This semester'} only` : '📅 Whole year'}
+                      </span>
+                      {!semLocked && <button onClick={() => setScope(cs, !!cs.semesterId)} className="ml-1 font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>{cs.semesterId ? 'Share with whole year' : 'Make this semester only'}</button>}
+                    </span>
+                  )}
+                </span>
                 <input type="number" className={inp} style={{ ...st, width: 90 }} defaultValue={cs.effective.passThreshold}
                   title="Per-class pass (blank override = subject default)"
                   onBlur={(e) => override(cs, { passThreshold: e.target.value === '' ? null : Number(e.target.value) })} />

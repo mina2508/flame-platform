@@ -1,6 +1,13 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "New subjects are:": "Les nouvelles matières sont :",
+  "📅 Shared by the whole year (all semesters)": "📅 Communes à toute l'année (tous les semestres)",
+  "📅 Whole year": "📅 Toute l'année",
+  "Share with whole year": "Partager avec toute l'année",
+  "Make this semester only": "Uniquement ce semestre",
+  "📅 Share all with the whole year": "📅 Tout partager avec l'année",
+  "Share all subjects with the whole year?": "Partager toutes les matières avec toute l'année ?",
   "⧉ Copy subjects": "⧉ Copier les matières",
   "Copy subjects?": "Copier les matières ?",
   "Copy more subjects from": "Copier d'autres matières depuis",
@@ -979,6 +986,9 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["Only for {}", "Uniquement pour {}"],
+  ["{} only", "{} uniquement"],
+  ["{} subject(s) now whole-year", "{} matière(s) maintenant sur toute l'année"],
   ["Subjects for {} ({})", "Matières de {} ({})"],
   ["Subjects for {} ({}) — finalized, read-only", "Matières de {} ({}) — clôturé, lecture seule"],
   ["Copied {} subject(s)", "{} matière(s) copiée(s)"],

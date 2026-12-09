@@ -343,11 +343,15 @@ export function registerAcademics(app) {
       const sm = await one(c.env.DB, 'SELECT name, finalizedAt FROM Semester WHERE id = ?', [semesterId]);
       if (sm?.finalizedAt) return c.json({ error: `${sm.name} is finalized — its subjects can no longer change.` }, 423);
     }
-    const exists = await one(c.env.DB, "SELECT id FROM ClassSubject WHERE classId = ? AND subjectId = ? AND IFNULL(semesterId, '') = ?", [b.classId, b.subjectId, semesterId || '']);
-    if (exists) return c.json({ error: 'That subject is already attached to this class for this semester.' }, 409);
+    // Whole-year subjects apply to every semester of the year; otherwise the
+    // subject belongs to this semester only.
+    const yearId = semesterId ? (await one(c.env.DB, 'SELECT schoolYearId FROM Semester WHERE id = ?', [semesterId]))?.schoolYearId : null;
+    const wholeYear = !!b.wholeYear && !!yearId;
+    const clash = await subjectClash(c.env, b.classId, b.subjectId, yearId, wholeYear ? null : semesterId);
+    if (clash) return c.json({ error: clash }, 409);
     const id = uuid();
     await insert(c.env.DB, 'ClassSubject', {
-      id, classId: b.classId, subjectId: b.subjectId, semesterId: semesterId || null,
+      id, classId: b.classId, subjectId: b.subjectId, semesterId: wholeYear ? null : (semesterId || null), schoolYearId: yearId || null,
       scaleType: b.scaleType || null,
       maxScore: b.maxScore ?? null,
       curriculumId: b.curriculumId || null,
@@ -358,6 +362,33 @@ export function registerAcademics(app) {
       createdAt: nowIso(),
     });
     return c.json(await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [id]), 201);
+  });
+
+  // Change a subject between "whole year" and "this semester only".
+  app.post('/api/class-subjects/:id/scope', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubject', c.req.param('id')) }); if (deny) return deny; }
+    const cs = await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [c.req.param('id')]);
+    if (!cs) return c.json({ error: 'Not found' }, 404);
+    const b = await c.req.json();
+    const res = await setSubjectScope(c.env, cs, !!b.wholeYear, b.semesterId || null);
+    if (res.error) return c.json({ error: res.error }, res.status || 409);
+    return c.json(await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [cs.id]));
+  });
+
+  // Make every "this semester only" subject of a class (in a semester) whole-year.
+  app.post('/api/class-subjects/share-year', requireAuth(), async (c) => {
+    if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.classId || !b.semesterId) return c.json({ error: 'classId and semesterId required' }, 400);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', b.classId) }); if (deny) return deny; }
+    const rows = await all(c.env.DB, 'SELECT * FROM ClassSubject WHERE classId = ? AND semesterId = ?', [b.classId, b.semesterId]);
+    let shared = 0; const skipped = [];
+    for (const cs of rows) {
+      const r = await setSubjectScope(c.env, cs, true, null);
+      if (r.error) { const su = await one(c.env.DB, 'SELECT name FROM Subject WHERE id = ?', [cs.subjectId]); skipped.push(`${su?.name || 'Subject'}: ${r.error}`); } else shared++;
+    }
+    return c.json({ shared, skipped });
   });
 
   // Copy a class's subject setup from one semester to another (settings,
@@ -374,7 +405,7 @@ export function registerAcademics(app) {
     const src = await all(c.env.DB, 'SELECT * FROM ClassSubject WHERE classId = ? AND semesterId = ?', [b.classId, b.fromSemesterId]);
     let copied = 0, skipped = 0;
     for (const cs of src) {
-      const ex = await one(c.env.DB, 'SELECT id FROM ClassSubject WHERE classId = ? AND subjectId = ? AND semesterId = ?', [b.classId, cs.subjectId, b.toSemesterId]);
+      const ex = await one(c.env.DB, `SELECT cs.id FROM ClassSubject cs WHERE cs.classId = ? AND cs.subjectId = ? AND ${CS_IN_SEM}`, [b.classId, cs.subjectId, b.toSemesterId]);
       if (ex) { skipped++; continue; }
       const id = uuid();
       const { id: _o, createdAt: _c, ...rest } = cs;
@@ -674,7 +705,7 @@ export async function missingGrades(env, semesterId) {
               (SELECT cst.teacherId FROM ClassSubjectTeacher cst WHERE cst.classSubjectId = cs.id LIMIT 1) AS teacherId,
               st.id AS studentId, st.fullName AS studentName
          FROM ClassLevel cl
-         JOIN ClassSubject cs ON cs.classId = cl.id AND (cs.semesterId = ? OR cs.semesterId IS NULL)
+         JOIN ClassSubject cs ON cs.classId = cl.id AND ${CS_IN_SEM}
          JOIN Subject su ON su.id = cs.subjectId AND su.active = 1
          JOIN Student st ON st.classId = cl.id
         WHERE cl.schoolId = ?
@@ -708,6 +739,45 @@ export async function missingGrades(env, semesterId) {
     total,
     classes: [...classes.values()].map((c) => ({ ...c, subjects: [...c.subjects.values()] })),
   };
+}
+
+// Is this subject already on the class for the year (whole-year) or for the
+// given semester? Returns an error message or null. excludeId skips a row.
+async function subjectClash(env, classId, subjectId, yearId, semesterId, excludeId = null) {
+  const rows = await all(env.DB,
+    `SELECT cs.id, cs.semesterId, sm.name AS semName FROM ClassSubject cs LEFT JOIN Semester sm ON sm.id = cs.semesterId
+      WHERE cs.classId = ? AND cs.subjectId = ? AND cs.id <> ?
+        AND (cs.semesterId IS NULL AND (cs.schoolYearId IS NULL OR cs.schoolYearId = ?)
+             OR cs.semesterId IN (SELECT id FROM Semester WHERE schoolYearId = ?))`,
+    [classId, subjectId, excludeId || '__none__', yearId || '__none__', yearId || '__none__']);
+  if (!rows.length) return null;
+  const whole = rows.find((r) => !r.semesterId);
+  if (whole) return 'That subject is already on this class for the whole year.';
+  if (!semesterId) return `That subject is already set separately in ${rows.map((r) => r.semName).join(', ')} — remove those first to make it whole-year.`;
+  const same = rows.find((r) => r.semesterId === semesterId);
+  return same ? 'That subject is already attached to this class for this semester.' : null;
+}
+
+// Switch a class-subject between whole-year and one semester.
+async function setSubjectScope(env, cs, wholeYear, semesterId) {
+  const yearId = cs.schoolYearId || (cs.semesterId ? (await one(env.DB, 'SELECT schoolYearId FROM Semester WHERE id = ?', [cs.semesterId]))?.schoolYearId : null)
+    || (semesterId ? (await one(env.DB, 'SELECT schoolYearId FROM Semester WHERE id = ?', [semesterId]))?.schoolYearId : null);
+  if (!yearId) return { error: 'Set up the school year and semesters first.', status: 422 };
+  if (wholeYear) {
+    if (!cs.semesterId && cs.schoolYearId) return { ok: true };
+    const clash = await subjectClash(env, cs.classId, cs.subjectId, yearId, null, cs.id);
+    if (clash) return { error: clash };
+    await update(env.DB, 'ClassSubject', cs.id, { semesterId: null, schoolYearId: yearId });
+    return { ok: true };
+  }
+  if (!semesterId) return { error: 'Pick the semester.', status: 400 };
+  const other = await one(env.DB,
+    `SELECT (SELECT COUNT(*) FROM Mark WHERE classSubjectId = ? AND semesterId <> ?) +
+            (SELECT COUNT(*) FROM MarkItem mi JOIN GradeComponent gc ON gc.id = mi.componentId WHERE gc.classSubjectId = ? AND mi.semesterId <> ?) AS n`,
+    [cs.id, semesterId, cs.id, semesterId]);
+  if ((other?.n || 0) > 0) return { error: 'This subject already has grades in another semester, so it must stay whole-year.' };
+  await update(env.DB, 'ClassSubject', cs.id, { semesterId, schoolYearId: yearId });
+  return { ok: true };
 }
 
 // The Person a login account belongs to (ClassSubjectTeacher.teacherId is a
@@ -841,7 +911,7 @@ export async function computeAccumulative(env, studentId, classId, schoolYearId)
   const phS = semIds.map(() => '?').join(',');
   const allCs = await all(env.DB,
     `SELECT cs.*, IFNULL(sm.startDate, '') AS semStart FROM ClassSubject cs LEFT JOIN Semester sm ON sm.id = cs.semesterId
-      WHERE cs.classId = ? AND (cs.semesterId IN (${phS}) OR cs.semesterId IS NULL) ORDER BY semStart ASC`, [classId, ...semIds]);
+      WHERE cs.classId = ? AND (cs.semesterId IN (${phS}) OR (cs.semesterId IS NULL AND (cs.schoolYearId IS NULL OR cs.schoolYearId = ?))) ORDER BY semStart ASC`, [classId, ...semIds, schoolYearId]);
   const bySubject = new Map();
   for (const cs of allCs) { const g = bySubject.get(cs.subjectId) || { ids: [], cs: null }; g.ids.push(cs.id); g.cs = cs; bySubject.set(cs.subjectId, g); }
   const csRows = [...bySubject.values()].map((g) => ({ ...g.cs, _ids: g.ids }));
@@ -1136,7 +1206,7 @@ function registerGradeReports(app) {
     // subjects; for a year report merge each subject across its semesters.
     const semList = semesterId ? [semesterId] : (await all(c.env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [schoolYearId])).map((x) => x.id);
     const phR = semList.length ? semList.map(() => '?').join(',') : "'__none__'";
-    const rawCs = await all(c.env.DB, `SELECT cs.*, IFNULL(sm.startDate, '') AS semStart FROM ClassSubject cs LEFT JOIN Semester sm ON sm.id = cs.semesterId WHERE cs.classId = ? AND (cs.semesterId IN (${phR}) OR cs.semesterId IS NULL) ORDER BY semStart ASC`, [classId, ...semList]);
+    const rawCs = await all(c.env.DB, `SELECT cs.*, IFNULL(sm.startDate, '') AS semStart FROM ClassSubject cs LEFT JOIN Semester sm ON sm.id = cs.semesterId WHERE cs.classId = ? AND (cs.semesterId IN (${phR}) OR (cs.semesterId IS NULL AND (cs.schoolYearId IS NULL OR cs.schoolYearId = ?))) ORDER BY semStart ASC`, [classId, ...semList, schoolYearId]);
     const grp = new Map();
     for (const cs of rawCs) { const g = grp.get(cs.subjectId) || { ids: [], cs: null }; g.ids.push(cs.id); g.cs = cs; grp.set(cs.subjectId, g); }
     const csRows = [...grp.values()].map((g) => ({ ...g.cs, _ids: g.ids }));
