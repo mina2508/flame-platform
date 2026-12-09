@@ -242,7 +242,8 @@ export default function AttendanceReport() {
                 {data.breakdown.map((r) => (
                   <tr key={r.id} onClick={() => canDrill && drill(r)}
                     style={{ borderTop: '1px solid var(--line)', cursor: canDrill ? 'pointer' : 'default' }}>
-                    <td className="p-2" style={{ color: 'var(--ink)', fontWeight: 700 }}>{(r.removed || (!r.name && (current.level === 'class' || current.level === 'student'))) ? <RemovedName name={r.name} removed /> : (r.name || r.id)}</td>
+                    <td className="p-2" style={{ color: 'var(--ink)', fontWeight: 700 }}>{(r.removed || (!r.name && (current.level === 'class' || current.level === 'student'))) ? <RemovedName name={r.name} removed /> : (r.name || r.id)}
+                      {r.joinedDate && (current.level === 'class' || current.level === 'student') && <span className="block text-xs font-normal" style={{ color: 'var(--muted)' }}>{`joined ${r.joinedDate}`}</span>}</td>
                     <td className="p-2" style={{ color: 'var(--muted)' }}>{r.attended}/{r.denom}</td>
                     <td className="p-2" style={{ color: 'var(--ink)' }}>{rate(r.attended, r.denom)}</td>
                     {canDrill && <td className="p-2" style={{ color: 'var(--flame)' }}>›</td>}

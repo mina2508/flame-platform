@@ -1,5 +1,6 @@
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE } from './staff.js';
 import { TT_FOR_DATE, todayIso, timetableForClassOn, CS_IN_SEM, defaultSemesterForSchool } from './semesters.js';
+import { isHistoryYear, studentClassInYear } from './roster.js';
 // ─────────────────────────────────────────────────────────────────────────
 // Detail endpoints for search results / list clicks. Each is scope + role
 // aware (requirements §3). Contact details for people are only returned to
@@ -74,6 +75,7 @@ export function registerDetails(app) {
       id: p.id, fullName: p.fullName, position: p.position || null,
       isPriest: p.isPriest, available: p.available,
       birthdate: p.birthdate || p.dob || null,
+      joinDate: p.joinDate || null,
       school: school ? { id: school.id, name: school.name } : null,
       country: country?.name || null,
       countryId: school?.countryId || p.priestCountryId || null,
@@ -116,6 +118,7 @@ export function registerDetails(app) {
       school: school ? { id: school.id, name: school.name } : null,
       country: country ? { id: country.id, name: country.name } : null,
       birthday: s.birthday ? String(s.birthday).slice(0, 10) : null,
+      joinedDate: s.enrolledDate || (s.createdAt ? String(s.createdAt).slice(0, 10) : null),
       fatherName: showContact ? (s.fatherName || null) : null,
       fatherContact: showContact ? (s.fatherContact || null) : null,
       motherName: showContact ? (s.motherName || null) : null,
@@ -137,7 +140,8 @@ export function registerDetails(app) {
     if (!school || school.kind === 'education_center') return c.json({ applicable: false, years: [] });
 
     const sems = await all(c.env.DB,
-      `SELECT sm.id, sm.name, sm."order", sm.startDate, sm.endDate, sm.finalizedAt, y.id AS yearId, y.name AS yearName
+      `SELECT sm.id, sm.name, sm."order", sm.startDate, sm.endDate, sm.finalizedAt, y.id AS yearId, y.name AS yearName,
+              y.startDate AS yearStart, y.endDate AS yearEnd, y.createdAt AS yearCreatedAt, y.promotedAt AS yearPromotedAt, y.schoolId AS yearSchoolId
          FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId
         WHERE y.schoolId = ? ORDER BY COALESCE(sm.startDate, y.startDate, '') DESC, sm."order" DESC`, [school.id]);
     const [att, marks, tts] = await Promise.all([
@@ -149,33 +153,49 @@ export function registerDetails(app) {
            FROM Mark m JOIN ClassSubject cs ON cs.id = m.classSubjectId JOIN Subject su ON su.id = cs.subjectId
            LEFT JOIN ClassLevel cl ON cl.id = m.classId
           WHERE m.studentId = ? ORDER BY su.name`, [st.id]),
-      st.classId ? all(c.env.DB,
+      all(c.env.DB,
         `SELECT t.semesterId, t.classId, (SELECT COUNT(*) FROM TimetableRow WHERE timetableId = t.id) AS periods
-           FROM Timetable t WHERE t.classId = ? AND t.active = 1 AND t.semesterId IS NOT NULL`, [st.classId]) : [],
+           FROM Timetable t WHERE t.schoolId = ? AND t.active = 1 AND t.semesterId IS NOT NULL`, [school.id]),
     ]);
+    const joinedDate = st.enrolledDate || String(st.createdAt || '').slice(0, 10);
+    const classNames = Object.fromEntries((await all(c.env.DB, 'SELECT id, name FROM ClassLevel WHERE schoolId = ?', [school.id])).map((x) => [x.id, x.name]));
+    const yearClass = new Map();
     const today = new Date().toISOString().slice(0, 10);
     const status = (sm) => (sm.finalizedAt ? 'finalized' : (!sm.startDate || !sm.endDate) ? 'undated' : today < sm.startDate ? 'upcoming' : today > sm.endDate ? 'ended' : 'current');
     const years = [];
     for (const sm of sems) {
       let y = years.find((x) => x.id === sm.yearId);
-      if (!y) { y = { id: sm.yearId, name: sm.yearName, semesters: [] }; years.push(y); }
+      if (!y) {
+        const yr = { id: sm.yearId, schoolId: sm.yearSchoolId, startDate: sm.yearStart, endDate: sm.yearEnd, createdAt: sm.yearCreatedAt, promotedAt: sm.yearPromotedAt };
+        const history = isHistoryYear(yr);
+        const clsId = await studentClassInYear(c.env, st, yr);
+        const en = await one(c.env.DB, 'SELECT status FROM Enrollment WHERE studentId = ? AND schoolYearId = ?', [st.id, yr.id]);
+        yearClass.set(yr.id, clsId);
+        y = { id: sm.yearId, name: sm.yearName, semesters: [], history, classId: clsId, className: clsId ? classNames[clsId] || null : null,
+          classEditable: history && (!en || en.status === 'in_progress'), notJoined: !!(yr.endDate && joinedDate > yr.endDate) };
+        years.push(y);
+      }
       const counts = { present: 0, absent: 0, late: 0, excused: 0 };
       for (const r of att.filter((a) => a.semesterId === sm.id)) counts[r.status] = (counts[r.status] || 0) + r.n;
       const total = counts.present + counts.absent + counts.late + counts.excused;
       const denom = counts.present + counts.late + counts.absent;
       const sMarks = marks.filter((m) => m.semesterId === sm.id);
       const avg = sMarks.filter((m) => m.pct != null);
-      const tt = tts.find((t) => t.semesterId === sm.id);
+      const tt = tts.find((t) => t.semesterId === sm.id && t.classId === yearClass.get(sm.yearId));
+      const beforeJoining = !!(sm.endDate && joinedDate > sm.endDate);
       y.semesters.push({
         id: sm.id, name: sm.name, startDate: sm.startDate, endDate: sm.endDate, status: status(sm),
         attendance: total ? { ...counts, total, rate: denom ? Math.round(((counts.present + counts.late) / denom) * 100) : null } : null,
         marks: sMarks.map((m) => ({ subject: m.subjectName, pct: m.pct, letter: m.letter, passed: m.passed == null ? null : !!m.passed, className: m.className })),
         average: avg.length ? Math.round(avg.reduce((n, m) => n + m.pct, 0) / avg.length) : null,
-        className: sMarks[0]?.className || null,
+        className: sMarks[0]?.className || y.className || null,
+        beforeJoining,
+        // Ended semester, student was there, but nothing recorded → history to fill in.
+        missingHistory: !beforeJoining && !!sm.endDate && sm.endDate < today && !total && !sMarks.length,
         timetable: tt ? { classId: tt.classId, periods: tt.periods } : null,
       });
     }
-    return c.json({ applicable: true, currentClassId: st.classId, currentClassName: st.className, years });
+    return c.json({ applicable: true, currentClassId: st.classId, currentClassName: st.className, joinedDate, classes: Object.entries(classNames).map(([id, name]) => ({ id, name })), years });
   });
 
   // ── School detail (scope aware) ──

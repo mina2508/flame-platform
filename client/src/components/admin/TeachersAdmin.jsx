@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
+import { todayLocal } from '../../lib/today.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
@@ -23,7 +24,7 @@ export default function TeachersAdmin() {
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(null);
   // create form (teachers attach to a school only — not to a class grade)
-  const [f, setF] = useState({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '', teacherFlags: [] });
+  const [f, setF] = useState({ fullName: '', birthdate: '', joinDate: todayLocal(), nationality: '', contact: '', email: '', schoolId: '', teacherFlags: [] });
   const today = new Date().toISOString().slice(0, 10);
 
   // Teacher form flags (requirements §4.7): which of the 3 forms a teacher may fill.
@@ -76,7 +77,7 @@ export default function TeachersAdmin() {
     try {
       const chosenSchool = schools.find(s => s.id === f.schoolId);
       const { data } = await api.post('/people', {
-        fullName: f.fullName, birthdate: f.birthdate || null, position: 'Teacher',
+        fullName: f.fullName, birthdate: f.birthdate || null, joinDate: f.joinDate || null, position: 'Teacher',
         nationality: f.nationality, contact: f.contact, email: f.email, schoolId: f.schoolId || null,
         teacherFlags: f.teacherFlags,
       });
@@ -88,7 +89,7 @@ export default function TeachersAdmin() {
       };
       setFCountry(''); setFSchool('');
       setTeachers(prev => [optimistic, ...prev.filter(t => t.id !== data.id)]);
-      setF({ fullName: '', birthdate: '', nationality: '', contact: '', email: '', schoolId: '', teacherFlags: [] });
+      setF({ fullName: '', birthdate: '', joinDate: todayLocal(), nationality: '', contact: '', email: '', schoolId: '', teacherFlags: [] });
 
       // Reconcile with the server (fills in nested relations) without blocking the UI.
       loadTeachers('', '');
@@ -132,6 +133,10 @@ export default function TeachersAdmin() {
           <div>
             <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Birthdate</span>
             <DateField value={f.birthdate} onChange={v => setF({ ...f, birthdate: v })} max={today} placeholder="Birthdate" />
+          </div>
+          <div title="When they started teaching at our school (info)">
+            <span className="text-xs font-black uppercase block mb-1" style={{ color: 'var(--muted)' }}>Joined</span>
+            <DateField value={f.joinDate} onChange={v => setF({ ...f, joinDate: v })} placeholder="Joining date" />
           </div>
         </div>
         <div className="flex gap-2 flex-wrap">

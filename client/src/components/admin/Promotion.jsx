@@ -26,7 +26,7 @@ const STATUS = {
 };
 
 function DecideModal({ student, cls, year, schoolId, onClose, onDone }) {
-  const [decision, setDecision] = useState('summer');
+  const [decision, setDecision] = useState(year?.history ? 'promote' : 'summer');
   const [teachers, setTeachers] = useState([]);
   const [subjects, setSubjects] = useState(() => (student.failed || []).filter((f) => f.classSubjectId).map((f) => ({ ...f, teacherId: '' })));
   const [f, setF] = useState({ startDate: '', endDate: '', maxScore: 100, note: '' });
@@ -34,12 +34,16 @@ function DecideModal({ student, cls, year, schoolId, onClose, onDone }) {
   useEffect(() => {
     api.get(`/schools/${schoolId}/eligible-teachers`).then((r) => setTeachers(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setTeachers([]));
   }, [schoolId]);
-  const OPTIONS = [
+  const ALL_OPTIONS = [
     ['summer', '☀️ Summer make-up', 'Stays in this level until the make-up exams are passed; passing all of them promotes automatically.'],
     ['conditional', '➡️ Promote with conditions', `Moves to ${cls.nextClass?.name || 'the next level'} now and must pass the failed subjects during next year.`],
     ['repeat', '↺ Repeat the level', 'Stays in this level for the next year.'],
     ['promote', '✓ Promote anyway', `Moves to ${cls.nextClass?.name || 'the next level'} without conditions.`],
   ];
+  // Past year: record the outcome only (promote / repeat); make-ups are for the current year.
+  const OPTIONS = year?.history
+    ? [['promote', '✓ Record as promoted', 'Saved in the student history; the student stays in their current class.'], ['repeat', '↺ Record as repeated', 'Saved in the student history; the student stays in their current class.']]
+    : ALL_OPTIONS;
   const needsMakeups = decision === 'summer' || decision === 'conditional';
   async function submit() {
     if (decision === 'summer' && (!f.startDate || !f.endDate)) { toast.error('Set the summer make-up dates.'); return; }
@@ -135,11 +139,12 @@ export default function Promotion() {
   useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [schoolId, yearId]);
 
   async function runNow(force = false) {
-    if (!force && !(await confirmDialog({ title: 'Run promotion now?', message: 'Students who passed every required subject move to the next level. Students who failed are held for your decision.', confirmLabel: 'Run promotion' }))) return;
+    const past = data?.year?.history;
+    if (!force && !(await confirmDialog({ title: past ? 'Record results for this past year?' : 'Run promotion now?', message: past ? 'This is a past year: each student\'s result (passed / held) is saved in their history. Nobody changes class — students stay where they are now.' : 'Students who passed every required subject move to the next level. Students who failed are held for your decision.', confirmLabel: past ? 'Record results' : 'Run promotion' }))) return;
     setRunning(true);
     try {
       const { data: res } = await api.post('/promotion/run-school', { schoolId, schoolYearId: data.year.id, force });
-      toast.success(`Promoted ${res.promoted} · held ${res.held} · completed ${res.graduated}`);
+      toast.success(res.recordOnly ? `Recorded: ${res.promoted} passed · ${res.held} held · ${res.graduated} completed (nobody moved)` : `Promoted ${res.promoted} · held ${res.held} · completed ${res.graduated}`);
       load();
     } catch (e) {
       if (e?.response?.status === 409 && e.response.data?.canForce) {
@@ -163,12 +168,12 @@ export default function Promotion() {
           {data?.years?.length > 0 && (
             <FilterPill icon="🗓️" label="Year" items={data.years.map((x) => ({ id: x.id, name: `${x.name}${x.promotedAt ? ' · done' : ''}` }))} value={y?.id || ''} onChange={setYearId} emptyLabel="Select…" />
           )}
-          {isAdmin && y && <button onClick={() => runNow(false)} disabled={running} className="pill-btn pill-btn-primary text-sm ml-auto">{running ? 'Running…' : '⬆️ Run promotion now'}</button>}
+          {isAdmin && y && <button onClick={() => runNow(false)} disabled={running} className="pill-btn pill-btn-primary text-sm ml-auto">{running ? 'Running…' : y.history ? '📜 Record results' : '⬆️ Run promotion now'}</button>}
         </div>
         {y && (
           <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
             {y.name}: {y.startDate || '?'} → {y.endDate || '?'} ·{' '}
-            {y.promotedAt ? `promotion ran ${String(y.promotedAt).slice(0, 10)}` : 'runs automatically after the end date once every semester is finalized'} ·{' '}
+            {y.promotedAt ? `promotion ran ${String(y.promotedAt).slice(0, 10)}` : y.history ? 'past year — results are recorded by hand, nobody changes class' : 'runs automatically after the end date once every semester is finalized'} ·{' '}
             {(data.semesters || []).map((s) => `${s.name}${s.finalizedAt ? ' 🔒' : ''}`).join(', ')}
           </p>
         )}

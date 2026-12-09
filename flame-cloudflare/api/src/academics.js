@@ -11,6 +11,7 @@ import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf, denyWrite, schoolOf } from './scope.js';
 import { schoolSemesters, validateSemesterDates, statusOf, CS_IN_SEM, defaultSemesterForSchool } from './semesters.js';
 import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE, CAN_EDIT_CONTENT } from './permissions.js';
+import { classRoster } from './roster.js';
 
 const has = (roles, list) => roles.some((r) => list.includes(r));
 
@@ -702,14 +703,17 @@ export async function missingGrades(env, semesterId) {
     all(env.DB,
       `SELECT cl.id AS classId, cl.name AS className, cs.id AS classSubjectId, su.name AS subject,
               (SELECT p.fullName FROM ClassSubjectTeacher cst JOIN Person p ON p.id = cst.teacherId WHERE cst.classSubjectId = cs.id LIMIT 1) AS teacherName,
-              (SELECT cst.teacherId FROM ClassSubjectTeacher cst WHERE cst.classSubjectId = cs.id LIMIT 1) AS teacherId,
-              st.id AS studentId, st.fullName AS studentName
+              (SELECT cst.teacherId FROM ClassSubjectTeacher cst WHERE cst.classSubjectId = cs.id LIMIT 1) AS teacherId
          FROM ClassLevel cl
          JOIN ClassSubject cs ON cs.classId = cl.id AND ${CS_IN_SEM}
          JOIN Subject su ON su.id = cs.subjectId AND su.active = 1
-         JOIN Student st ON st.classId = cl.id
         WHERE cl.schoolId = ?
-        ORDER BY cl."order", cl.name, su.name, st.fullName`, [semesterId, sm.schoolId]),
+        ORDER BY cl."order", cl.name, su.name`, [semesterId, sm.schoolId]).then(async (subs) => {
+      // Students who were in each class that semester and had joined by its end.
+      const byClass = new Map();
+      for (const r of subs) if (!byClass.has(r.classId)) byClass.set(r.classId, await classRoster(env, r.classId, { semesterId }));
+      return subs.flatMap((r) => byClass.get(r.classId).map((st) => ({ ...r, studentId: st.id, studentName: st.fullName })));
+    }),
     all(env.DB, "SELECT studentId, classSubjectId FROM Mark WHERE semesterId = ? AND (score IS NOT NULL OR pct IS NOT NULL OR (letter IS NOT NULL AND letter <> ''))", [semesterId]),
     all(env.DB, 'SELECT gc.id, gc.classSubjectId, gc.name FROM GradeComponent gc JOIN ClassSubject cs ON cs.id = gc.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId = ?', [sm.schoolId]),
     all(env.DB, 'SELECT DISTINCT componentId, studentId FROM MarkItem WHERE semesterId = ? AND score IS NOT NULL', [semesterId]),
@@ -815,7 +819,7 @@ function registerMarks(app) {
       }
     }
     subjects.sort((a, b) => a.name.localeCompare(b.name));
-    const students = await all(c.env.DB, 'SELECT id AS studentId, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+    const students = (await classRoster(c.env, classId, { semesterId })).map((s) => ({ studentId: s.studentId, fullName: s.fullName, joinedDate: s.joinedDate }));
     const marks = await all(c.env.DB, 'SELECT * FROM Mark WHERE classId = ? AND semesterId = ?', [classId, semesterId]);
     const byKey = {}; for (const m of marks) byKey[`${m.studentId}:${m.classSubjectId}`] = m;
     const rows = students.map((st) => ({
@@ -1005,7 +1009,7 @@ function registerComponentMarks(app) {
     const scope = await resolveScope(c.env, c.get('user'));
     const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [cs.classId]);
     if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
-    const students = await all(c.env.DB, 'SELECT id AS studentId, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [cls.classId]);
+    const students = (await classRoster(c.env, cls, { semesterId })).map((s) => ({ studentId: s.studentId, fullName: s.fullName, joinedDate: s.joinedDate }));
     const rows = [];
     for (const st of students) {
       const items = await all(c.env.DB, 'SELECT id, label, score FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ? ORDER BY createdAt ASC', [componentId, st.studentId, semesterId]);
@@ -1220,7 +1224,7 @@ function registerGradeReports(app) {
 
     const sems = semesterId ? [{ id: semesterId }] : await all(c.env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [schoolYearId]);
     const semIds = sems.map((s) => s.id);
-    const students = await all(c.env.DB, 'SELECT id, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+    const students = await classRoster(c.env, classId, semesterId ? { semesterId } : { schoolYearId });
     // Students who were REMOVED but still have marks in this class stay in the
     // report (their saved name, flagged as removed).
     const gone = await all(c.env.DB,

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { todayLocal } from '../../lib/today.js';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import LocationPicker from './LocationPicker.jsx';
@@ -689,12 +690,12 @@ function SchoolDetail({ school, isCenter = false }) {
 }
 
 function StudentForm({ classId, onDone, isCenter = false }) {
-  const [f, setF] = useState({ fullName: '', gender: '', birthday: '', phone: '', enrolledDate: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+  const [f, setF] = useState({ fullName: '', gender: '', birthday: '', phone: '', enrolledDate: todayLocal(), fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
   const inp = "border rounded-lg px-2 py-1.5 text-sm";
   async function submit(e) {
     e.preventDefault();
     await api.post('/students', { ...f, classId });
-    setF({ fullName: '', gender: '', birthday: '', phone: '', enrolledDate: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
+    setF({ fullName: '', gender: '', birthday: '', phone: '', enrolledDate: todayLocal(), fatherName: '', fatherContact: '', motherName: '', motherContact: '' });
     onDone();
   }
   return (
@@ -709,12 +710,10 @@ function StudentForm({ classId, onDone, isCenter = false }) {
         <DateField value={f.birthday} onChange={v => setF({ ...f, birthday: v })} max={new Date().toISOString().slice(0,10)} placeholder="Birthday" />
         <input placeholder={isCenter ? 'Phone *' : 'Phone'} value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
       </div>
-      {isCenter && (
-        <div className="flex gap-2 flex-wrap items-center">
-          <label className="text-xs" style={{ color: 'var(--muted)' }}>Enrolled</label>
-          <DateField value={f.enrolledDate} onChange={v => setF({ ...f, enrolledDate: v })} max={new Date().toISOString().slice(0,10)} placeholder="Enrolled date" />
-        </div>
-      )}
+      <div className="flex gap-2 flex-wrap items-center">
+        <label className="text-xs font-bold" style={{ color: 'var(--muted)' }} title="When the student joined — attendance and grades count from this date">Joined</label>
+        <DateField value={f.enrolledDate} onChange={v => setF({ ...f, enrolledDate: v })} placeholder="Joining date" />
+      </div>
       {!isCenter && (
         <>
           <div className="flex gap-2 flex-wrap">

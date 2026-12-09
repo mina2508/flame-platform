@@ -14,8 +14,9 @@
 // one from the same school).
 import { all, one, run, insert, update, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
-import { resolveScope, canSchool, rolesOf } from './scope.js';
+import { resolveScope, canSchool, rolesOf, denyWrite } from './scope.js';
 import { computeAccumulative, missingGrades } from './academics.js';
+import { classRoster, isHistoryYear, studentClassInYear } from './roster.js';
 
 const today = () => new Date().toISOString().slice(0, 10);
 
@@ -57,9 +58,13 @@ const DECIDED = new Set(['repeating', 'conditional', 'summer', 'promoted_manual'
 // as a KG2 student in the same run.
 export async function runSchoolPromotion(env, schoolId, schoolYearId, userId = 'system') {
   const classes = await all(env.DB, 'SELECT * FROM ClassLevel WHERE schoolId = ?', [schoolId]);
+  const year = await one(env.DB, 'SELECT * FROM SchoolYear WHERE id = ?', [schoolYearId]);
+  // Past year (backdated / already promoted): record the outcome only — the
+  // students already sit in their current classes, nobody moves.
+  const recordOnly = isHistoryYear(year);
   const plan = [];
   for (const cls of classes) {
-    const students = await all(env.DB, 'SELECT id, fullName FROM Student WHERE classId = ?', [cls.id]);
+    const students = await classRoster(env, cls, { schoolYearId });
     if (!students.length) continue;
     const next = await nextClassOf(env, cls);
     for (const st of students) plan.push({ st, cls, next });
@@ -74,15 +79,15 @@ export async function runSchoolPromotion(env, schoolId, schoolYearId, userId = '
       await upsertEnrollment(env, st.id, schoolYearId, { ...base, status: 'failed', promotedToClassId: null, note: 'held — failed required subjects' });
       held++;
     } else if (next) {
-      await upsertEnrollment(env, st.id, schoolYearId, { ...base, status: 'promoted', promotedToClassId: next.id, note: 'promoted automatically' });
-      await update(env.DB, 'Student', st.id, { classId: next.id });
+      await upsertEnrollment(env, st.id, schoolYearId, { ...base, status: 'promoted', promotedToClassId: next.id, note: recordOnly ? 'passed (past year — recorded)' : 'promoted automatically' });
+      if (!recordOnly) await update(env.DB, 'Student', st.id, { classId: next.id });
       promoted++;
     } else {
       await upsertEnrollment(env, st.id, schoolYearId, { ...base, status: 'passed', promotedToClassId: null, note: 'completed the last level' });
       graduated++;
     }
   }
-  return { promoted, held, graduated, skipped };
+  return { promoted, held, graduated, skipped, recordOnly };
 }
 
 // After a make-up score changes: summer make-ups all passed → promote.
@@ -156,7 +161,7 @@ export function registerPromotionV2(app) {
     if (!schoolId) return c.json({ error: 'schoolId required' }, 400);
     const scope = await resolveScope(c.env, c.get('user'));
     if (!canSchool(scope, schoolId)) return c.json({ error: 'Outside your scope' }, 403);
-    const years = await all(c.env.DB, 'SELECT id, name, startDate, endDate, promotedAt FROM SchoolYear WHERE schoolId = ? ORDER BY startDate DESC, name DESC', [schoolId]);
+    const years = await all(c.env.DB, 'SELECT id, schoolId, name, startDate, endDate, createdAt, promotedAt FROM SchoolYear WHERE schoolId = ? ORDER BY startDate DESC, name DESC', [schoolId]);
     const yearId = c.req.query('schoolYearId') || years[0]?.id;
     const year = years.find((y) => y.id === yearId) || null;
     if (!year) return c.json({ years, year: null, classes: [], summary: {} });
@@ -171,9 +176,8 @@ export function registerPromotionV2(app) {
     for (const cls of classes) {
       const next = await nextClassOf(c.env, cls);
       // Students belonging to this class for that year: enrolled from it, or still sitting in it.
-      const enrolledHere = enrollments.filter((e) => e.classId === cls.id);
-      const sitting = await all(c.env.DB, 'SELECT id, fullName FROM Student WHERE classId = ? ORDER BY fullName', [cls.id]);
-      const ids = new Set([...enrolledHere.map((e) => e.studentId), ...sitting.filter((s) => !enBy.has(s.id) || enBy.get(s.id).classId === cls.id).map((s) => s.id)]);
+      const sitting = await classRoster(c.env, cls, { schoolYearId: year.id });
+      const ids = new Set(sitting.map((s) => s.id));
       const students = [];
       for (const sid of ids) {
         if (seen.has(sid)) continue; seen.add(sid);
@@ -181,7 +185,7 @@ export function registerPromotionV2(app) {
         if (!st) continue;
         const en = enBy.get(sid);
         let status; let failed; let pct;
-        if (en) {
+        if (en && en.status !== 'in_progress') {
           status = en.status; pct = en.accumulativePct; failed = en.blockedBy ? (() => { try { const v = JSON.parse(en.blockedBy); return Array.isArray(v) ? v.map((x) => (typeof x === 'string' ? { subject: x } : x)) : []; } catch { return []; } })() : [];
         } else {
           const acc = await evaluate(c.env, sid, cls.id, year.id);
@@ -193,7 +197,7 @@ export function registerPromotionV2(app) {
       }
       if (students.length) out.push({ classId: cls.id, className: cls.name, nextClass: next ? { id: next.id, name: next.name } : null, students });
     }
-    return c.json({ years, year, semesters: sems, classes: out, summary, canDecide: isAdminRole(rolesOf(c.get('user'))) });
+    return c.json({ years, year: { ...year, history: isHistoryYear(year) }, semesters: sems, classes: out, summary, canDecide: isAdminRole(rolesOf(c.get('user'))) });
   });
 
   // Run promotion for a whole school/year now (admin). Same rules as the daily job.
@@ -218,7 +222,10 @@ export function registerPromotionV2(app) {
     const st = await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [studentId]);
     if (!st) return c.json({ error: 'Student not found' }, 404);
     const en = await one(c.env.DB, 'SELECT * FROM Enrollment WHERE studentId = ? AND schoolYearId = ?', [studentId, schoolYearId]);
-    const fromClassId = en?.classId || st.classId;
+    const yr = await one(c.env.DB, 'SELECT * FROM SchoolYear WHERE id = ?', [schoolYearId]);
+    const recordOnly = isHistoryYear(yr);
+    if (recordOnly && !['promote', 'repeat'].includes(decision)) return c.json({ error: 'This is a past year — record "promote" or "repeat" only; make-up exams are for the current year.' }, 422);
+    const fromClassId = en?.classId || (recordOnly ? await studentClassInYear(c.env, st, yr) : st.classId);
     const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [fromClassId]);
     if (!cls) return c.json({ error: 'Class not found' }, 404);
     const scope = await resolveScope(c.env, user);
@@ -230,13 +237,13 @@ export function registerPromotionV2(app) {
 
     if (decision === 'repeat') {
       await upsertEnrollment(c.env, studentId, schoolYearId, { ...base, status: 'repeating', promotedToClassId: null, note: b.note || 'repeats the level' });
-      if (st.classId !== cls.id) await update(c.env.DB, 'Student', studentId, { classId: cls.id });
+      if (!recordOnly && st.classId !== cls.id) await update(c.env.DB, 'Student', studentId, { classId: cls.id });
       return c.json({ ok: true });
     }
     if (decision === 'promote') {
       if (!next) return c.json({ error: 'There is no next level at this school.' }, 422);
       await upsertEnrollment(c.env, studentId, schoolYearId, { ...base, status: 'promoted_manual', promotedToClassId: next.id, note: b.note || 'promoted anyway by admin' });
-      await update(c.env.DB, 'Student', studentId, { classId: next.id });
+      if (!recordOnly) await update(c.env.DB, 'Student', studentId, { classId: next.id });
       return c.json({ ok: true });
     }
     // conditional / summer → make-up exams for each failed subject.
@@ -270,6 +277,33 @@ export function registerPromotionV2(app) {
       await update(c.env.DB, 'Student', studentId, { classId: next.id });
     }
     return c.json({ ok: true });
+  });
+
+  // Which class a student was in during a PAST year (backdated / promoted):
+  // by default the level below their current class; admin/resident/priest can
+  // change it (classId) or reset to the default (classId null). Only for years
+  // whose promotion hasn't recorded a result for the student yet.
+  app.post('/api/history/student-class', requireAuth(), async (c) => {
+    const roles = rolesOf(c.get('user'));
+    if (!roles.some((r) => ['admin', 'resident', 'priest'].includes(r))) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.studentId || !b.schoolYearId) return c.json({ error: 'studentId and schoolYearId required' }, 400);
+    const yr = await one(c.env.DB, 'SELECT * FROM SchoolYear WHERE id = ?', [b.schoolYearId]);
+    if (!yr) return c.json({ error: 'Year not found' }, 404);
+    if (!isHistoryYear(yr)) return c.json({ error: 'Only past years can be changed here — for the current year move the student to another class.' }, 422);
+    { const deny = await denyWrite(c, { schoolId: yr.schoolId }); if (deny) return deny; }
+    const st = await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [b.studentId]);
+    if (!st) return c.json({ error: 'Student not found' }, 404);
+    const en = await one(c.env.DB, 'SELECT * FROM Enrollment WHERE studentId = ? AND schoolYearId = ?', [st.id, yr.id]);
+    if (en && en.status !== 'in_progress') return c.json({ error: 'This year already has a promotion result for the student — change it in Promotion.' }, 409);
+    if (!b.classId) {
+      if (en) await run(c.env.DB, 'DELETE FROM Enrollment WHERE id = ?', [en.id]);
+    } else {
+      const cls = await one(c.env.DB, 'SELECT id FROM ClassLevel WHERE id = ? AND schoolId = ?', [b.classId, yr.schoolId]);
+      if (!cls) return c.json({ error: 'That class is not in this school.' }, 422);
+      await upsertEnrollment(c.env, st.id, yr.id, { classId: cls.id, status: 'in_progress', note: 'class set for a past year', decidedBy: c.get('user').id, decidedAt: nowIso() });
+    }
+    return c.json({ ok: true, classId: await studentClassInYear(c.env, st, yr) });
   });
 
   // Make-up exams list: ?schoolId (staff) or ?mine=1 (the signed-in teacher).

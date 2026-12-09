@@ -11,6 +11,7 @@ import { all, one, run, insert, update, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
 import { semesterGate } from './semesters.js';
+import { classRoster, JOINED_SQL } from './roster.js';
 import {
   CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE,
   canRecordTeamAttendance,
@@ -241,9 +242,9 @@ export function registerAttendance(app) {
         [classId, date, sessionNo, teacherId || '']);
       const learners = teacherId
         ? await all(c.env.DB,
-          'SELECT id AS studentId, fullName, courseTeacherId FROM Student WHERE classId = ? AND (courseTeacherId = ? OR courseTeacherId IS NULL) ORDER BY fullName ASC', [classId, teacherId])
+          `SELECT id AS studentId, fullName, courseTeacherId FROM Student WHERE classId = ? AND (courseTeacherId = ? OR courseTeacherId IS NULL) AND ${JOINED_SQL('Student')} <= ? ORDER BY fullName ASC`, [classId, teacherId, date])
         : await all(c.env.DB,
-          'SELECT id AS studentId, fullName, courseTeacherId FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+          `SELECT id AS studentId, fullName, courseTeacherId FROM Student WHERE classId = ? AND ${JOINED_SQL('Student')} <= ? ORDER BY fullName ASC`, [classId, date]);
       if (sess) {
         const recs = await all(c.env.DB,
           'SELECT studentId, status, reason, reasonText FROM AttendanceRecord WHERE sessionId = ?', [sess.id]);
@@ -291,7 +292,8 @@ export function registerAttendance(app) {
       'SELECT * FROM AttendanceSession WHERE classId = ? AND period IS ? AND sessionDate = ? LIMIT 1',
       [classId, period, date]);
 
-    const students = await all(c.env.DB, 'SELECT id AS studentId, fullName FROM Student WHERE classId = ? ORDER BY fullName ASC', [classId]);
+    // Who was in this class on that date (joining date; past years → that year's class).
+    const students = (await classRoster(c.env, cls, { date })).map((s) => ({ studentId: s.studentId, fullName: s.fullName, joinedDate: s.joinedDate }));
 
     if (session) {
       const recs = await all(c.env.DB, 'SELECT studentId, status, reason, reasonText FROM AttendanceRecord WHERE sessionId = ?', [session.id]);
@@ -946,6 +948,7 @@ async function drilldown(env, level, id, where, params, studentClause) {
   if (level === 'class' || (level === 'student' && !id)) {
     return all(env.DB,
       `SELECT r.studentId AS id, COALESCE(st.fullName, rm.name) AS name, (st.id IS NULL) AS removed,
+              COALESCE(NULLIF(st.enrolledDate, ''), substr(st.createdAt, 1, 10)) AS joinedDate,
               SUM(CASE WHEN r.status IN ('present','late') THEN 1 ELSE 0 END) AS attended,
               SUM(CASE WHEN r.status IN ('present','late','absent') THEN 1 ELSE 0 END) AS denom,
               COUNT(*) AS total

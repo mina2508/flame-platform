@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
+import { todayLocal } from '../../lib/today.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import Pagination from './Pagination.jsx';
@@ -26,7 +27,7 @@ export default function StudentsAdmin() {
   const [page, setPage] = useState(1);
   const [perPage, setPerPage] = useState(20);
   const [total, setTotal] = useState(null);
-  const [f, setF] = useState({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
+  const [f, setF] = useState({ fullName: '', birthday: '', enrolledDate: todayLocal(), phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
 
   async function loadBase() {
     const schoolsUrl = isCtr ? '/schools?kind=education_center&perPage=200' : '/schools?perPage=200';
@@ -81,7 +82,7 @@ export default function StudentsAdmin() {
         classLevel: { name: chosenClass?.name, school: chosenSchool ? { name: chosenSchool.name } : null },
       };
       setStudents(prev => [optimistic, ...prev.filter(s => s.id !== data.id)]);
-      setF({ fullName: '', birthday: '', phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
+      setF({ fullName: '', birthday: '', enrolledDate: todayLocal(), phone: '', classId: '', fatherName: '', fatherContact: '', motherName: '', motherContact: '', courseTeacherId: '' });
       setCountryId(''); setSchoolId(''); setClasses([]);
       setFCountry(''); setFSchool(''); setFClass('');
       loadStudents('', '', '', 1, perPage, q); // background reconcile
@@ -130,6 +131,7 @@ export default function StudentsAdmin() {
         <div className="flex gap-2 flex-wrap">
           <input placeholder={isCtr ? 'Learner name *' : 'Student name *'} value={f.fullName} onChange={e => setF({ ...f, fullName: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} required />
           <DateField value={f.birthday} onChange={v => setF({ ...f, birthday: v })} max={new Date().toISOString().slice(0,10)} placeholder="Birthday" />
+          <label className="flex items-center gap-1 text-xs font-bold" style={{ color: 'var(--muted)' }} title="When the student joined the school — attendance and grades count from this date">Joined <DateField value={f.enrolledDate} onChange={v => setF({ ...f, enrolledDate: v })} placeholder="Joining date" /></label>
           <input placeholder="Phone" value={f.phone} onChange={e => setF({ ...f, phone: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} />
         </div>
         <div className="flex gap-2 flex-wrap">
