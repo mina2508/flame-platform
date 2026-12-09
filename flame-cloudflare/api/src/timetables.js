@@ -359,7 +359,75 @@ async function archiveRow(env, row, reason, userId) {
   });
 }
 
+// Copy check (schools): a class's timetable can be copied from one semester to
+// another only when the class has the SAME subjects in both semesters.
+async function copyPlan(env, schoolId, fromSemesterId, toSemesterId) {
+  const classes = await all(env.DB, 'SELECT id, name FROM ClassLevel WHERE schoolId = ? ORDER BY "order", name', [schoolId]);
+  const subjNames = async (classId, semId) => (await all(env.DB,
+    `SELECT LOWER(TRIM(s.name)) AS n FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId WHERE cs.classId = ? AND s.active = 1 AND ${CS_IN_SEM}`,
+    [classId, semId])).map((r) => r.n).sort();
+  const out = [];
+  for (const cl of classes) {
+    const src = await one(env.DB, 'SELECT id FROM Timetable WHERE classId = ? AND active = 1 AND semesterId = ? ORDER BY version DESC LIMIT 1', [cl.id, fromSemesterId]);
+    const srcRows = src ? (await one(env.DB, 'SELECT COUNT(*) AS n FROM TimetableRow WHERE timetableId = ?', [src.id]))?.n || 0 : 0;
+    const dst = await one(env.DB, 'SELECT id FROM Timetable WHERE classId = ? AND active = 1 AND semesterId = ? ORDER BY version DESC LIMIT 1', [cl.id, toSemesterId]);
+    const dstRows = dst ? (await one(env.DB, 'SELECT COUNT(*) AS n FROM TimetableRow WHERE timetableId = ?', [dst.id]))?.n || 0 : 0;
+    const a = await subjNames(cl.id, fromSemesterId); const b = await subjNames(cl.id, toSemesterId);
+    let reason = null;
+    if (!srcRows) reason = 'No timetable in the previous semester.';
+    else if (dstRows) reason = 'Already has a timetable in this semester.';
+    else if (!b.length) reason = 'No subjects set for this semester yet.';
+    else if (a.join('|') !== b.join('|')) reason = 'Subjects differ between the two semesters.';
+    out.push({ classId: cl.id, className: cl.name, periods: srcRows, canCopy: !reason, reason, sourceTimetableId: src?.id || null });
+  }
+  return out;
+}
+
 export function registerTimetables(app) {
+  // Which classes can have their timetable copied from one semester to another.
+  app.get('/api/timetables/copy-check', requireAuth(), async (c) => {
+    const scope = await resolveScope(c.env, c.get('user'));
+    const { schoolId, fromSemesterId, toSemesterId } = c.req.query();
+    if (!schoolId || !fromSemesterId || !toSemesterId) return c.json({ error: 'schoolId, fromSemesterId, toSemesterId required' }, 400);
+    if (!canSchool(scope, schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    return c.json({ classes: await copyPlan(c.env, schoolId, fromSemesterId, toSemesterId) });
+  });
+
+  // Copy the chosen classes' timetables into the target semester (teacher =
+  // the subject's teacher in the target semester).
+  app.post('/api/timetables/copy-semester', requireAuth(), async (c) => {
+    const user = c.get('user');
+    if (!hasAny(rolesOf(user), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    const b = await c.req.json();
+    if (!b.schoolId || !b.fromSemesterId || !b.toSemesterId) return c.json({ error: 'schoolId, fromSemesterId, toSemesterId required' }, 400);
+    const scope = await resolveScope(c.env, user);
+    if (!canSchool(scope, b.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    const to = await one(c.env.DB, 'SELECT sm.*, y.schoolId FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [b.toSemesterId]);
+    if (!to || to.schoolId !== b.schoolId) return c.json({ error: 'That semester is not part of this school.' }, 422);
+    if (to.finalizedAt) return c.json({ error: `${to.name} is finalized.` }, 423);
+    const plan = await copyPlan(c.env, b.schoolId, b.fromSemesterId, b.toSemesterId);
+    const want = Array.isArray(b.classIds) && b.classIds.length ? new Set(b.classIds) : null;
+    const results = [];
+    for (const p of plan) {
+      if (want && !want.has(p.classId)) continue;
+      if (!p.canCopy) { results.push({ className: p.className, copied: 0, reason: p.reason }); continue; }
+      const src = await all(c.env.DB, 'SELECT * FROM TimetableRow WHERE timetableId = ? ORDER BY day, period', [p.sourceTimetableId]);
+      // Teacher per subject in the TARGET semester.
+      const tmap = new Map((await all(c.env.DB,
+        `SELECT LOWER(TRIM(s.name)) AS n, cst.teacherId, pe.fullName FROM ClassSubject cs JOIN Subject s ON s.id = cs.subjectId
+           LEFT JOIN ClassSubjectTeacher cst ON cst.classSubjectId = cs.id LEFT JOIN Person pe ON pe.id = cst.teacherId
+          WHERE cs.classId = ? AND ${CS_IN_SEM}`, [p.classId, b.toSemesterId])).map((r) => [r.n, r]));
+      const rows = src.map((r) => {
+        const t = tmap.get(String(r.subject || '').trim().toLowerCase());
+        return { classId: p.classId, className: p.className, day: r.day, period: r.period, startTime: r.startTime, endTime: r.endTime,
+          subject: r.subject, teacherId: t?.teacherId || r.teacherId || null, teacherName: t?.fullName || r.teacherName || null };
+      });
+      const res = await upsertRows(c.env, b.schoolId, to.schoolYearId, rows, { confirm: true, userId: user.id, kind: 'school', semesterId: b.toSemesterId });
+      results.push({ className: p.className, copied: (res.saved || 0) + (res.updated || 0) });
+    }
+    return c.json({ results });
+  });
+
   // List timetables for a school (or all in scope). Returns the active one flagged.
   app.get('/api/timetables', requireAuth(), async (c) => {
     const user = c.get('user');

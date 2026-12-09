@@ -3,6 +3,7 @@ import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { CountrySelect, FilterPill } from './EntityList.jsx';
 import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
+import CopyTimetable from './CopyTimetable.jsx';
 
 // Timetable UI builder (spec: student-attendance). A dropdown-driven
 // alternative to the CSV uploader. Class and teacher dropdowns are populated
@@ -181,6 +182,7 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
           </span>
         </div>
       )}
+      {!isCenter && semesters.length > 1 && semesterId && <CopyTimetable schoolId={schoolId} semesters={semesters} semesterId={semesterId} />}
 
       {schoolId && teachers.length === 0 && (
         <div className="p-3 rounded-xl text-sm" style={{ background: 'rgba(210,150,20,0.1)', color: '#9a6a00' }}>
