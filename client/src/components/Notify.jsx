@@ -48,7 +48,15 @@ export default function Notify() {
   useEffect(() => {
     function onToast(e) {
       const t = e.detail;
-      setToasts((prev) => [...prev, t]);
+      // Same message already showing → replace it (no stacked copies); keep at most 3.
+      setToasts((prev) => {
+        const keep = prev.filter((x) => {
+          const dup = x.message === t.message && x.type === t.type;
+          if (dup) { const h = timers.current.get(x.id); if (h) { clearTimeout(h); timers.current.delete(x.id); } }
+          return !dup;
+        });
+        return [...keep, t].slice(-3);
+      });
       const handle = setTimeout(() => dismiss(t.id), t.duration);
       timers.current.set(t.id, handle);
     }
