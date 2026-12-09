@@ -103,7 +103,7 @@ export default function GradesReport({ institutionType = 'school' }) {
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Semester (optional)</span>
             <select className={inp} style={st} value={semesterId} onChange={(e) => setSemesterId(e.target.value)} disabled={!semesters.length}>
               <option value="">Whole year</option>
-              {semesters.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
+              {semesters.map((s) => <option key={s.id} value={s.id}>{s.name}{s.startDate ? ` (${s.startDate} → ${s.endDate})` : ''}{s.finalizedAt ? ' 🔒' : ''}</option>)}
             </select></label>
           <button onClick={run} className="pill-btn pill-btn-primary text-sm">Generate</button>
           {data && <button onClick={downloadPdf} disabled={downloading} className="pill-btn text-sm">{downloading ? 'Preparing…' : '⬇ PDF'}</button>}
@@ -115,7 +115,12 @@ export default function GradesReport({ institutionType = 'school' }) {
       {data && !loading && (
         <div ref={reportRef} className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20, maxWidth: '100%', minWidth: 0, background: '#fff' }}>
           <div className="flex items-center justify-between flex-wrap gap-2">
-            <h3 className="font-serif text-ink text-lg">{data.class} — grades {data.semesterId ? '(semester)' : '(year)'}</h3>
+            <h3 className="font-serif text-ink text-lg">{data.class} — grades {(() => {
+              const sm = semesters.find((x) => x.id === data.semesterId);
+              const yr = years.find((x) => x.id === schoolYearId);
+              if (sm) return `· ${yr?.name ? `${yr.name} · ` : ''}${sm.name}${sm.startDate ? ` (${sm.startDate} → ${sm.endDate})` : ''}${sm.finalizedAt ? ' · 🔒 finalized' : ''}`;
+              return `· whole year${yr?.name ? ` ${yr.name}` : ''} (all semesters)`;
+            })()}</h3>
             <div className="text-sm" style={{ color: 'var(--muted)' }}>
               Class accumulative avg: <strong style={{ color: 'var(--ink)' }}>{data.classAccumulativeAvg != null ? `${data.classAccumulativeAvg}%` : '—'}</strong>
               {data.atRisk > 0 && <span className="ml-2" style={{ color: 'var(--danger)' }}>· {data.atRisk} at risk</span>}

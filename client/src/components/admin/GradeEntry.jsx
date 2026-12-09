@@ -44,6 +44,17 @@ export default function MarkEntry({ institutionType = 'school' }) {
   }, [schoolId]);
 
   const semesters = useMemo(() => years.flatMap((y) => (y.semesters || []).map((s) => ({ ...s, yearName: y.name }))), [years]);
+  // Default to the semester whose dates cover today.
+  const today = new Date().toISOString().slice(0, 10);
+  const semState = (s) => (s.finalizedAt ? 'finalized' : (!s.startDate || !s.endDate) ? 'undated' : today < s.startDate ? 'upcoming' : today > s.endDate ? 'ended' : 'current');
+  useEffect(() => {
+    if (semesterId || !semesters.length) return;
+    const cur = semesters.find((s) => semState(s) === 'current');
+    if (cur) setSemesterId(cur.id);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [semesters]);
+  const curSem = semesters.find((s) => s.id === semesterId) || null;
+  const semLocked = !!curSem?.finalizedAt;
 
   useEffect(() => {
     if (classId && semesterId) loadRoster();
@@ -104,7 +115,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Pick a school, class grade, year and semester, then enter each student's mark per subject. Teachers can only enter subjects they teach.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="{isCenter ? 'No education centers' : 'No schools'}" />
+          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? 'Select…' : 'No classes'}</option>
@@ -113,9 +124,15 @@ export default function MarkEntry({ institutionType = 'school' }) {
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Semester</span>
             <select className={inp} style={st} value={semesterId} onChange={(e) => setSemesterId(e.target.value)} disabled={!semesters.length}>
               <option value="">{semesters.length ? 'Select…' : 'No semesters'}</option>
-              {semesters.map((s) => <option key={s.id} value={s.id}>{s.yearName} · {s.name}</option>)}
+              {semesters.map((s) => <option key={s.id} value={s.id}>{s.yearName} · {s.name}{semState(s) === 'current' ? ' (current)' : semState(s) === 'finalized' ? ' 🔒' : ''}</option>)}
             </select></label>
         </div>
+        {curSem && (
+          <p className="text-xs mt-1" style={{ color: semLocked ? '#555' : 'var(--muted)' }}>
+            {curSem.startDate ? `${curSem.name}: ${curSem.startDate} → ${curSem.endDate}` : `${curSem.name}: no dates set`}
+            {semLocked ? ' · 🔒 Finalized — grades are read-only.' : semState(curSem) === 'current' ? ' · current semester' : ''}
+          </p>
+        )}
         {schoolId && !semesters.length && <p className="text-sm" style={{ color: '#9a6a00' }}>No school years/semesters yet — add them in School Academics.</p>}
       </div>
 
@@ -170,10 +187,10 @@ export default function MarkEntry({ institutionType = 'school' }) {
                         return (
                           <td key={su.classSubjectId} className="p-1 text-center">
                             {isLetter ? (
-                              <input className={inp} style={{ ...st, width: 70, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : 'var(--line)' }}
+                              <input className={inp} disabled={semLocked} style={{ ...st, width: 70, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : 'var(--line)' }}
                                 placeholder="A–F" value={v} onChange={(e) => setVals((m) => ({ ...m, [key]: e.target.value.toUpperCase() }))} />
                             ) : (
-                              <input type="number" min="0" step="0.5" className={inp}
+                              <input type="number" min="0" step="0.5" className={inp} disabled={semLocked}
                                 style={{ ...st, width: 80, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : (pass === true ? 'var(--good, #1a7f4b)' : 'var(--line)') }}
                                 value={v} onChange={(e) => setVals((m) => ({ ...m, [key]: e.target.value }))} />
                             )}
@@ -186,7 +203,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
               </table>
               </div>
               <div className="pt-3">
-                <button disabled={saving} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving ? 0.6 : 1 }}>
+                <button disabled={saving || semLocked} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving || semLocked ? 0.6 : 1 }}>
                   {saving ? 'Saving…' : 'Save single-score marks'}
                 </button>
                 <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>Subjects with components (the ▸ cells) save inside their breakdown.</span>
@@ -201,6 +218,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
           student={breakdown.student}
           subject={breakdown.subject}
           semesterId={semesterId}
+          locked={semLocked}
           onClose={() => { setBreakdown(null); loadRoster(); }}
         />
       )}
@@ -210,7 +228,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
 
 // Per-student per-subject component breakdown: list each component, its entries,
 // and add/edit entries. The subject % is recomputed server-side on each change.
-function BreakdownModal({ student, subject, semesterId, onClose }) {
+function BreakdownModal({ student, subject, semesterId, onClose, locked = false }) {
   const [data, setData] = useState({}); // componentId -> { students:[...] } roster for THIS student
   const [adding, setAdding] = useState({}); // componentId -> { label, score }
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
@@ -285,16 +303,18 @@ function BreakdownModal({ student, subject, semesterId, onClose }) {
                   <div key={it.id} className="flex items-center gap-2 text-xs">
                     <span className="font-bold" style={{ minWidth: 64 }}>#{idx + 1} · {it.score}/{c.maxScore ?? 100}</span>
                     <span className="flex-1 truncate" style={{ color: 'var(--muted)', fontStyle: it.label ? 'italic' : 'normal' }}>{it.label ? `💬 ${it.label}` : ''}</span>
-                    <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
+                    {!locked && <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>}
                   </div>
                 ))}
                 {(d?.items || []).length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>No entries yet.</span>}
               </div>
+              {locked ? <p className="text-xs mt-2" style={{ color: '#555' }}>🔒 Semester finalized — read-only.</p> : (
               <div className="flex items-end gap-2 mt-2 flex-wrap">
                 <input type="number" min="0" max={c.maxScore ?? 100} className={inp} style={{ ...st, width: 100 }} placeholder={`out of ${c.maxScore ?? 100}`} value={a.score} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, score: e.target.value } }))} />
                 <input className={inp} style={{ ...st, flex: 1, minWidth: 140 }} placeholder="Comment (optional)" maxLength={300} value={a.label} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, label: e.target.value } }))} />
                 <button onClick={() => addEntry(c.id)} className="pill-btn pill-btn-primary text-xs">+ Add entry</button>
               </div>
+              )}
             </div>
           );
         })}

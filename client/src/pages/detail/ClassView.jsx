@@ -87,7 +87,9 @@ export default function ClassView({ d: initial }) {
 
       {/* Weekly timetable for this class / course. */}
       <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
-        <h3 className="font-serif text-ink text-lg mb-2">🗓️ Timetable <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.timetable || []).length} periods / week)</span></h3>
+        <h3 className="font-serif text-ink text-lg mb-2">🗓️ Timetable <span className="text-sm" style={{ color: 'var(--muted)' }}>({(d.timetable || []).length} periods / week)</span>
+          {d.timetableSemester && <span className="badge ml-2" style={{ background: '#eef3f7', color: 'var(--ink)', fontFamily: 'inherit' }}>{d.timetableSemester.name}{d.timetableSemester.startDate ? ` · ${d.timetableSemester.startDate} → ${d.timetableSemester.endDate}` : ''}{d.timetableSemester.finalizedAt ? ' 🔒' : ''}</span>}
+        </h3>
         <TimetableGrid d={d} />
       </div>
 

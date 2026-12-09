@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { CountrySelect, FilterPill } from './EntityList.jsx';
+import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
 
 // Timetable UI builder (spec: student-attendance). A dropdown-driven
 // alternative to the CSV uploader. Class and teacher dropdowns are populated
@@ -29,6 +30,8 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
   const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
+  // Schools: timetables belong to a semester (defaults to the current one).
+  const { semesters, semesterId, setSemesterId, semester } = useSchoolSemesters(schoolId, institutionType !== 'education_center');
   const [classes, setClasses] = useState([]);
   const [teachers, setTeachers] = useState([]);
   const [rows, setRows] = useState([emptyRow()]);
@@ -133,7 +136,7 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
       // Tag the build with the institution kind (Requirement 10.1/10.2). The
       // server treats the School row's own kind as authoritative and falls back
       // to this when a row is legacy/untagged.
-      const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows, confirm, kind: institutionType });
+      const { data } = await api.post('/timetables/build', { schoolId, rows: payloadRows, confirm, kind: institutionType, semesterId: semesterId || undefined });
       toast.success(`Saved ${data?.saved || 0} new, ${data?.updated || 0} updated`);
       setRows([emptyRow()]);
       onSaved?.(schoolId); // refresh the parent "Saved timetables" list (same institution)
@@ -159,7 +162,15 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
         <div className="flex items-center gap-2 flex-wrap">
           {/* Country filter scopes the institution picker to one country. */}
           <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
-          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="{isCenter ? 'No education centers' : 'No schools'}" />
+          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
+        </div>
+      )}
+      {!isCenter && semesters.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <SemesterPill semesters={semesters} value={semesterId} onChange={setSemesterId} />
+          <span className="text-xs" style={{ color: semester?.status === 'finalized' ? 'var(--danger)' : 'var(--muted)' }}>
+            {semester ? `Saved into ${semester.name} (${semesterRange(semester)})${semester.status === 'finalized' ? ' — finalized, pick another semester' : ''}` : 'Pick the semester this timetable is for.'}
+          </span>
         </div>
       )}
 

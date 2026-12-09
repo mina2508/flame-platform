@@ -6,6 +6,7 @@ import { toast, confirmDialog } from '../Notify.jsx';
 import TimetableBuilder from './TimetableBuilder.jsx';
 import HolidaysPanel from './HolidaysPanel.jsx';
 import { CountrySelect, FilterPill } from './EntityList.jsx';
+import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
 
 // Timetables (requirements §13). Upload a school's weekly timetable as CSV,
 // validate it against the country's Ministry rules, then save a versioned
@@ -48,6 +49,8 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
   const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState(scopedSchoolId || '');
+  // Schools: timetables belong to a semester (defaults to the current one).
+  const { semesters, semesterId, setSemesterId, semester } = useSchoolSemesters(schoolId, institutionType !== 'education_center');
   const [csv, setCsv] = useState('');
   const [preview, setPreview] = useState(null);
   const [list, setList] = useState([]);
@@ -114,7 +117,7 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
   async function doSave(confirm = false) {
     setErr(''); setMsg(''); setBusy(true);
     try {
-      const { data } = await api.post('/timetables', { schoolId, csv: fullCsv(), confirm });
+      const { data } = await api.post('/timetables', { schoolId, csv: fullCsv(), confirm, semesterId: semesterId || undefined });
       setMsg(`Saved: ${data.saved || 0} new, ${data.updated || 0} updated.${data.warnings?.length ? ` ${data.warnings.length} warning(s).` : ''}`);
       toast.success(`Timetable saved (${data.saved || 0} new, ${data.updated || 0} updated)`);
       setCsv(''); setPreview(null); if (fileRef.current) fileRef.current.value = '';
@@ -176,6 +179,7 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
                 <span style={{ color: 'var(--ink)' }}>
                   <strong>{isCenter ? '🎓' : '🏫'} {t.schoolName || (isCenter ? 'Center' : 'School')}</strong> · {t.className || (isCenter ? 'Unassigned course' : 'Unassigned class')}
                   <span className="ml-2" style={{ color: 'var(--muted)' }}>{t.rowCount} slots</span>
+                  {t.semesterName && <span className="badge ml-2" style={{ background: t.semesterFinalizedAt ? '#f1f1f1' : '#eef3f7', color: 'var(--ink)' }}>🗓️ {t.semesterName}{t.semesterStart ? ` · ${t.semesterStart} → ${t.semesterEnd}` : ''}{t.semesterFinalizedAt ? ' 🔒' : ''}</span>}
                   {t.active && <span className="ml-2 px-2 py-0.5 rounded-full text-xs" style={{ background: 'var(--flame)', color: '#fff' }}>Active</span>}
                 </span>
                 <span className="flex gap-2">
@@ -216,9 +220,17 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
             {/* Country filter: scope the institution picker to one country so
                 it isn't flooded with every school/center at once. */}
             <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
-            <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="{isCenter ? 'No education centers' : 'No schools'}" />
+            <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
           </div>
         )}
+      {!isCenter && semesters.length > 0 && (
+        <div className="flex items-center gap-2 flex-wrap">
+          <SemesterPill semesters={semesters} value={semesterId} onChange={setSemesterId} />
+          <span className="text-xs" style={{ color: semester?.status === 'finalized' ? 'var(--danger)' : 'var(--muted)' }}>
+            {semester ? `Saved into ${semester.name} (${semesterRange(semester)})${semester.status === 'finalized' ? ' — finalized, pick another semester' : ''}` : 'Pick the semester this timetable is for.'}
+          </span>
+        </div>
+      )}
 
         {canUpload && (
           <div className="space-y-3 p-3 rounded-xl" style={{ background: '#fff6ef', border: '2px solid var(--flame)' }}>

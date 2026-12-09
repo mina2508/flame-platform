@@ -10,6 +10,7 @@
 import { all, one, run, insert, update, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
+import { semesterGate } from './semesters.js';
 import {
   CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE,
   canRecordTeamAttendance,
@@ -211,6 +212,13 @@ export function registerAttendance(app) {
       return c.json({ holiday: { label: hol.label || 'Holiday', startDate: hol.startDate, endDate: hol.endDate }, locked: false, students: [] });
     }
 
+    // Schools: attendance belongs to the semester covering the date.
+    const gate = await semesterGate(c.env, school, date);
+    const semInfo = gate.semester ? { id: gate.semester.id, name: gate.semester.name, yearName: gate.semester.yearName, startDate: gate.semester.startDate, endDate: gate.semester.endDate, finalized: !!gate.semester.finalizedAt } : null;
+    if (gate.error && gate.reason === 'outside') {
+      return c.json({ semesterBlock: { reason: 'outside', message: gate.error }, locked: false, students: [] });
+    }
+
     // ── Per-session center roster (platform-enhancements-v2, Req 5). ──
     // When a `session` ordinal is supplied, serve the per-session center roster
     // keyed on (classId, sessionDate, sessionNo). This is additive and does not
@@ -292,11 +300,15 @@ export function registerAttendance(app) {
         locked: true,
         session: { ...session, locked: true },
         timetableRow: row,
+        semester: semInfo,
         students: students.map((s) => ({ ...s, ...(byStudent[s.studentId] || {}) })),
       });
     }
 
-    return c.json({ locked: false, session: null, timetableRow: row, students });
+    if (gate.error && gate.reason === 'finalized') {
+      return c.json({ semesterBlock: { reason: 'finalized', message: gate.error }, semester: semInfo, locked: false, students: [] });
+    }
+    return c.json({ locked: false, session: null, timetableRow: row, semester: semInfo, students });
   });
 
   // ── Submit a session (bulk) — creates + LOCKS it. ──
@@ -474,6 +486,9 @@ export function registerAttendance(app) {
     if (await isHoliday(c.env, school?.countryId, sessionDate)) {
       return c.json({ error: 'That date is a holiday for this country.' }, 422);
     }
+    // Schools: the date must fall inside an open (not finalized) semester.
+    const gate = await semesterGate(c.env, school, sessionDate);
+    if (gate.error) return c.json({ error: gate.error }, gate.status);
     // Working days: education-center classes carry their own `schedule`;
     // schools fall back to the school-wide workingDays.
     const workingDays = scheduleDays(cls, school);
@@ -508,6 +523,7 @@ export function registerAttendance(app) {
         id, schoolId: cls.schoolId, classId, timetableRowId: timetableRowId || null,
         period: storedPeriod, subject: subject || null, teacherId: teacherId || null,
         sessionDate, submittedById: user.id, submittedAt: nowIso(), locked: 1, createdAt: nowIso(),
+        semesterId: gate.semester?.id || null,
       });
     } catch (err) {
       if (isUniqueViolation(err)) {
@@ -741,6 +757,13 @@ export function registerAttendance(app) {
     if (level === 'country' && id) { where += ' AND s.countryId = ?'; params.push(id); }
     if (level === 'school' && id) { where += ' AND a.schoolId = ?'; params.push(id); }
     if (level === 'class' && id) { where += ' AND a.classId = ?'; params.push(id); }
+    // Schools: limit to one semester (its sessions are tagged with semesterId).
+    const semesterId = c.req.query('semesterId') || null;
+    let semester = null;
+    if (semesterId) {
+      where += ' AND a.semesterId = ?'; params.push(semesterId);
+      semester = await one(c.env.DB, 'SELECT sm.id, sm.name, sm.startDate, sm.endDate, sm.finalizedAt, y.name AS yearName FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [semesterId]);
+    }
 
     let studentClause = '';
     if (level === 'student' && id) { studentClause = ' AND r.studentId = ?'; }
@@ -764,7 +787,7 @@ export function registerAttendance(app) {
     // Drill-down breakdown one level deeper than the current level.
     const breakdown = await drilldown(c.env, level, id, where, params, studentClause);
 
-    return c.json({ level, id, from, to, counts, attendanceRate: rate, breakdown });
+    return c.json({ level, id, from, to, semester, counts, attendanceRate: rate, breakdown });
   });
 
   // ── Team Member attendance (platform-enhancements-v2, Req 20) ────────────
@@ -937,11 +960,13 @@ async function drilldown(env, level, id, where, params, studentClause) {
     // Per-session detail for the student.
     return all(env.DB,
       `SELECT a.sessionDate AS date, a.period AS period, a.subject AS subject,
-              cl.name AS className, r.status AS status, r.reason AS reason, r.reasonText AS reasonText
+              cl.name AS className, r.status AS status, r.reason AS reason, r.reasonText AS reasonText,
+              sm.name AS semesterName
        FROM AttendanceRecord r
        JOIN AttendanceSession a ON a.id = r.sessionId
        JOIN School s ON s.id = a.schoolId
        LEFT JOIN ClassLevel cl ON cl.id = a.classId
+       LEFT JOIN Semester sm ON sm.id = a.semesterId
        WHERE ${where}${studentClause} ORDER BY a.sessionDate DESC, a.period ASC`,
       [...params, id]);
   }

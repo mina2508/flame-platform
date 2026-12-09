@@ -4,6 +4,7 @@ import { api } from '../../api/client.js';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import { thisWeekRange, thisMonthRange } from '../../lib/dateRanges.js';
+import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
 
 // Student Attendance — drill-down report (spec: student-attendance).
 // Levels: all → country → school → class → student. Each breakdown row is
@@ -28,6 +29,14 @@ export default function AttendanceReport() {
   const [from, setFrom] = useState(monthStartISO());
   const [to, setTo] = useState(todayISO());
   const [data, setData] = useState(null);
+  // Schools: once drilled into a school, filter by one of its semesters.
+  const schoolCrumb = crumbs.find((c) => c.level === 'school' && c.id) || null;
+  const { semesters, semesterId, setSemesterId, semester } = useSchoolSemesters(schoolCrumb?.id, !!schoolCrumb, { allowAll: true });
+  function pickSemester(id) {
+    setSemesterId(id);
+    const sm = semesters.find((x) => x.id === id);
+    if (sm?.startDate) { setFrom(sm.startDate); setTo(sm.endDate > todayISO() ? todayISO() : sm.endDate); }
+  }
   const [loading, setLoading] = useState(false);
 
   const current = crumbs[crumbs.length - 1];
@@ -36,7 +45,7 @@ export default function AttendanceReport() {
     setLoading(true);
     try {
       const { data } = await api.get('/attendance/report', {
-        params: { level: current.level, id: current.id || undefined, from, to },
+        params: { level: current.level, id: current.id || undefined, from, to, semesterId: semesterId || undefined },
       });
       setData(data);
     } catch (e) {
@@ -47,7 +56,7 @@ export default function AttendanceReport() {
     }
   }
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [crumbs, from, to]);
+  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [crumbs, from, to, semesterId]);
 
   // Jump directly to a top-level level via the selector buttons.
   function pickLevel(level) {
@@ -115,6 +124,13 @@ export default function AttendanceReport() {
           })}
         </div>
 
+        {/* Semester (schools, once a school is selected) */}
+        {schoolCrumb && semesters.length > 0 && (
+          <div className="flex items-center gap-2 flex-wrap">
+            <SemesterPill semesters={semesters} value={semesterId} onChange={pickSemester} allLabel="All semesters" />
+            {semester && <span className="text-xs" style={{ color: 'var(--muted)' }}>{semester.yearName} · {semester.name}: {semesterRange(semester)}{semester.status === 'finalized' ? ' · 🔒 finalized' : semester.status === 'current' ? ' · current' : ''}</span>}
+          </div>
+        )}
         {/* Date range */}
         <div className="flex items-end gap-3 flex-wrap">
           <label className="flex flex-col gap-1">
@@ -194,7 +210,7 @@ export default function AttendanceReport() {
             <table className="text-xs w-full" style={{ borderCollapse: 'collapse' }}>
               <thead>
                 <tr style={{ textAlign: 'left', color: 'var(--muted)' }}>
-                  <th className="p-1">Date</th><th className="p-1">Period</th><th className="p-1">Subject</th>
+                  <th className="p-1">Date</th><th className="p-1">Semester</th><th className="p-1">Period</th><th className="p-1">Subject</th>
                   <th className="p-1">Class</th><th className="p-1">Status</th><th className="p-1">Reason</th>
                 </tr>
               </thead>
@@ -202,6 +218,7 @@ export default function AttendanceReport() {
                 {data.breakdown.map((r, i) => (
                   <tr key={i} style={{ borderTop: '1px solid var(--line)' }}>
                     <td className="p-1">{r.date}</td>
+                    <td className="p-1">{r.semesterName || '—'}</td>
                     <td className="p-1">{r.period ?? ''}</td>
                     <td className="p-1">{r.subject || ''}</td>
                     <td className="p-1">{r.className || ''}</td>

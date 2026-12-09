@@ -346,7 +346,16 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
       )}
 
       {roster?.holiday && !loadingRoster && <HolidayBanner holiday={roster.holiday} />}
-      {roster && !roster.holiday && !loadingRoster && (
+      {roster?.semesterBlock && !loadingRoster && (
+        <div className="glass-card p-5 fade-up" style={{ borderRadius: 20, background: roster.semesterBlock.reason === 'finalized' ? '#f4f4f4' : '#fff3e0', border: '1px solid #f1c784', color: roster.semesterBlock.reason === 'finalized' ? '#444' : '#9a5a00' }}>
+          <div className="font-bold">{roster.semesterBlock.reason === 'finalized' ? '🔒 Semester finalized' : '🗓️ Outside the semester'}</div>
+          <div className="text-sm mt-1">{roster.semesterBlock.message}</div>
+        </div>
+      )}
+      {roster?.semester && !roster.semesterBlock && !loadingRoster && (
+        <p className="text-xs" style={{ color: 'var(--muted)' }}>🗓️ Saved into <strong>{roster.semester.yearName} · {roster.semester.name}</strong> ({roster.semester.startDate} → {roster.semester.endDate})</p>
+      )}
+      {roster && !roster.holiday && !roster.semesterBlock && !loadingRoster && (
         <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 20 }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-serif text-ink text-lg">
@@ -800,7 +809,16 @@ export function CenterAttendance({ schoolId }) {
       )}
 
       {roster?.holiday && !loadingRoster && <HolidayBanner holiday={roster.holiday} />}
-      {roster && !roster.holiday && !loadingRoster && (
+      {roster?.semesterBlock && !loadingRoster && (
+        <div className="glass-card p-5 fade-up" style={{ borderRadius: 20, background: roster.semesterBlock.reason === 'finalized' ? '#f4f4f4' : '#fff3e0', border: '1px solid #f1c784', color: roster.semesterBlock.reason === 'finalized' ? '#444' : '#9a5a00' }}>
+          <div className="font-bold">{roster.semesterBlock.reason === 'finalized' ? '🔒 Semester finalized' : '🗓️ Outside the semester'}</div>
+          <div className="text-sm mt-1">{roster.semesterBlock.message}</div>
+        </div>
+      )}
+      {roster?.semester && !roster.semesterBlock && !loadingRoster && (
+        <p className="text-xs" style={{ color: 'var(--muted)' }}>🗓️ Saved into <strong>{roster.semester.yearName} · {roster.semester.name}</strong> ({roster.semester.startDate} → {roster.semester.endDate})</p>
+      )}
+      {roster && !roster.holiday && !roster.semesterBlock && !loadingRoster && (
         <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 20 }}>
           <div className="flex items-center justify-between gap-2 flex-wrap">
             <h3 className="font-serif text-ink text-lg">Roster · Session {sessionNo}</h3>
