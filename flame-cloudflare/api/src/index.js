@@ -21,6 +21,7 @@ import { registerGrades } from './grades.js';
 import { registerAcademics } from './academics.js';
 import { registerPromotions } from './promotions.js';
 import { registerMy } from './my.js';
+import { registerPromotionV2, dailyAcademicJob } from './promotion.js';
 import { resolveScope, rolesOf, canSeeContent, canSchool } from './scope.js';
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE, STAFF_ALL_WHERE } from './staff.js';
 import { validatePhoneForPerson } from './phone.js';
@@ -1640,6 +1641,7 @@ registerAcademics(app);
 registerPromotions(app);
 // Personal "My …" views for teacher/principal/priest/resident (read-only)
 registerMy(app);
+registerPromotionV2(app);
 // R2 uploads + file serving
 registerUploads(app);
 
@@ -1664,6 +1666,12 @@ export default {
     // Cron cadence is configured in wrangler.toml. Monday run → weekly digests;
     // 1st-of-month run → monthly digests. We run weekly every trigger and
     // monthly only on day 1 (cheap guard here).
+    // Daily academic job (00:30 UTC): auto-finalize ended semesters that have
+    // every grade, run year-end promotion, close expired summer make-ups.
+    if (event.cron === '30 0 * * *') {
+      ctx.waitUntil(dailyAcademicJob(env));
+      return;
+    }
     ctx.waitUntil((async () => {
       await runWeeklyEmails(env, { freq: 'weekly' });
       if (new Date().getUTCDate() === 1) await runWeeklyEmails(env, { freq: 'monthly' });

@@ -6,6 +6,7 @@ import CourseTeacherPicker, { needsTeacherChoice } from '../components/admin/Cou
 import { useAuth } from '../lib/auth.jsx';
 import { StudentsCard } from '../components/ui/StudentBrowser.jsx';
 import { StaffCard } from '../components/ui/StaffBrowser.jsx';
+import MakeupList from '../components/MakeupList.jsx';
 import { can, hasRole } from '../lib/permissions.js';
 import { toast, confirmDialog } from '../components/Notify.jsx';
 import { Rows, EntityLink, RelatedList } from './detail/DetailShared.jsx';
@@ -242,7 +243,22 @@ function StudentView({ d }) {
         {d.contactHidden && <p className="text-xs mt-3" style={{ color: 'var(--muted)' }}>Parent contact details are hidden for your role.</p>}
       </div>
       <SemesterHistory studentId={d.id} />
+      <StudentMakeups studentId={d.id} />
       <AcademicHistory studentId={d.id} />
+    </div>
+  );
+}
+
+// Make-up exams of this student (summer / carried subjects).
+function StudentMakeups({ studentId }) {
+  const [items, setItems] = useState([]);
+  function load() { api.get('/remediations', { params: { studentId } }).then((r) => setItems(Array.isArray(r.data) ? r.data : [])).catch(() => setItems([])); }
+  useEffect(() => { if (studentId) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [studentId]);
+  if (!items.length) return null;
+  return (
+    <div className="glass-card p-5 fade-up" style={{ borderRadius: 18 }}>
+      <h3 className="font-serif text-ink text-lg mb-2">☀️ Make-up exams</h3>
+      <MakeupList items={items} showStudent={false} onChanged={load} />
     </div>
   );
 }

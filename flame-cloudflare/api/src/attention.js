@@ -12,6 +12,7 @@
 import { all, one } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, rolesOf } from './scope.js';
+import { missingGrades } from './academics.js';
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const weeksAgoStr = (n) => new Date(Date.now() - n * 7 * 86400e3).toISOString().slice(0, 10);
@@ -159,6 +160,47 @@ export function registerAttention(app) {
       }
     }
 
+    // Semesters whose end date passed but that couldn't auto-finalize because
+    // grades are missing (admin, country resident/priest, the school's
+    // principal, and each teacher for their own subjects).
+    if (isAdmin || isResidentPriest || isPrincipal || isTeacher) {
+      const schoolIds = new Set(schools.map((s) => s.id));
+      const today = new Date().toISOString().slice(0, 10);
+      const ended = await all(c.env.DB,
+        `SELECT sm.id, sm.name, y.schoolId, s.name AS schoolName FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId JOIN School s ON s.id = y.schoolId
+          WHERE sm.finalizedAt IS NULL AND sm.endDate IS NOT NULL AND sm.endDate < ? AND IFNULL(s.kind, 'school') <> 'education_center'`, [today]);
+      let myPid = null;
+      if (isTeacher && !isAdmin && !isResidentPriest && !isPrincipal) {
+        const u = await one(c.env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
+        myPid = u?.personId || '__none__';
+      }
+      for (const sm of ended) {
+        if (!isAdmin && !schoolIds.has(sm.schoolId) && !myPid) continue;
+        const miss = await missingGrades(c.env, sm.id);
+        if (!miss || miss.total === 0) continue;
+        let n = miss.total;
+        if (myPid) n = miss.classes.flatMap((cl) => cl.subjects).filter((su) => su.teacherId === myPid).reduce((a, su) => a + su.students.length, 0);
+        if (!n) continue;
+        items.push({
+          severity: 'warn',
+          text: lang === 'fr'
+            ? `${sm.name} (${sm.schoolName}) est terminé — ${n} note(s) manquante(s) avant la clôture`
+            : `${sm.name} at ${sm.schoolName} has ended — ${n} grade(s) still missing before it can close`,
+          to: `/admin?tab=missinggrades&school=${sm.schoolId}&semester=${sm.id}`,
+        });
+      }
+    }
+    // Admin: held students waiting for a promotion decision, and failed summer make-ups.
+    if (isAdmin) {
+      const held = await all(c.env.DB,
+        `SELECT y.schoolId, s.name AS schoolName, COUNT(*) AS n FROM Enrollment e JOIN SchoolYear y ON y.id = e.schoolYearId JOIN School s ON s.id = y.schoolId
+          WHERE e.status = 'failed' GROUP BY y.schoolId`);
+      for (const h of held) items.push({ severity: 'warn', text: lang === 'fr' ? `${h.n} élève(s) en attente d'une décision de passage — ${h.schoolName}` : `${h.n} student(s) waiting for a promotion decision at ${h.schoolName}`, to: `/admin?tab=promotion&school=${h.schoolId}` });
+      const sumFail = await all(c.env.DB,
+        `SELECT r.schoolId, s.name AS schoolName, COUNT(DISTINCT r.studentId) AS n FROM Remediation r JOIN School s ON s.id = r.schoolId JOIN Enrollment e ON e.studentId = r.studentId AND e.schoolYearId = r.schoolYearId
+          WHERE r.kind = 'summer' AND r.status = 'failed' AND e.status = 'summer' GROUP BY r.schoolId`);
+      for (const h of sumFail) items.push({ severity: 'warn', text: lang === 'fr' ? `${h.n} élève(s) ont échoué au rattrapage d'été — ${h.schoolName}` : `${h.n} student(s) failed summer make-up at ${h.schoolName} — decide repeat or promote`, to: `/admin?tab=promotion&school=${h.schoolId}` });
+    }
     return c.json({ count: items.length, items: items.slice(0, 30) });
   });
 }

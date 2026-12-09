@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { useI18n } from '../../lib/i18n.jsx';
+import MyMakeups from '../../components/MyMakeups.jsx';
 
 // "My Students" — teacher sees students in the classes they teach; principal
 // sees their whole school; priest and resident see every learner (schools and
@@ -48,6 +49,8 @@ export default function MyStudents() {
             className="w-full px-3 py-2 rounded-xl text-sm" style={{ border: '1px solid var(--line)', background: 'transparent', color: 'var(--ink)' }} />
         )}
       </div>
+
+      <MyMakeups />
 
       {!total ? (
         <div className="glass-card p-6 text-center fade-up" style={{ borderRadius: 20, color: 'var(--muted)' }}>
