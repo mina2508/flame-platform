@@ -2,7 +2,7 @@
 // Global roles (admin/viewer/legacy) see everything. Scoped roles are limited
 // to their assigned schools + every school in their assigned countries
 // (country assignment includes future schools automatically).
-import { all } from './db.js';
+import { all, one } from './db.js';
 import { GLOBAL_ROLES } from './permissions.js';
 
 export function rolesOf(user) {
@@ -88,4 +88,37 @@ export function schoolInClause(scope, column = 'schoolId') {
   const ids = [...scope.schoolIds];
   if (!ids.length) return { clause: ` AND ${column} IN ('__none__')`, params: [] };
   return { clause: ` AND ${column} IN (${ids.map(() => '?').join(',')})`, params: ids };
+}
+
+
+// ── Write guards (used by every school-bound write) ──
+// Admins/global roles pass; everyone else must have the target school (or,
+// for country-level records, the country) in their scope. Returns a Response
+// to send back, or null when allowed. A missing target is denied for
+// non-global users (they can't act on things we can't place).
+export async function denyWrite(c, { schoolId = null, countryId = null } = {}) {
+  const scope = await resolveScope(c.env, c.get('user'));
+  if (scope.all) return null;
+  if (schoolId && scope.schoolIds.has(schoolId)) return null;
+  if (!schoolId && countryId && scope.countryIds.has(countryId)) return null;
+  return c.json({ error: 'Outside your scope — you can only change schools in your own country/school.' }, 403);
+}
+
+// Resolve the school that owns a record (null when not found).
+export async function schoolOf(env, kind, id) {
+  if (!id) return null;
+  const q = {
+    class: 'SELECT schoolId AS s FROM ClassLevel WHERE id = ?',
+    classSubject: 'SELECT cl.schoolId AS s FROM ClassSubject cs JOIN ClassLevel cl ON cl.id = cs.classId WHERE cs.id = ?',
+    classSubjectTeacher: 'SELECT cl.schoolId AS s FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cst.id = ?',
+    component: 'SELECT cl.schoolId AS s FROM GradeComponent gc JOIN ClassSubject cs ON cs.id = gc.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE gc.id = ?',
+    subject: 'SELECT schoolId AS s FROM Subject WHERE id = ?',
+    year: 'SELECT schoolId AS s FROM SchoolYear WHERE id = ?',
+    semester: 'SELECT y.schoolId AS s FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?',
+    student: 'SELECT cl.schoolId AS s FROM Student st JOIN ClassLevel cl ON cl.id = st.classId WHERE st.id = ?',
+    markItem: 'SELECT cl.schoolId AS s FROM MarkItem mi JOIN GradeComponent gc ON gc.id = mi.componentId JOIN ClassSubject cs ON cs.id = gc.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE mi.id = ?',
+  }[kind];
+  if (!q) return null;
+  const r = await one(env.DB, q, [id]);
+  return r?.s || null;
 }

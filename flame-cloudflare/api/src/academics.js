@@ -8,7 +8,7 @@
 // ─────────────────────────────────────────────────────────────────────────
 import { all, one, run, insert, update, del, uuid, nowIso } from './db.js';
 import { requireAuth } from './auth.js';
-import { resolveScope, canSchool, rolesOf } from './scope.js';
+import { resolveScope, canSchool, rolesOf, denyWrite, schoolOf } from './scope.js';
 import { schoolSemesters, validateSemesterDates, statusOf } from './semesters.js';
 import { CAN_MARK_ATTENDANCE, CAN_VIEW_ATTENDANCE, CAN_EDIT_CONTENT } from './permissions.js';
 
@@ -267,6 +267,7 @@ export function registerAcademics(app) {
 
   app.post('/api/subjects', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: (await c.req.raw.clone().json()).schoolId }); if (deny) return deny; }
     const b = await c.req.json();
     if (!b.schoolId || !b.name) return c.json({ error: 'schoolId and name are required' }, 400);
     if (await schoolIsCenter(c.env, b.schoolId)) return c.json({ error: 'Subjects are for schools, not education centers.' }, 400);
@@ -284,6 +285,7 @@ export function registerAcademics(app) {
 
   app.patch('/api/subjects/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'subject', c.req.param('id')) }); if (deny) return deny; }
     const id = c.req.param('id'); const b = { ...(await c.req.json()) };
     if (b.letterBands && typeof b.letterBands !== 'string') b.letterBands = JSON.stringify(b.letterBands);
     if (b.affectsPromotion !== undefined) b.affectsPromotion = b.affectsPromotion ? 1 : 0;
@@ -294,6 +296,7 @@ export function registerAcademics(app) {
 
   app.delete('/api/subjects/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'subject', c.req.param('id')) }); if (deny) return deny; }
     // soft-delete so historical marks keep their subject reference
     await update(c.env.DB, 'Subject', c.req.param('id'), { active: 0 });
     return c.body(null, 204);
@@ -327,6 +330,7 @@ export function registerAcademics(app) {
 
   app.post('/api/class-subjects', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', (await c.req.raw.clone().json()).classId) }); if (deny) return deny; }
     const b = await c.req.json();
     if (!b.classId || !b.subjectId) return c.json({ error: 'classId and subjectId are required' }, 400);
     const exists = await one(c.env.DB, 'SELECT id FROM ClassSubject WHERE classId = ? AND subjectId = ?', [b.classId, b.subjectId]);
@@ -348,6 +352,7 @@ export function registerAcademics(app) {
 
   app.patch('/api/class-subjects/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubject', c.req.param('id')) }); if (deny) return deny; }
     const id = c.req.param('id'); const b = { ...(await c.req.json()) };
     if (b.letterBands && typeof b.letterBands !== 'string') b.letterBands = JSON.stringify(b.letterBands);
     if (b.affectsPromotion !== undefined && b.affectsPromotion !== null) b.affectsPromotion = b.affectsPromotion ? 1 : 0;
@@ -358,6 +363,7 @@ export function registerAcademics(app) {
 
   app.delete('/api/class-subjects/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubject', c.req.param('id')) }); if (deny) return deny; }
     await del(c.env.DB, 'ClassSubject', c.req.param('id'));
     return c.body(null, 204);
   });
@@ -374,6 +380,7 @@ export function registerAcademics(app) {
 
   app.post('/api/class-subject-teachers', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubject', (await c.req.raw.clone().json()).classSubjectId) }); if (deny) return deny; }
     const b = await c.req.json();
     if (!b.classSubjectId || !b.teacherId) return c.json({ error: 'classSubjectId and teacherId required' }, 400);
     // Schools: exactly ONE teacher per subject in a class — assigning replaces.
@@ -387,6 +394,7 @@ export function registerAcademics(app) {
 
   app.delete('/api/class-subject-teachers/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubjectTeacher', c.req.param('id')) }); if (deny) return deny; }
     await del(c.env.DB, 'ClassSubjectTeacher', c.req.param('id'));
     return c.body(null, 204);
   });
@@ -404,6 +412,7 @@ export function registerAcademics(app) {
   // Set the weighting mode for a class-subject ('percent' | 'points').
   app.patch('/api/class-subjects/:id/weight-mode', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubject', c.req.param('id')) }); if (deny) return deny; }
     const b = await c.req.json();
     const mode = b.weightMode === 'points' ? 'points' : 'percent';
     await update(c.env.DB, 'ClassSubject', c.req.param('id'), { weightMode: mode });
@@ -412,6 +421,7 @@ export function registerAcademics(app) {
 
   app.post('/api/grade-components', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubject', (await c.req.raw.clone().json()).classSubjectId) }); if (deny) return deny; }
     const b = await c.req.json();
     if (!b.classSubjectId || !b.name) return c.json({ error: 'classSubjectId and name required' }, 400);
     // In percent mode, component weights may not exceed 100 in total.
@@ -434,6 +444,7 @@ export function registerAcademics(app) {
 
   app.patch('/api/grade-components/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'component', c.req.param('id')) }); if (deny) return deny; }
     const b = { ...(await c.req.json()) }; delete b.id; delete b.classSubjectId;
     if (b.entryMode && !['average', 'best', 'latest'].includes(b.entryMode)) delete b.entryMode;
     // Percent-mode weight cap (excluding this component's own current weight).
@@ -453,6 +464,7 @@ export function registerAcademics(app) {
 
   app.delete('/api/grade-components/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'component', c.req.param('id')) }); if (deny) return deny; }
     const id = c.req.param('id');
     for (const mi of await all(c.env.DB, 'SELECT id FROM MarkItem WHERE componentId = ?', [id])) await del(c.env.DB, 'MarkItem', mi.id);
     await del(c.env.DB, 'GradeComponent', id);
@@ -470,6 +482,7 @@ export function registerAcademics(app) {
 
   app.post('/api/school-years', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: (await c.req.raw.clone().json()).schoolId }); if (deny) return deny; }
     const b = await c.req.json();
     if (!b.schoolId || !b.name) return c.json({ error: 'schoolId and name required' }, 400);
     // One school year per name per school, and no overlapping year dates.
@@ -506,6 +519,7 @@ export function registerAcademics(app) {
 
   app.post('/api/semesters', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'year', (await c.req.raw.clone().json()).schoolYearId) }); if (deny) return deny; }
     const b = await c.req.json();
     if (!b.schoolYearId || !b.name) return c.json({ error: 'schoolYearId and name required' }, 400);
     const bad = await validateSemesterDates(c.env, { schoolYearId: b.schoolYearId, startDate: b.startDate, endDate: b.endDate });
@@ -519,6 +533,7 @@ export function registerAcademics(app) {
   // Edit a semester's name / dates (not once finalized).
   app.patch('/api/semesters/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'semester', c.req.param('id')) }); if (deny) return deny; }
     const sm = await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [c.req.param('id')]);
     if (!sm) return c.json({ error: 'Not found' }, 404);
     if (sm.finalizedAt) return c.json({ error: 'This semester is finalized. Reopen it first.' }, 423);
@@ -537,6 +552,7 @@ export function registerAcademics(app) {
   // Finalize: closes the semester (attendance + grades locked). Reopen undoes it.
   app.post('/api/semesters/:id/finalize', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'semester', c.req.param('id')) }); if (deny) return deny; }
     const sm = await one(c.env.DB, 'SELECT * FROM Semester WHERE id = ?', [c.req.param('id')]);
     if (!sm) return c.json({ error: 'Not found' }, 404);
     if (!sm.startDate || !sm.endDate) return c.json({ error: 'Set the semester dates first.' }, 422);
@@ -575,11 +591,13 @@ export function registerAcademics(app) {
 
   app.delete('/api/semesters/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'semester', c.req.param('id')) }); if (deny) return deny; }
     await del(c.env.DB, 'Semester', c.req.param('id'));
     return c.body(null, 204);
   });
   app.delete('/api/school-years/:id', requireAuth(), async (c) => {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
+    { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'year', c.req.param('id')) }); if (deny) return deny; }
     const id = c.req.param('id');
     for (const sm of await all(c.env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [id])) await del(c.env.DB, 'Semester', sm.id);
     await del(c.env.DB, 'SchoolYear', id);
@@ -649,6 +667,13 @@ export async function missingGrades(env, semesterId) {
   };
 }
 
+// The Person a login account belongs to (ClassSubjectTeacher.teacherId is a
+// Person id, not a User id).
+async function personIdOf(env, user) {
+  const u = await one(env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
+  return u?.personId || user.id;
+}
+
 // A finalized semester is closed for grading.
 async function semesterClosed(env, semesterId) {
   if (!semesterId) return null;
@@ -712,7 +737,7 @@ function registerMarks(app) {
         `SELECT cst.classSubjectId FROM ClassSubjectTeacher cst
          JOIN ClassSubject cs ON cs.id = cst.classSubjectId
          WHERE cst.teacherId = ? AND cs.classId = ?`,
-        [c.get('user').id, classId]);
+        [await personIdOf(c.env, c.get('user')), classId]);
       allowedCs = new Set(rows.map((r) => r.classSubjectId));
     }
 
@@ -882,7 +907,7 @@ function registerComponentMarks(app) {
     // teacher gating: non-staff must teach this class-subject
     const roles = rolesOf(user);
     if (!roles.some((r) => ['admin', 'resident', 'priest'].includes(r))) {
-      const t = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [comp.classSubjectId, user.id]);
+      const t = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [comp.classSubjectId, await personIdOf(c.env, user)]);
       if (!t) return c.json({ error: 'You can only enter marks for subjects you teach.' }, 403);
     }
     const max = Number(comp.maxScore) || 100;
@@ -903,6 +928,16 @@ function registerComponentMarks(app) {
     const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
     if (!mi) return c.json({ error: 'Not found' }, 404);
     { const closed = await semesterClosed(c.env, mi.semesterId); if (closed) return c.json({ error: closed }, 423); }
+    {
+      const roles = rolesOf(user);
+      if (roles.some((r) => ['admin', 'resident', 'priest'].includes(r))) {
+        const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'markItem', mi.id) }); if (deny) return deny;
+      } else {
+        const gc = await one(c.env.DB, 'SELECT classSubjectId FROM GradeComponent WHERE id = ?', [mi.componentId]);
+        const t = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [gc?.classSubjectId, await personIdOf(c.env, user)]);
+        if (!t) return c.json({ error: 'You can only change marks for subjects you teach.' }, 403);
+      }
+    }
     const b = await c.req.json();
     const data = {};
     const comp = await one(c.env.DB, 'SELECT classSubjectId, maxScore FROM GradeComponent WHERE id = ?', [mi.componentId]);
@@ -922,6 +957,16 @@ function registerComponentMarks(app) {
     const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
     if (!mi) return c.body(null, 204);
     { const closed = await semesterClosed(c.env, mi.semesterId); if (closed) return c.json({ error: closed }, 423); }
+    {
+      const roles = rolesOf(user);
+      if (roles.some((r) => ['admin', 'resident', 'priest'].includes(r))) {
+        const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'markItem', mi.id) }); if (deny) return deny;
+      } else {
+        const gc = await one(c.env.DB, 'SELECT classSubjectId FROM GradeComponent WHERE id = ?', [mi.componentId]);
+        const t = await one(c.env.DB, 'SELECT id FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [gc?.classSubjectId, await personIdOf(c.env, user)]);
+        if (!t) return c.json({ error: 'You can only change marks for subjects you teach.' }, 403);
+      }
+    }
     const comp = await one(c.env.DB, 'SELECT classSubjectId FROM GradeComponent WHERE id = ?', [mi.componentId]);
     await del(c.env.DB, 'MarkItem', mi.id);
     await recomputeSubjectMark(c.env, comp.classSubjectId, mi.studentId, mi.semesterId, user.id);
