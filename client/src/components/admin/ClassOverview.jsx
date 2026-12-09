@@ -2,7 +2,7 @@
 // (teacher, scale, pass, weight, curriculum, grade components) and its weekly
 // timetable. Read-only; editing stays in Academics / Timetables.
 import { useEffect, useState } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import { SubjectCards, TimetableGrid } from '../../pages/detail/ClassAcademics.jsx';
 
 const inp = 'px-3 py-2 rounded-xl border text-sm outline-none';
@@ -50,18 +50,26 @@ function ClassPanel({ cls, open, onToggle }) {
 }
 
 export default function ClassOverview() {
+  const [countries, setCountries] = useState([]);
+  const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
   const [schoolId, setSchoolId] = useState('');
+
+  useEffect(() => {
+    cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => setCountries([]));
+  }, []);
   const [classes, setClasses] = useState(null);
   const [open, setOpen] = useState({});
 
   useEffect(() => {
-    api.get('/schools', { params: { kind: 'school', paged: 0 } }).then((r) => {
+    const params = { kind: 'school', paged: 0 };
+    if (countryId) params.countryId = countryId;
+    api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
-      if (items[0]) setSchoolId(items[0].id);
-    }).catch(() => setSchools([]));
-  }, []);
+      setSchoolId(items[0]?.id || '');
+    }).catch(() => { setSchools([]); setSchoolId(''); });
+  }, [countryId]);
 
   useEffect(() => {
     if (!schoolId) { setClasses(null); return; }
@@ -73,9 +81,14 @@ export default function ClassOverview() {
   return (
     <div className="space-y-4">
       <div className="glass-card p-4 fade-up flex items-center gap-2 flex-wrap" style={{ borderRadius: 18 }}>
+        <label className="text-sm font-bold text-ink">Country</label>
+        <select className={inp} style={st} value={countryId} onChange={(e) => setCountryId(e.target.value)}>
+          <option value="">All countries</option>
+          {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+        </select>
         <label className="text-sm font-bold text-ink">School</label>
         <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-          {schools.length === 0 && <option value="">No schools</option>}
+          {schools.length === 0 && <option value="">{countryId ? 'No schools in this country' : 'No schools'}</option>}
           {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
         </select>
         <span className="text-xs" style={{ color: 'var(--muted)' }}>Each class with its subjects, teachers and weekly timetable. Edit them in Academics and Timetables.</span>
@@ -85,6 +98,7 @@ export default function ClassOverview() {
           </button>
         )}
       </div>
+      {!schoolId && schools.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>{countryId ? 'No schools in this country.' : 'No schools yet.'}</p>}
       {classes === null && schoolId && <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>}
       {classes && classes.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>This school has no classes yet.</p>}
       {(classes || []).map((cls) => (
