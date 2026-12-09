@@ -103,6 +103,7 @@ export function adminSectionsFor(roles, opts) {
   return [
     // ── 🏫 School area ── (Manage then Reports; labels are short since the area implies context)
     { id: 'schools',      label: '🏫 Schools',          group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin,                          manage: true },
+    { id: 'classoverview', label: '🗂️ Class Overview', group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin || canViewReports,       manage: false },
     { id: 'academics',    label: '📚 Academics',        group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin,                          manage: true },
     { id: 'marks',        label: '✏️ Grade Entry',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'markAttendance'),     manage: true },
     { id: 'timetables',   label: '📅 Timetables',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },

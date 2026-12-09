@@ -1,6 +1,17 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "🗂️ Class Overview": "🗂️ Vue des classes",
+  "Each class with its subjects, teachers and weekly timetable. Edit them in Academics and Timetables.": "Chaque classe avec ses matières, enseignants et emploi du temps. Modifiez-les dans Académique et Emplois du temps.",
+  "Open class page ↗": "Ouvrir la page de la classe ↗",
+  "Expand all": "Tout déplier",
+  "Collapse all": "Tout replier",
+  "⚠ No teacher": "⚠ Aucun enseignant",
+  "Grade components:": "Composantes de note :",
+  "Periods / week": "Périodes / semaine",
+  "Pass mark": "Note de passage",
+  "This school has no classes yet.": "Cette école n'a pas encore de classes.",
+  "Required": "Obligatoire",
   "Pick a subject first…": "Choisissez d'abord une matière…",
   "No teacher on this subject": "Aucun enseignant pour cette matière",
   "Set in School Academics (one teacher per subject per class)": "Défini dans Académique (un enseignant par matière et par classe)",
@@ -880,6 +891,11 @@ export const FR_AUDIT = {
 };
 
 export const FR_AUDIT_PATTERNS = [
+  ["⚠ {} without a teacher", "⚠ {} sans enseignant"],
+  ["🗓️ {} periods / week", "🗓️ {} périodes / semaine"],
+  ["📚 {} subjects", "📚 {} matières"],
+  ["🎒 {} students", "🎒 {} élèves"],
+  ["{} · {}% of avg", "{} · {} % de la moy."],
   ["⚠ Assign a teacher to {} in School Academics first.", "⚠ Affectez d'abord un enseignant à {} dans Académique."],
   ["{}% of avg", "{} % de la moy."],
   ["✓ Assigned to {}", "✓ Affecté à {}"],
