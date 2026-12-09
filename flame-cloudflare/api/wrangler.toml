@@ -18,4 +18,5 @@ bucket_name = "flame-uploads"
 # Cron schedules copied from the Cloudflare dashboard on 2026-12-07 (times are UTC):
 #   Sunday 07:00 (weekly subscription emails) and the 1st of the month 07:00 (monthly emails).
 [triggers]
-crons = ["0 7 * * SUN", "0 7 1 * *"]
+crons = ["0 7 * * SUN", "0 7 1 * *", "30 0 * * *"]
+# "30 0 * * *" = daily academic job (auto-finalize semesters, year-end promotion, summer make-ups).

@@ -1,6 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { useI18n } from '../../lib/i18n.jsx';
+import MyMakeups from '../../components/MyMakeups.jsx';
 
 // "My Subjects" — teacher only. The class-subjects they are assigned to teach
 // (ClassSubjectTeacher), with the linked curriculum document when one is set.
@@ -37,6 +38,8 @@ export default function MySubjects() {
         <h1 className="font-serif text-ink text-2xl mb-1">{t('My Subjects')}</h1>
         <p className="text-sm" style={{ color: 'var(--muted)' }}>{t('Subjects you are assigned to teach, with their curriculum.')}</p>
       </div>
+
+      <MyMakeups />
 
       {!total ? (
         <div className="glass-card p-6 text-center fade-up" style={{ borderRadius: 20, color: 'var(--muted)' }}>

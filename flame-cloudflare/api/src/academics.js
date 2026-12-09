@@ -603,13 +603,14 @@ async function retagAttendance(env, semesterId) {
 // Grades still missing in a semester for a school: every current student ×
 // every subject of their class. A component subject counts as missing for a
 // student when any of its components has no entry yet.
-async function missingGrades(env, semesterId) {
+export async function missingGrades(env, semesterId) {
   const sm = await one(env.DB, 'SELECT sm.*, y.schoolId, y.name AS yearName FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId WHERE sm.id = ?', [semesterId]);
   if (!sm) return null;
   const [rows, marks, comps, items] = await Promise.all([
     all(env.DB,
       `SELECT cl.id AS classId, cl.name AS className, cs.id AS classSubjectId, su.name AS subject,
               (SELECT p.fullName FROM ClassSubjectTeacher cst JOIN Person p ON p.id = cst.teacherId WHERE cst.classSubjectId = cs.id LIMIT 1) AS teacherName,
+              (SELECT cst.teacherId FROM ClassSubjectTeacher cst WHERE cst.classSubjectId = cs.id LIMIT 1) AS teacherId,
               st.id AS studentId, st.fullName AS studentName
          FROM ClassLevel cl
          JOIN ClassSubject cs ON cs.classId = cl.id
@@ -638,7 +639,7 @@ async function missingGrades(env, semesterId) {
     total++;
     if (!classes.has(r.classId)) classes.set(r.classId, { classId: r.classId, className: r.className, subjects: new Map() });
     const cl = classes.get(r.classId);
-    if (!cl.subjects.has(r.classSubjectId)) cl.subjects.set(r.classSubjectId, { classSubjectId: r.classSubjectId, subject: r.subject, teacherName: r.teacherName, students: [] });
+    if (!cl.subjects.has(r.classSubjectId)) cl.subjects.set(r.classSubjectId, { classSubjectId: r.classSubjectId, subject: r.subject, teacherName: r.teacherName, teacherId: r.teacherId, students: [] });
     cl.subjects.get(r.classSubjectId).students.push({ studentId: r.studentId, name: r.studentName, missing: missingParts });
   }
   return {
@@ -765,9 +766,9 @@ function registerMarks(app) {
 export async function computeAccumulative(env, studentId, classId, schoolYearId) {
   const sems = await all(env.DB, 'SELECT id FROM Semester WHERE schoolYearId = ?', [schoolYearId]);
   const semIds = sems.map((s) => s.id);
-  if (!semIds.length) return { pct: null, perSubject: [], blockers: [] };
+  if (!semIds.length) return { pct: null, perSubject: [], blockers: [], failed: [] };
   const csRows = await all(env.DB, 'SELECT * FROM ClassSubject WHERE classId = ?', [classId]);
-  const perSubject = []; const blockers = [];
+  const perSubject = []; const blockers = []; const failed = [];
   let wSum = 0, wPct = 0;
   for (const cs of csRows) {
     const subj = await one(env.DB, 'SELECT * FROM Subject WHERE id = ?', [cs.subjectId]);
@@ -775,18 +776,18 @@ export async function computeAccumulative(env, studentId, classId, schoolYearId)
     const eff = effective(cs, subj);
     const ph = semIds.map(() => '?').join(',');
     const marks = await all(env.DB, `SELECT pct, passed FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId IN (${ph}) AND pct IS NOT NULL`, [studentId, cs.id, ...semIds]);
-    if (!marks.length) { perSubject.push({ subject: subj.name, pct: null, passed: null, affectsPromotion: eff.affectsPromotion, weight: eff.weight }); continue; }
+    if (!marks.length) { perSubject.push({ classSubjectId: cs.id, subject: subj.name, pct: null, passed: null, affectsPromotion: eff.affectsPromotion, weight: eff.weight }); continue; }
     const avgPct = marks.reduce((a, m) => a + Number(m.pct), 0) / marks.length;
     // subject passes the year if its average pct meets the threshold on the % scale
     const threshPct = eff.scaleType === 'percent' ? eff.passThreshold
       : eff.scaleType === 'points' ? (eff.maxScore > 0 ? (eff.passThreshold / eff.maxScore) * 100 : 50)
       : eff.passThreshold; // letter threshold already on % scale
     const passed = avgPct >= threshPct ? 1 : 0;
-    perSubject.push({ subject: subj.name, pct: Math.round(avgPct * 100) / 100, passed, affectsPromotion: eff.affectsPromotion, weight: eff.weight });
+    perSubject.push({ classSubjectId: cs.id, subject: subj.name, pct: Math.round(avgPct * 100) / 100, passed, affectsPromotion: eff.affectsPromotion, weight: eff.weight, passPct: Math.round(threshPct * 100) / 100 });
     wSum += eff.weight; wPct += eff.weight * avgPct;
-    if (!passed && eff.affectsPromotion) blockers.push(subj.name);
+    if (!passed && eff.affectsPromotion) { blockers.push(subj.name); failed.push({ classSubjectId: cs.id, subject: subj.name, pct: Math.round(avgPct * 100) / 100, passPct: Math.round(threshPct * 100) / 100 }); }
   }
-  return { pct: wSum > 0 ? Math.round((wPct / wSum) * 100) / 100 : null, perSubject, blockers };
+  return { pct: wSum > 0 ? Math.round((wPct / wSum) * 100) / 100 : null, perSubject, blockers, failed };
 }
 
 // ═══════════ GRADE COMPONENTS: entries + roll-up into the cached Mark ═══════════
