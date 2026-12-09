@@ -13,6 +13,7 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 
 ## Practical notes
 - Backend deploy: GitHub Action `deploy-api.yml` (workflow_dispatch). Cron expressions must use SUN–SAT, not 0.
+- Vercel Hobby = 100 deployments per rolling 24 h; each PR costs 2 (preview + production). Bundle changes into fewer PRs. When rate-limited the status says "Deployment rate limited — retry in 24 hours"; the API (Cloudflare) still deploys.
 - The cloud sandbox cannot run `npm install`; the Vercel preview build is the real compile check.
 - `gh` GraphQL is blocked; use the REST API. The "unpushed commits" stop-hook message is often stale — verify with `git ls-remote`.
 - Never use an API token pasted in chat; tell Mina to rotate it.
