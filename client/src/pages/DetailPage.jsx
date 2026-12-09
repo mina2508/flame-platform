@@ -344,8 +344,9 @@ function SemesterHistory({ studentId, canEdit }) {
               </span>
             ) : y.className ? <span className="text-xs" style={{ color: 'var(--muted)' }}>Class: <strong>{y.className}</strong></span> : null}
           </div>
+          {/* A year before the student joined: just the one-line note above, no semester cards. */}
           <div className="grid gap-2">
-            {y.semesters.map((sm) => {
+            {(y.notJoined ? [] : y.semesters.filter((sm) => !sm.beforeJoining)).map((sm) => {
               const [label, bg, fg] = STATUS[sm.status] || STATUS.undated;
               const a = sm.attendance;
               const isOpen = !!open[sm.id];
