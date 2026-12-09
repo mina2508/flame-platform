@@ -100,18 +100,24 @@ async function resolveStudentMakeups(env, studentId, schoolYearId, userId) {
 // Daily job: auto-finalize ended semesters with no missing grades; run
 // promotion for ended years whose semesters are all finalized; fail summer
 // make-ups whose window closed without a passing score.
+// Backdated years (created after they had already ended, e.g. 2025/2026 entered
+// in Dec 2026) are never auto-finalized or auto-promoted: their students are
+// already placed in their current classes, so an automatic run would move them
+// up a second time. Those years are handled by hand.
 export async function dailyAcademicJob(env) {
   const t = today();
   const ended = await all(env.DB,
     `SELECT sm.id FROM Semester sm JOIN SchoolYear y ON y.id = sm.schoolYearId JOIN School s ON s.id = y.schoolId
-      WHERE IFNULL(s.kind, 'school') <> 'education_center' AND sm.finalizedAt IS NULL AND sm.endDate IS NOT NULL AND sm.endDate < ?`, [t]);
+      WHERE IFNULL(s.kind, 'school') <> 'education_center' AND sm.finalizedAt IS NULL AND sm.endDate IS NOT NULL AND sm.endDate < ?
+        AND NOT (substr(IFNULL(y.createdAt, ''), 1, 10) > y.endDate)`, [t]);
   for (const sm of ended) {
     const miss = await missingGrades(env, sm.id);
     if (miss && miss.total === 0) await update(env.DB, 'Semester', sm.id, { finalizedAt: nowIso(), finalizedById: 'system' });
   }
   const years = await all(env.DB,
     `SELECT y.* FROM SchoolYear y JOIN School s ON s.id = y.schoolId
-      WHERE IFNULL(s.kind, 'school') <> 'education_center' AND y.promotedAt IS NULL AND y.endDate IS NOT NULL AND y.endDate < ?`, [t]);
+      WHERE IFNULL(s.kind, 'school') <> 'education_center' AND y.promotedAt IS NULL AND y.endDate IS NOT NULL AND y.endDate < ?
+        AND NOT (substr(IFNULL(y.createdAt, ''), 1, 10) > y.endDate)`, [t]);
   for (const y of years) {
     const open = await one(env.DB, 'SELECT COUNT(*) AS n FROM Semester WHERE schoolYearId = ? AND finalizedAt IS NULL', [y.id]);
     if ((open?.n || 0) > 0) continue;
