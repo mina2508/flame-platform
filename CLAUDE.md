@@ -89,7 +89,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Student page → 🎒 Before joining (optional, `pages/detail/BeforeJoining.jsx`): previous school/level/year, ONE total grade (`totalGradeType` percent|level|points + `totalGrade` + `totalGradeMax`; old `previousGrades` column unused), documents (`/api/uploads/file`), first impression. Table `StudentBackground` (one row per student, JSON lists); `GET/PUT /api/students/:id/background` (`api/src/background.js`; edit = admin/resident/priest/principal) (PR #121).
 - Before joining: per-subject grades replaced by one total grade (PR #122).
 - `FilterPill` dropdown renders in a portal (fixed position, flips up near the bottom) so cards below can't cover it. Missing Grades: a running/upcoming semester shows neutral "🕒 not entered yet / to enter" (missing only after the end date); defaults to the latest ended-unfinalized semester (PR #123).
-- PRs #22–#123 merged in the 2026-12-07/09 session.
+- Missing Grades explains an empty result: `missingGrades` returns `subjectCount`/`studentCount` → "No subjects set up" / "No students were at the school" vs "✓ All grades entered" (PR #124).
+- PRs #22–#124 merged in the 2026-12-07/09 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
