@@ -22,7 +22,7 @@ import { registerAcademics } from './academics.js';
 import { registerPromotions } from './promotions.js';
 import { registerMy } from './my.js';
 import { registerPromotionV2, dailyAcademicJob } from './promotion.js';
-import { resolveScope, rolesOf, canSeeContent, canSchool } from './scope.js';
+import { resolveScope, rolesOf, canSeeContent, canSchool, denyWrite, schoolOf } from './scope.js';
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE, STAFF_ALL_WHERE } from './staff.js';
 import { validatePhoneForPerson } from './phone.js';
 import { validateCurriculumUrl } from './curriculum.js';
@@ -564,6 +564,8 @@ app.post('/api/schools', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async 
   return c.json(bools(await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]), ['active']), 201);
 });
 app.patch('/api/schools/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const deny = await denyWrite(c, { schoolId: c.req.param('id') }); if (deny) return deny; }
+  { const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.countryId) { const deny = await denyWrite(c, { countryId: nb.countryId }); if (deny) return deny; } }
   const id = c.req.param('id'); const body = await c.req.json();
   if (body.active !== undefined) body.active = b(body.active);
   if (body.phone !== undefined) {
@@ -575,7 +577,10 @@ app.patch('/api/schools/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), a
   await update(c.env.DB, 'School', id, body);
   return c.json(bools(await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [id]), ['active']));
 });
-app.delete('/api/schools/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, 'School', c.req.param('id')); return c.body(null, 204); });
+app.delete('/api/schools/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const deny = await denyWrite(c, { schoolId: c.req.param('id') }); if (deny) return deny; }
+  await del(c.env.DB, 'School', c.req.param('id')); return c.body(null, 204);
+});
 
 // ───────────────────────── People ─────────────────────────
 app.get('/api/people', async (c) => {
@@ -745,6 +750,7 @@ async function getTeacherFlags(env, personId) {
 }
 
 app.post('/api/people', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: nb.schoolId || null, countryId: nb.priestCountryId || null }); if (deny) return deny; }
   try {
     const raw = await c.req.json();
     const teacherFlags = raw.teacherFlags; // not a Person column
@@ -781,6 +787,7 @@ app.post('/api/people', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
 app.patch('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const ex = await one(c.env.DB, 'SELECT schoolId, priestCountryId FROM Person WHERE id = ?', [c.req.param('id')]); if (ex) { const deny = await denyWrite(c, { schoolId: ex.schoolId, countryId: ex.priestCountryId }); if (deny) return deny; } const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.schoolId) { const deny = await denyWrite(c, { schoolId: nb.schoolId }); if (deny) return deny; } }
   try {
     const id = c.req.param('id'); const raw = await c.req.json();
     const teacherFlags = raw.teacherFlags;
@@ -846,6 +853,7 @@ app.post('/api/people/:id/unassign-role', requireAuth(), requireRole('admin'), a
 });
 // Dedicated teacher-flags endpoint (requirements §4.7): replace the flag set.
 app.put('/api/people/:id/teacher-flags', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const ex = await one(c.env.DB, 'SELECT schoolId, priestCountryId FROM Person WHERE id = ?', [c.req.param('id')]); if (ex) { const deny = await denyWrite(c, { schoolId: ex.schoolId, countryId: ex.priestCountryId }); if (deny) return deny; } }
   const id = c.req.param('id');
   const p = await one(c.env.DB, 'SELECT id, position FROM Person WHERE id = ?', [id]);
   if (!p) return c.json({ error: 'Not found' }, 404);
@@ -860,6 +868,7 @@ async function rememberRemoved(env, kind, id, name) {
   await run(env.DB, 'INSERT OR REPLACE INTO RemovedEntity (id, kind, name, removedAt) VALUES (?, ?, ?, ?)', [id, kind, name || null, nowIso()]);
 }
 app.delete('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const ex = await one(c.env.DB, 'SELECT schoolId, priestCountryId FROM Person WHERE id = ?', [c.req.param('id')]); if (ex) { const deny = await denyWrite(c, { schoolId: ex.schoolId, countryId: ex.priestCountryId }); if (deny) return deny; } }
   const p = await one(c.env.DB, 'SELECT fullName FROM Person WHERE id = ?', [c.req.param('id')]);
   if (p) await rememberRemoved(c.env, 'person', c.req.param('id'), p.fullName);
   await run(c.env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [c.req.param('id')]);
@@ -949,6 +958,7 @@ function coerceStudent(d) {
   return o;
 }
 app.post('/api/students', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', nb.classId) }); if (deny) return deny; }
   try {
     const body = coerceStudent(await c.req.json()); const id = body.id || uuid();
     await insert(c.env.DB, 'Student', { id, createdAt: nowIso(), ...body });
@@ -956,6 +966,7 @@ app.post('/api/students', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
 app.patch('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const sid = await schoolOf(c.env, 'student', c.req.param('id')); if (sid) { const deny = await denyWrite(c, { schoolId: sid }); if (deny) return deny; } const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.classId) { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', nb.classId) }); if (deny) return deny; } }
   try {
     const id = c.req.param('id'); const o = { ...(await c.req.json()) };
     if (o.birthday) { if (new Date(o.birthday).getTime() > Date.now()) { const e = new Error('Birthday cannot be in the future'); e.status = 400; throw e; } o.birthday = dt(o.birthday); }
@@ -964,6 +975,7 @@ app.patch('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), 
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
 app.delete('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const sid = await schoolOf(c.env, 'student', c.req.param('id')); if (sid) { const deny = await denyWrite(c, { schoolId: sid }); if (deny) return deny; } }
   const st = await one(c.env.DB, 'SELECT fullName FROM Student WHERE id = ?', [c.req.param('id')]);
   if (st) await rememberRemoved(c.env, 'student', c.req.param('id'), st.fullName);
   await del(c.env.DB, 'Student', c.req.param('id'));
@@ -1040,6 +1052,7 @@ app.get('/api/levels', async (c) => {
   return c.json(rows);
 });
 app.post('/api/levels', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  if (!rolesOf(c.get('user')).includes('admin')) return c.json({ error: 'Levels are shared by every school — only an admin can change them.' }, 403);
   const b2 = await c.req.json();
   if (b2.ordinal === undefined || b2.ordinal === null || b2.ordinal === '') return c.json({ error: 'ordinal is required' }, 400);
   const dup = await one(c.env.DB, 'SELECT id FROM Level WHERE ordinal = ?', [Number(b2.ordinal)]);
@@ -1049,6 +1062,7 @@ app.post('/api/levels', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (
   return c.json(bools(await one(c.env.DB, 'SELECT * FROM Level WHERE id = ?', [id]), ['active']), 201);
 });
 app.patch('/api/levels/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  if (!rolesOf(c.get('user')).includes('admin')) return c.json({ error: 'Levels are shared by every school — only an admin can change them.' }, 403);
   const id = c.req.param('id'); const b2 = await c.req.json();
   const patch = {};
   if (b2.label !== undefined) patch.label = b2.label || null;
@@ -1062,6 +1076,7 @@ app.patch('/api/levels/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), as
   return c.json(bools(await one(c.env.DB, 'SELECT * FROM Level WHERE id = ?', [id]), ['active']));
 });
 app.delete('/api/levels/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  if (!rolesOf(c.get('user')).includes('admin')) return c.json({ error: 'Levels are shared by every school — only an admin can change them.' }, 403);
   // Soft-delete so classes that referenced it keep working.
   await update(c.env.DB, 'Level', c.req.param('id'), { active: 0 });
   return c.body(null, 204);
@@ -1134,6 +1149,7 @@ async function validateClassLevel(env, body, selfId) {
   return body;
 }
 app.post('/api/classes', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: nb.schoolId || null }); if (deny) return deny; }
   try {
     let body = await c.req.json();
     const writeLinks = takeCourseLinks(body);
@@ -1148,6 +1164,7 @@ app.post('/api/classes', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async 
   } catch (e) { return c.json({ error: e.message }, e.status || 500); }
 });
 app.patch('/api/classes/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', c.req.param('id')) }); if (deny) return deny; const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.schoolId) { const d2 = await denyWrite(c, { schoolId: nb.schoolId }); if (d2) return d2; } }
   try {
     const id = c.req.param('id'); let body = await c.req.json();
     const writeLinks = takeCourseLinks(body);
@@ -1187,6 +1204,7 @@ async function eligibleTeachersForSchool(env, school) {
 // ── A teacher can work at several schools: the main school is Person.schoolId,
 // extra schools are rows in PersonSchool (same country only).
 app.post('/api/schools/:id/extra-teachers', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const deny = await denyWrite(c, { schoolId: c.req.param('id') }); if (deny) return deny; }
   const schoolId = c.req.param('id');
   const { personId } = await c.req.json();
   const person = personId ? await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [personId]) : null;
@@ -1202,6 +1220,7 @@ app.post('/api/schools/:id/extra-teachers', requireAuth(), requireRole(...CAN_ED
   return c.json({ ok: true }, 201);
 });
 app.delete('/api/schools/:id/extra-teachers/:personId', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const deny = await denyWrite(c, { schoolId: c.req.param('id') }); if (deny) return deny; }
   await run(c.env.DB, 'DELETE FROM PersonSchool WHERE schoolId = ? AND personId = ?', [c.req.param('id'), c.req.param('personId')]);
   return c.body(null, 204);
 });
@@ -1223,6 +1242,7 @@ app.get('/api/classes/:id/teachers', requireAuth(), async (c) => {
   return c.json(rows);
 });
 app.post('/api/classes/:id/teachers', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', c.req.param('id')) }); if (deny) return deny; }
   const classId = c.req.param('id');
   const { teacherId } = await c.req.json();
   if (!teacherId) return c.json({ error: 'teacherId is required' }, 400);
@@ -1239,6 +1259,7 @@ app.post('/api/classes/:id/teachers', requireAuth(), requireRole(...CAN_EDIT_CON
   return c.json({ ok: true }, 201);
 });
 app.delete('/api/classes/:id/teachers/:teacherId', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', c.req.param('id')) }); if (deny) return deny; }
   await run(c.env.DB, 'DELETE FROM ClassTeacher WHERE classId = ? AND teacherId = ?', [c.req.param('id'), c.req.param('teacherId')]);
   return c.body(null, 204);
 });
@@ -1297,6 +1318,7 @@ app.get('/api/activities/:id', requireAuth(), async (c) => {
   return c.json(a);
 });
 app.post('/api/activities', requireAuth(), requireRole(...CAN_POST_NEWS), async (c) => {
+  { const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.schoolId || nb.countryId) { const deny = await denyWrite(c, { schoolId: nb.schoolId || null, countryId: nb.schoolId ? null : nb.countryId }); if (deny) return deny; } }
   const body = await c.req.json(); const id = body.id || uuid();
   if (body.activityDate) body.activityDate = dt(body.activityDate);
   // "Publish to public" flag (default public when not provided).
@@ -1313,6 +1335,7 @@ app.post('/api/activities', requireAuth(), requireRole(...CAN_POST_NEWS), async 
   return c.json(await one(c.env.DB, 'SELECT * FROM Activity WHERE id = ?', [id]), 201);
 });
 app.patch('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const a = await one(c.env.DB, 'SELECT schoolId, countryId FROM Activity WHERE id = ?', [c.req.param('id')]); if (a && (a.schoolId || a.countryId)) { const deny = await denyWrite(c, { schoolId: a.schoolId, countryId: a.countryId }); if (deny) return deny; } }
   const id = c.req.param('id'); const body = await c.req.json();
   if (body.activityDate) body.activityDate = dt(body.activityDate);
   if (body.public !== undefined) body.public = b(body.public);
@@ -1328,6 +1351,7 @@ app.patch('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT)
   return c.json(await one(c.env.DB, 'SELECT * FROM Activity WHERE id = ?', [id]));
 });
 app.delete('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const a = await one(c.env.DB, 'SELECT schoolId, countryId FROM Activity WHERE id = ?', [c.req.param('id')]); if (a && (a.schoolId || a.countryId)) { const deny = await denyWrite(c, { schoolId: a.schoolId, countryId: a.countryId }); if (deny) return deny; } }
   await run(c.env.DB, 'DELETE FROM ActivityImage WHERE activityId = ?', [c.req.param('id')]);
   await del(c.env.DB, 'Activity', c.req.param('id'));
   return c.body(null, 204);
@@ -1365,6 +1389,7 @@ app.get('/api/news/drafts', requireAuth(), requireRole(...CAN_EDIT_CONTENT), asy
 });
 // Publish a draft (requirements §11.4: reviewed, never auto-published).
 app.post('/api/news/:id/publish', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const a = await one(c.env.DB, 'SELECT schoolId, countryId FROM NewsPost WHERE id = ?', [c.req.param('id')]); if (a && (a.schoolId || a.countryId)) { const deny = await denyWrite(c, { schoolId: a.schoolId, countryId: a.countryId }); if (deny) return deny; } }
   const id = c.req.param('id'); const body = await c.req.json().catch(() => ({}));
   const data = { status: 'published', postDate: nowIso() };
   if (body.title !== undefined) data.title = body.title;
@@ -1384,6 +1409,7 @@ app.get('/api/news/:id', requireAuth(), async (c) => {
   return c.json(n);
 });
 app.post('/api/news', requireAuth(), requireRole(...CAN_POST_NEWS), async (c) => {
+  { const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.schoolId || nb.countryId) { const deny = await denyWrite(c, { schoolId: nb.schoolId || null, countryId: nb.schoolId ? null : nb.countryId }); if (deny) return deny; } }
   const body = await c.req.json(); const id = body.id || uuid();
   if (body.postDate) body.postDate = dt(body.postDate);
   // Manually-created news is always a published post (not an AI draft).
@@ -1400,6 +1426,7 @@ app.post('/api/news', requireAuth(), requireRole(...CAN_POST_NEWS), async (c) =>
   return c.json(await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [id]), 201);
 });
 app.patch('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const a = await one(c.env.DB, 'SELECT schoolId, countryId FROM NewsPost WHERE id = ?', [c.req.param('id')]); if (a && (a.schoolId || a.countryId)) { const deny = await denyWrite(c, { schoolId: a.schoolId, countryId: a.countryId }); if (deny) return deny; } }
   const id = c.req.param('id'); const body = await c.req.json();
   if (body.postDate) body.postDate = dt(body.postDate);
   // "Publish to public" is a separate flag (isPublic column); it does NOT change
@@ -1420,6 +1447,7 @@ app.patch('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), asyn
   return c.json(await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [id]));
 });
 app.delete('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  { const a = await one(c.env.DB, 'SELECT schoolId, countryId FROM NewsPost WHERE id = ?', [c.req.param('id')]); if (a && (a.schoolId || a.countryId)) { const deny = await denyWrite(c, { schoolId: a.schoolId, countryId: a.countryId }); if (deny) return deny; } }
   await run(c.env.DB, 'DELETE FROM NewsImage WHERE newsId = ?', [c.req.param('id')]);
   await del(c.env.DB, 'NewsPost', c.req.param('id'));
   return c.body(null, 204);

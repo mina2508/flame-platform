@@ -2,7 +2,7 @@
 import { all, one, run, insert, update, del, uuid, nowIso, b, allIn } from './db.js';
 import { requireAuth, requireRole } from './auth.js';
 import { CAN_EDIT_CONTENT, CAN_VIEW_MISSIONS, CAN_MANAGE_MISSIONS } from './permissions.js';
-import { resolveScope, isGlobal } from './scope.js';
+import { resolveScope, isGlobal, denyWrite } from './scope.js';
 
 const dt = (v) => (v ? new Date(v).toISOString().replace('T', ' ').slice(0, 19) : null);
 
@@ -74,6 +74,7 @@ export function registerLogs(app) {
   });
 
   app.post('/api/logs', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: nb.schoolId || null }); if (deny) return deny; }
     const user = c.get('user');
     const { tasks, summary, logTypeId, schoolId, logDate, status = 'expected', responsiblePersonId, showOnDashboard } = await c.req.json();
     if (!schoolId) return c.json({ error: 'School is required' }, 400);
@@ -94,6 +95,7 @@ export function registerLogs(app) {
   });
 
   app.patch('/api/logs/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    { const l = await one(c.env.DB, 'SELECT schoolId FROM MissionLog WHERE id = ?', [c.req.param('id')]); if (l?.schoolId) { const deny = await denyWrite(c, { schoolId: l.schoolId }); if (deny) return deny; } }
     const id = c.req.param('id');
     const { summary, logDate, status, logTypeId, responsiblePersonId, showOnDashboard } = await c.req.json();
     const data = {};
@@ -114,6 +116,7 @@ export function registerLogs(app) {
   });
 
   app.delete('/api/logs/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+    { const l = await one(c.env.DB, 'SELECT schoolId FROM MissionLog WHERE id = ?', [c.req.param('id')]); if (l?.schoolId) { const deny = await denyWrite(c, { schoolId: l.schoolId }); if (deny) return deny; } }
     const id = c.req.param('id');
     await run(c.env.DB, 'DELETE FROM TaskRecord WHERE missionLogId = ?', [id]);
     await del(c.env.DB, 'MissionLog', id);
