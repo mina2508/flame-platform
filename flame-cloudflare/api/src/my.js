@@ -151,10 +151,12 @@ export function registerMy(app) {
     const rows = await all(c.env.DB,
       `SELECT s.id, s.name, s.kind, s.region, s.country, s.countryId,
               (SELECT COUNT(*) FROM ClassLevel WHERE schoolId = s.id AND active = 1) AS classCount,
-              (SELECT COUNT(*) FROM Student st JOIN ClassLevel cl ON cl.id = st.classId WHERE cl.schoolId = s.id) AS studentCount
+              (SELECT COUNT(*) FROM Student st JOIN ClassLevel cl ON cl.id = st.classId WHERE cl.schoolId = s.id) AS studentCount,
+              ((SELECT COUNT(*) FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId = s.id AND cst.teacherId = ?)
+               + (SELECT COUNT(*) FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE cl.schoolId = s.id AND ct.teacherId = ?)) AS teachCount
          FROM School s
         WHERE s.id IN (${inClause(ids)})
-        ORDER BY s.kind ASC, s.name ASC`, ids);
+        ORDER BY s.kind ASC, s.name ASC`, [person?.id || '', person?.id || '', ...ids]);
     return c.json({
       person: person ? { id: person.id, fullName: person.fullName } : null,
       schools: rows.map((r) => ({
@@ -162,6 +164,7 @@ export function registerMy(app) {
         isCenter: r.kind === 'education_center',
         region: r.region || null, country: r.country || null,
         classCount: r.classCount || 0, studentCount: r.studentCount || 0,
+        teachCount: r.teachCount || 0,
       })),
     });
   });

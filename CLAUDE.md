@@ -109,8 +109,18 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - Navbar: My Classes removed, "My Schools" → "My School", personal-only users don't get Map, and "Curriculum" is hidden when "My Curriculum" is shown.
   - Attendance future-date check allows up to UTC+14h ("today" in any timezone).
 - Resident/priest/principal Home "Today" = per-school overview (`GET /api/my/overview?date=` in my.js: students, classes with attendance taken today vs classes with students, holiday, current semester + days left, grades missing from ended semesters; schools needing attention first). `SchoolsOverview` in `MyDay.jsx` with Attendance / Grades / Reports shortcuts (PR #133).
-- PRs #22–#133 merged in the 2026-12-07/10 session.
+- Role test fixes (PR #134, from a full click-through as 7 test accounts):
+  - `resolveScope`: teacher/principal without a country-level role now get only their schools (main, PersonSchool, schools they teach in), not the whole country.
+  - DetailPage no longer shows the previous page's data while an in-app link loads a new detail (crash React #31 / wrong-id 404s).
+  - Navbar collapses to the menu below 1280px when it has many items (Logout was off-screen at 1024px).
+  - Users: a reset temp password shows under that user's card; usernames shown as "username: x".
+  - Grade Entry: fixed school in My School (no picker); non-taught subjects are read-only for teachers (`/api/marks/roster` subjects have `canEdit`); Missing Grades ignores stale responses.
+  - Partly graded component subjects (`Mark.passed` NULL) are "so far" in the grades report (status "in progress") and count as not passed for promotion ("X (not all parts graded)"); they no longer show as passed.
+  - My School attendance report starts at the school; `/api/my/schools` returns `teachCount`, so a teacher with no subjects gets only Take attendance on Today.
+- PRs #22–#134 merged in the 2026-12-07/10 session.
 
-## State as of 2026-12-09
+## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
+- Test data: 🧪 TEST School (Egypt) + accounts test.teacher.a/b, test.principal, test.resident, test.priest, test.viewer, test.team exist for role testing — delete them once Mina confirms.
+- Open questions from role testing: may a teacher take attendance for a class they don't teach? classroom-visitation alerts are one per class per day (noisy); classes with no subjects show "Will be promoted"; Today card for team members.
 - Open items: morning-assembly upload has no school scope check yet; principals can't manage subjects/teachers/components (ask Mina); holidays in dashboard counts; admin password rotation (old one is in git history); editing a learner's course teacher after creation; ElFayoum phone code; leftover "fake grade" level; the Algeria school's 2026/2027 semesters have no dates yet (set them in Academics to switch semester enforcement on); main JS bundle ~500 KB (could be split for slow connections); existing students all have joining date 2026-12-08 (createdAt) — set real dates on the student page to pull them into 2025/2026 history.

@@ -23,7 +23,7 @@ function ClassPanel({ cls, open, onToggle }) {
         <span style={{ color: 'var(--muted)' }}>{open ? '▾' : '▸'}</span>
         <span className="font-serif text-ink text-lg">{cls.name}</span>
         <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>🎒 {cls.studentCount || 0} students</span>
-        {d && <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>📚 {(d.subjects || []).length} subjects</span>}
+        {d && <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>📚 {(d.subjects || []).length === 1 ? '1 subject' : `${(d.subjects || []).length} subjects`}</span>}
         {d && <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>🗓️ {(d.timetable || []).length} periods / week</span>}
         {d && missing > 0 && <span className="badge" style={{ background: '#fff3e0', color: '#9a5a00' }}>⚠ {missing} without a teacher</span>}
         <a href={`/class/${cls.id}`} onClick={(e) => e.stopPropagation()} className="ml-auto text-xs font-bold" style={{ color: 'var(--sky)' }}>Open class page ↗</a>
@@ -103,7 +103,7 @@ export default function ClassOverview({ schoolId: fixedSchool = '' } = {}) {
         <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId}
           searchPlaceholder="Type a school…" emptyLabel={countryId ? 'No schools in this country' : 'No schools'} />
         </>)}
-        <span className="text-xs basis-full" style={{ color: 'var(--muted)' }}>Each class with its subjects, teachers and weekly timetable. Edit them in Academics and Timetables.</span>
+        <span className="text-xs basis-full" style={{ color: 'var(--muted)' }}>{fixedSchool ? 'Each class with its subjects, teachers and weekly timetable.' : 'Each class with its subjects, teachers and weekly timetable. Edit them in Academics and Timetables.'}</span>
         {classes && classes.length > 0 && (
           <button type="button" className="pill-btn text-xs ml-auto" onClick={() => setOpen(allOpen ? {} : Object.fromEntries(classes.map((c) => [c.id, true])))}>
             {allOpen ? 'Collapse all' : 'Expand all'}

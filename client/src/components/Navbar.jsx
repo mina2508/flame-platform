@@ -93,6 +93,8 @@ export default function Navbar() {
     ? { areas: [] }
     : adminAreasFor(roles, { coordinator: !!user?.coordinator });
 
+  // Too many items for one row below 1280px (Logout ended up off-screen at 1024px) → menu button there.
+  const crowded = browseItems.length + adminAreas.length > 6;
   const isActive = (it) => it.kind === 'link'
     ? pathname === it.to
     : (pathname.startsWith('/admin') && currentTab === it.id);
@@ -129,7 +131,8 @@ export default function Navbar() {
       </div>
 
       {/* Desktop: browse/personal links inline + grouped area dropdown menus */}
-      <nav className="glass-card hidden lg:flex items-center gap-0.5 px-1.5 py-1 min-w-0" style={{ borderRadius: 999 }} ref={moreRef}>
+      {/* With the admin area menus the bar doesn't fit below 1280px (Logout ended up off-screen), so switch to the menu button earlier. */}
+      <nav className={`glass-card ${crowded ? 'hidden xl:flex' : 'hidden lg:flex'} items-center gap-0.5 px-1.5 py-1 min-w-0`} style={{ borderRadius: 999 }} ref={moreRef}>
         {browseItems.map((it) => (
           <button key={it.id} onClick={() => go(it.to)} className="px-2.5 py-1.5 rounded-full text-[13px] font-bold transition-all whitespace-nowrap"
             style={{ border: 'none', cursor: 'pointer', ...linkStyle(isActive(it)) }}>
@@ -170,14 +173,14 @@ export default function Navbar() {
       </nav>
 
       {/* Mobile hamburger */}
-      <button onClick={() => setOpen(!open)} className="glass-card lg:hidden grid place-items-center w-11 h-11 shrink-0"
+      <button onClick={() => setOpen(!open)} className={`glass-card ${crowded ? 'xl:hidden' : 'lg:hidden'} grid place-items-center w-11 h-11 shrink-0`}
         style={{ borderRadius: 14, border: '1px solid var(--line)', cursor: 'pointer' }} aria-label="Menu">
         <span className="text-xl">{open ? '✕' : '☰'}</span>
       </button>
 
       {/* Mobile drawer: browse links + expandable area groups */}
       {open && (
-        <nav ref={drawerRef} className="glass-card lg:hidden absolute top-16 right-0 flex flex-col gap-1 p-3 w-72 z-50" style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
+        <nav ref={drawerRef} className={`glass-card ${crowded ? 'xl:hidden' : 'lg:hidden'} absolute top-16 right-0 flex flex-col gap-1 p-3 w-72 z-50`} style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
           {browseItems.map((it) => (
             <button key={it.id} onClick={() => go(it.to)} className="px-3 py-2 rounded-xl text-sm font-bold text-left"
               style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>

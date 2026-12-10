@@ -162,11 +162,14 @@ export default function UsersAdmin() {
     load();
     toast.success(nextAllowed ? 'Subscriptions enabled for user' : 'Subscriptions disabled for user');
   }
+  const [rowPw, setRowPw] = useState(null);
   async function resetPw(user) {
     if (!(await confirmDialog({ title: 'Reset password?', message: `Reset password for ${user.name}?`, danger: false, confirmLabel: 'Reset' }))) return;
     const { data } = await api.post(`/users/${user.id}/reset-password`, {});
-    setNotice({ name: user.name, tempPassword: data.tempPassword, emailed: false });
-    toast.success('Password reset');
+    setNotice({ name: user.name, tempPassword: data.tempPassword, emailed: false, userId: user.id });
+    // Also show it right under that user's card (the top notice is off-screen when scrolled down).
+    setRowPw({ userId: user.id, tempPassword: data.tempPassword });
+    toast.success('Password reset — shown under the user');
   }
   async function remove(id) { if (await confirmDialog({ message: 'Delete this user? This can\u2019t be undone.' })) { await api.delete(`/users/${id}`); load(); toast.success('Deleted'); } }
 
@@ -334,7 +337,7 @@ export default function UsersAdmin() {
               <EntityCard
                 title={u.name}
                 badges={<>
-                  {u.username && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>@{u.username}</span>}
+                  {u.username && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{`username: ${u.username}`}</span>}
                   {u.email && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{u.email}</span>}
                   {!u.active && <span className="badge badge-warn text-xs ml-2">Inactive</span>}
                 </>}
@@ -378,6 +381,13 @@ export default function UsersAdmin() {
               )}
                 </div>
               </EntityCard>
+              {rowPw?.userId === u.id && rowPw.tempPassword && (
+                <div className="rounded-xl px-3 py-2 mt-1 text-sm flex items-center gap-2 flex-wrap" style={{ background: '#fff2ec', border: '1px solid var(--flame)' }}>
+                  <span>🔑 Temporary password (shown once):</span>
+                  <code style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--flame-deep)' }}>{rowPw.tempPassword}</code>
+                  <button onClick={() => setRowPw(null)} className="text-xs ml-auto" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>dismiss</button>
+                </div>
+              )}
             </div>
           );
         })}
