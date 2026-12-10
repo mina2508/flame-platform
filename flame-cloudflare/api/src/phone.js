@@ -29,7 +29,7 @@ export async function countryDialCode(env, person) {
   // country's ISO code (same list as the client's lib/validate.js).
   return c?.phoneCode || DEFAULT_DIAL[String(c?.code || '').toUpperCase()] || null;
 }
-const DEFAULT_DIAL = { GH: '+233', EG: '+20', BI: '+257', GA: '+241', FR: '+33', US: '+1', GB: '+44', KE: '+254', NG: '+234', UG: '+256', TZ: '+255', ZA: '+27', LB: '+961', DE: '+49', CA: '+1' };
+export const DEFAULT_DIAL = { GH: '+233', EG: '+20', BI: '+257', GA: '+241', FR: '+33', US: '+1', GB: '+44', KE: '+254', NG: '+234', UG: '+256', TZ: '+255', ZA: '+27', LB: '+961', DE: '+49', CA: '+1' };
 
 // Validate/normalize a phone for a person. Returns { ok, value, error }.
 export async function validatePhoneForPerson(env, person, phone) {
@@ -66,4 +66,18 @@ export async function validatePhoneForPerson(env, person, phone) {
   // No dial code configured for the country — accept as-is (just normalized).
   if (norm.replace('+', '').length < 6) return { ok: false, error: 'Phone number looks too short.' };
   return { ok: true, value: norm };
+}
+
+// International form for wa.me / tel: links: "+<code><number>". A number that
+// already starts with + or 00 is kept; a local one (leading 0 or none) gets
+// the country's dial code. Returns '' when it can't be built.
+export function toIntl(raw, dial) {
+  let n = normalizePhone(raw);
+  if (!n) return '';
+  if (n.startsWith('+')) return n;
+  if (n.startsWith('00')) return '+' + n.slice(2);
+  const code = String(dial || '').replace(/[^\d]/g, '');
+  if (!code) return n.length >= 11 ? '+' + n : '';
+  if (n.startsWith(code) && n.length > code.length + 7) return '+' + n;
+  return '+' + code + n.replace(/^0+/, '');
 }

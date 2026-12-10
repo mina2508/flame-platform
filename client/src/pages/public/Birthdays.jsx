@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../api/client.js';
 import Loader from '../../components/Loader.jsx';
 
@@ -9,27 +11,68 @@ function daysInMonth(year, month) {
   return new Date(year, month, 0).getDate();
 }
 
-// Copyable contact chip — click to copy the number to the clipboard.
-function ContactChip({ contact, label }) {
-  const [copied, setCopied] = useState(false);
-  if (!contact) return <span className="text-xs text-muted">no contact</span>;
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(contact);
-    } catch {
-      const ta = document.createElement('textarea');
-      ta.value = contact; document.body.appendChild(ta); ta.select();
-      try { document.execCommand('copy'); } catch {}
-      document.body.removeChild(ta);
-    }
-    setCopied(true); setTimeout(() => setCopied(false), 1500);
+// Birthday wish text (English / French), addressed to the parent when the
+// number on file is a parent's.
+function wishText(b, lang) {
+  const first = String(b.name || '').trim().split(/\s+/)[0] || '';
+  if (lang === 'fr') {
+    return b.forParent
+      ? `Bonjour${b.parentName ? ` ${b.parentName}` : ''} ! Toute la famille FLAME souhaite un très joyeux anniversaire à ${first} 🎂🎉 Que Dieu le bénisse et lui donne une année pleine de joie, de santé et de grâce.`
+      : `Joyeux anniversaire ${first} ! 🎂🎉 Toute la famille FLAME te souhaite une année bénie, pleine de joie, de santé et de la grâce de Dieu.`;
   }
+  return b.forParent
+    ? `Hello${b.parentName ? ` ${b.parentName}` : ''}! The whole FLAME family wishes ${first} a very happy birthday 🎂🎉 May God bless them with a year full of joy, health and grace.`
+    : `Happy birthday, ${first}! 🎂🎉 The whole FLAME family wishes you a blessed year full of joy, health and God's grace.`;
+}
+
+async function copyText(text) {
+  try { await navigator.clipboard.writeText(text); return true; } catch {
+    try { const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); document.execCommand('copy'); document.body.removeChild(ta); return true; } catch { return false; }
+  }
+}
+
+// WhatsApp / SMS / Call / Copy for one birthday. WhatsApp and SMS first show
+// the wish so the user can edit it; the message is only sent from their own
+// WhatsApp or Messages app after they press send there.
+function BirthdayActions({ b }) {
+  const { lang } = useI18n();
+  const [compose, setCompose] = useState(null); // 'whatsapp' | 'sms'
+  const [text, setText] = useState('');
+  const [copied, setCopied] = useState(false);
+  if (!b.contact) return <span className="text-xs text-muted">no phone on file</span>;
+  const num = b.phone || b.contact;
+  const waNum = String(num).replace(/[^\d]/g, '');
+  const open = (kind) => { setText(wishText(b, lang)); setCompose(kind); };
+  const href = compose === 'whatsapp'
+    ? `https://wa.me/${waNum}?text=${encodeURIComponent(text)}`
+    : `sms:${num}?&body=${encodeURIComponent(text)}`;
+  const btn = 'inline-flex items-center justify-center gap-1 rounded-full px-3 py-1.5 text-xs font-bold';
   return (
-    <button onClick={copy} title={`Copy ${label || 'contact'}`}
-      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs font-bold"
-      style={{ background: copied ? 'rgba(39,149,106,0.14)' : 'rgba(52,169,214,0.12)', color: copied ? 'var(--good)' : 'var(--sky)', border: 'none', cursor: 'pointer' }}>
-      📞 {contact}{label ? ` · ${label}` : ''} {copied ? '✓ copied' : '⧉'}
-    </button>
+    <div className="grid gap-1.5" style={{ minWidth: 0 }}>
+      <span className="text-xs text-muted">{`📞 ${num}${b.contactLabel && b.contactLabel !== 'Contact' ? ` · ${b.contactLabel}` : ''}`}</span>
+      <div className="grid grid-cols-4 gap-1.5 sm:flex sm:flex-wrap">
+        <button type="button" onClick={() => open('whatsapp')} className={btn} style={{ background: '#25D366', color: '#fff', border: 'none', cursor: 'pointer' }} disabled={!waNum}>WhatsApp</button>
+        <button type="button" onClick={() => open('sms')} className={btn} style={{ background: 'rgba(52,169,214,0.14)', color: 'var(--sky)', border: 'none', cursor: 'pointer' }}>SMS</button>
+        <a href={`tel:${num}`} className={btn} style={{ background: 'rgba(39,149,106,0.14)', color: 'var(--good)', textDecoration: 'none' }}>Call</a>
+        <button type="button" onClick={async () => { if (await copyText(num)) { setCopied(true); setTimeout(() => setCopied(false), 1500); } }} className={btn}
+          style={{ background: copied ? 'rgba(39,149,106,0.14)' : 'rgba(31,45,61,0.06)', color: copied ? 'var(--good)' : 'var(--ink)', border: 'none', cursor: 'pointer' }}>{copied ? '✓ Copied' : 'Copy'}</button>
+      </div>
+      {compose && createPortal(
+        <div onClick={() => setCompose(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
+          <div onClick={(e) => e.stopPropagation()} className="glass-card p-5 space-y-3" style={{ borderRadius: 20, background: '#fff', maxWidth: 460, width: '100%' }}>
+            <h3 className="font-serif text-ink text-lg">{compose === 'whatsapp' ? `WhatsApp ${b.name}` : `SMS to ${b.name}`}</h3>
+            <p className="text-xs" style={{ color: 'var(--muted)' }}>{`To ${num}${b.forParent ? ` (${b.contactLabel})` : ''}. Edit the message if you like — it opens in ${compose === 'whatsapp' ? 'WhatsApp' : 'your messages app'}, and is only sent when you press send there.`}</p>
+            <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} className="w-full rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', fontSize: 16 }} />
+            <div className="flex justify-end gap-2">
+              <button type="button" onClick={() => setCompose(null)} className="pill-btn text-sm">Cancel</button>
+              <a href={href} target="_blank" rel="noreferrer" onClick={() => setTimeout(() => setCompose(null), 300)} className="pill-btn pill-btn-primary text-sm" style={{ textDecoration: 'none' }}>
+                {compose === 'whatsapp' ? 'Open WhatsApp' : 'Open messages'}
+              </a>
+            </div>
+          </div>
+        </div>, document.body,
+      )}
+    </div>
   );
 }
 
@@ -104,12 +147,10 @@ export default function Birthdays() {
       {q && filtered.length > 0 && (
         <div className="glass-card-static p-4 text-sm space-y-1.5 fade-up">
           {filtered.map((b) => (
-            <div key={b.id} className="flex items-center gap-2 flex-wrap">
-              <span>🎂</span>
-              <span className="font-medium text-ink">{b.name}</span>
-              <span className="text-muted">· {b.position}</span>
-              <ContactChip contact={b.contact} label={b.contactLabel} />
-              <span className="text-muted ml-auto">{MONTHS[b.month - 1]} {b.day}</span>
+            <div key={b.id} className="grid gap-1.5 py-2 sm:flex sm:items-center sm:gap-3" style={{ borderBottom: '1px solid var(--line)' }}>
+              <span className="min-w-0"><span>🎂 </span><span className="font-medium text-ink">{b.name}</span>
+                <span className="text-muted">{` · ${b.position} · ${MONTHS[b.month - 1]} ${b.day}`}</span></span>
+              <span className="sm:ml-auto"><BirthdayActions b={b} /></span>
             </div>
           ))}
         </div>
@@ -166,11 +207,10 @@ export default function Birthdays() {
           ) : (
             <ul className="mt-3 space-y-2">
               {selectedBdays.map((b) => (
-                <li key={b.id} className="flex items-center gap-2 text-sm flex-wrap">
-                  <span>🎂</span>
-                  <span className="font-medium text-ink">{b.name}</span>
-                  <span className="text-muted">— {b.position}</span>
-                  <span className="ml-auto"><ContactChip contact={b.contact} label={b.contactLabel} /></span>
+                <li key={b.id} className="grid gap-2 text-sm p-3 rounded-xl sm:flex sm:items-center sm:gap-3" style={{ background: 'rgba(31,45,61,0.03)' }}>
+                  <span className="min-w-0"><span>🎂 </span><span className="font-medium text-ink">{b.name}</span>
+                    <span className="block text-xs text-muted" style={{ overflowWrap: 'anywhere' }}>{b.position}</span></span>
+                  <span className="sm:ml-auto"><BirthdayActions b={b} /></span>
                 </li>
               ))}
             </ul>

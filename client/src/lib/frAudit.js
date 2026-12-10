@@ -1,6 +1,10 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  'no phone on file': 'aucun téléphone enregistré',
+  'Call': 'Appeler',
+  'Open WhatsApp': 'Ouvrir WhatsApp',
+  'Open messages': 'Ouvrir les messages',
   'Pick a school first.': "Choisissez d'abord une école.",
   'Pick a center first.': "Choisissez d'abord un centre.",
   'Select a center…': 'Choisir un centre…',
@@ -1375,4 +1379,7 @@ export const FR_AUDIT_PATTERNS = [
   ["{} has no principal — {} is no longer the principal", "{} n'a pas de directeur — {} n'est plus directeur"],
   ["{} is no longer a {}", "{} n'est plus {}"],
   ["Countries for {}", "Pays de {}"],
+  ["SMS to {}", "SMS à {}"],
+  ["To {}. Edit the message if you like — it opens in WhatsApp, and is only sent when you press send there.", "À {}. Modifiez le message si besoin — il s'ouvre dans WhatsApp et n'est envoyé que lorsque vous appuyez sur Envoyer."],
+  ["To {}. Edit the message if you like — it opens in your messages app, and is only sent when you press send there.", "À {}. Modifiez le message si besoin — il s'ouvre dans vos messages et n'est envoyé que lorsque vous appuyez sur Envoyer."],
 ];
