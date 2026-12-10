@@ -180,6 +180,8 @@ function PersonView({ d: d0, canEdit }) {
           <p className="eyebrow" style={{ margin: 0 }}>{base}</p>
           {principalToo && <span className="badge" style={{ background: '#fdeee6', color: '#b4231e', fontWeight: 800 }}>🎓 Also the principal</span>}
           {teachesToo && <span className="badge" style={{ background: '#e8f4ec', color: '#1a7f4b', fontWeight: 800 }}>👩‍🏫 Also a teacher</span>}
+          {d.teacherLeftAt && <span className="badge" style={{ background: '#fdecec', color: '#b42318', fontWeight: 800 }}>{`⛔ No longer teaching · since ${String(d.teacherLeftAt).slice(0, 10)}`}</span>}
+          {d.principalLeftAt && !d.isPrincipal && <span className="badge" style={{ background: '#f1f1f1', color: '#555', fontWeight: 800 }}>{`Former principal · until ${String(d.principalLeftAt).slice(0, 10)}`}</span>}
         </div>
         <h1 className="font-serif text-ink text-2xl mb-3 mt-1">{d.fullName}</h1>
         <Rows rows={[

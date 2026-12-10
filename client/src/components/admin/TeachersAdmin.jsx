@@ -191,6 +191,7 @@ export default function TeachersAdmin() {
             title={`👩‍🏫 ${t.fullName}`}
             badges={<>
               <AccountBadge person={t} />
+              {t.teacherLeftAt && <span className="badge text-xs ml-2" style={{ background: '#fdecec', color: '#b42318' }}>{`⛔ No longer teaching · since ${String(t.teacherLeftAt).slice(0, 10)}`}</span>}
               {/* Dual-role: when a Resident/Priest also holds a school role,
                   show their base identity so it's clear they keep it. */}
               {t.assignedRole && ['Resident', 'Priest'].includes(t.position) && (

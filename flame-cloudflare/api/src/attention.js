@@ -13,6 +13,7 @@ import { all, one } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, rolesOf } from './scope.js';
 import { missingGrades } from './academics.js';
+import { roleChangeAlerts } from './roles.js';
 
 const todayStr = () => new Date().toISOString().slice(0, 10);
 const weeksAgoStr = (n) => new Date(Date.now() - n * 7 * 86400e3).toISOString().slice(0, 10);
@@ -211,6 +212,12 @@ export function registerAttention(app) {
           WHERE r.kind = 'summer' AND r.status = 'failed' AND e.status = 'summer' GROUP BY r.schoolId`);
       for (const h of sumFail) items.push({ severity: 'warn', text: lang === 'fr' ? `${h.n} élève(s) ont échoué au rattrapage d'été — ${h.schoolName}` : `${h.n} student(s) failed summer make-up at ${h.schoolName} — decide repeat or promote`, to: `/admin?tab=promotion&school=${h.schoolId}` });
     }
+    // Recent role removals: subjects left without a teacher, schools without a principal.
+    try {
+      const countrySet = new Set(schools.map((s) => s.countryId).filter(Boolean));
+      const rc = await roleChangeAlerts(c.env, { isAdmin, isPrincipal, isResidentPriest, schoolSet: new Set(schools.map((s) => s.id)), countrySet, adminLink: (tab, sid) => `/admin?tab=${tab}&school=${sid}` });
+      items.unshift(...rc);
+    } catch (e) { /* RoleChange table missing on an old DB: no alerts */ }
     return c.json({ count: items.length, items: items.slice(0, 30) });
   });
 }

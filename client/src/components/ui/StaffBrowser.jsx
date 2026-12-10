@@ -61,6 +61,7 @@ export function PagerFooter({ shown, total, loading, onMore }) {
 
 const subOf = (p, kind) => {
   const bits = [];
+  if (p.teacherLeftAt) bits.push(`⛔ no longer teaching since ${String(p.teacherLeftAt).slice(0, 10)}`);
   if (kind !== 'teacher' || p.position !== 'Teacher') bits.push(p.isPriest && p.position !== 'Priest' ? `${p.position} · Priest` : p.position);
   if (p.assignedRole && p.assignedRole !== p.position) bits.push(`as ${p.assignedRole}`);
   if (p.alsoHere) bits.push('also at another school');

@@ -458,6 +458,7 @@ export function registerAcademics(app) {
     { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'classSubject', (await c.req.raw.clone().json()).classSubjectId) }); if (deny) return deny; }
     const b = await c.req.json();
     if (!b.classSubjectId || !b.teacherId) return c.json({ error: 'classSubjectId and teacherId required' }, 400);
+    { const tp = await one(c.env.DB, 'SELECT fullName, teacherLeftAt FROM Person WHERE id = ?', [b.teacherId]); if (tp?.teacherLeftAt) return c.json({ error: `${tp.fullName} is no longer a teacher.` }, 422); }
     // Schools: exactly ONE teacher per subject in a class — assigning replaces.
     const exists = await one(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [b.classSubjectId, b.teacherId]);
     await run(c.env.DB, 'DELETE FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId != ?', [b.classSubjectId, b.teacherId]);
