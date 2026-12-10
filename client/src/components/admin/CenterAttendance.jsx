@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
 import HolidayBanner from './HolidayBanner';
-import { FilterPill } from './EntityList.jsx';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 
 // CenterAttendance (platform-enhancements-v2 §5). Per-session attendance for an
 // education-center class group. A group AND a session ordinal are REQUIRED
@@ -156,7 +156,7 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
         </div>
         <div className="flex items-end gap-3 flex-wrap">
           {!preScoped && (
-            <FilterPill icon="🎓" label="Center" items={centers} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No education centers" />
+            <SchoolPick icon="🎓" label="Center" schools={centers} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No education centers" />
           )}
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Course *</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>

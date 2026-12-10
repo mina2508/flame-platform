@@ -110,6 +110,7 @@ export async function dashboardSummary(c) {
     ? await all(c.env.DB, 'SELECT * FROM School WHERE id = ?', [schoolFilter])
     : await all(c.env.DB, 'SELECT * FROM School');
   schools = schools.filter((s) => s.kind !== 'education_center');
+  if (q.countryId && !schoolFilter) schools = schools.filter((s) => s.countryId === q.countryId);
   // Restrict to the schools this user may see (unless they're global).
   if (!scope.all) schools = schools.filter((s) => scope.schoolIds.has(s.id));
   const schoolIds = schools.map((s) => s.id);

@@ -113,7 +113,7 @@ export default function PriestsAdmin() {
           </select>
           <select value={f.schoolId} onChange={e => setF({ ...f, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
             <option value="">School (optional)...</option>
-            {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+            {schools.filter(s => !f.priestCountryId || s.countryId === f.priestCountryId).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
           <select value={f.position} onChange={e => setF({ ...f, position: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }}>
             <option value="">Role (optional)...</option>

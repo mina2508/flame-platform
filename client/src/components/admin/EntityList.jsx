@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { cachedGet } from '../../api/client.js';
 
 // Shared building blocks for every admin list, matching the Schools screen:
 //   <ListHeader>   title line + the "+ Add" button on the right
@@ -79,6 +80,34 @@ export function EntityCard({ title, badges, meta, chips, warn, warnLabel, action
 // Searchable, FLAME-styled country filter. A native <select> is unstyleable and
 // painful at hundreds of countries, so this is a type-ahead popover: a flame-
 // tinted trigger (active state when a country is chosen) + a searchable list.
+// Country → School picker used everywhere a school is chosen. The Country pill
+// only shows when the schools span more than one country (admins, team members,
+// residents over several countries); it narrows the school list, and picking a
+// school selects its country. `countries` is optional (loaded and cached).
+export function SchoolPick({ schools = [], value, onChange, countries: given, icon = '🏫', label = 'School', allLabel, emptyLabel = 'Select a school…', searchPlaceholder = 'Type to search…' }) {
+  const [loaded, setLoaded] = useState([]);
+  const countryIdsInList = [...new Set(schools.map((x) => x.countryId).filter(Boolean))];
+  const multi = countryIdsInList.length > 1;
+  useEffect(() => {
+    if (given || !multi) return;
+    cachedGet('/countries').then((d) => setLoaded(Array.isArray(d) ? d : (d?.items || []))).catch(() => setLoaded([]));
+  }, [given, multi]);
+  const countries = (given || loaded).filter((c) => countryIdsInList.includes(c.id));
+  const countryOf = (sid) => schools.find((x) => x.id === sid)?.countryId || '';
+  const [countryId, setCountryId] = useState(() => countryOf(value));
+  useEffect(() => { const c = countryOf(value); if (c && c !== countryId) setCountryId(c); }, [value, schools.length]); // eslint-disable-line react-hooks/exhaustive-deps
+  const items = schools.filter((x) => !countryId || x.countryId === countryId);
+  return (
+    <div className="flex items-center gap-2 flex-wrap" style={{ minWidth: 0 }}>
+      {multi && (
+        <FilterPill icon="🌍" label="Country" items={countries} value={countryId} allLabel="All countries" searchPlaceholder="Type a country…"
+          onChange={(c) => { setCountryId(c); if (value && c && countryOf(value) !== c) onChange(''); }} />
+      )}
+      <FilterPill icon={icon} label={label} items={items} value={value} onChange={onChange} allLabel={allLabel} emptyLabel={emptyLabel} searchPlaceholder={searchPlaceholder} />
+    </div>
+  );
+}
+
 export function CountrySelect({ countries, value, onChange }) {
   return <FilterPill icon="🌍" label="Country" items={countries} value={value} onChange={onChange} allLabel="All countries" searchPlaceholder="Type a country…" />;
 }

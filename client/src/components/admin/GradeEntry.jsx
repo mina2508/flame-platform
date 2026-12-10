@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
-import { FilterPill } from './EntityList.jsx';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 
 // Mark entry (SCHOOLS). Pick school → class grade → school year → semester,
@@ -132,7 +132,7 @@ export default function MarkEntry({ institutionType = 'school', schoolId: fixedS
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Pick a school, class grade, year and semester, then enter each student's mark per subject. Teachers can only enter subjects they teach.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-{!fixedSchool && (<FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />)}
+{!fixedSchool && (<SchoolPick icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} schools={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />)}
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? 'Select…' : 'No classes'}</option>

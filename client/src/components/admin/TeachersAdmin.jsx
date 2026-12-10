@@ -6,7 +6,7 @@ import { toast } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
-import { ListHeader, ListToolbar, Notice, EntityCard, inputCls, FilterPill } from './EntityList.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard, inputCls, FilterPill, SchoolPick } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 import { usePeopleScope } from '../../lib/peopleScope.jsx';
 
@@ -70,6 +70,7 @@ export default function TeachersAdmin() {
   async function add(e) {
     e.preventDefault();
     if (busy) return;
+    if (!f.schoolId) { toast.error(isCtr ? 'Pick a center first.' : 'Pick a school first.'); return; }
     if (!f.schoolId) { toast.error(isCtr ? 'An education center is required for teachers.' : 'A school is required for teachers.'); return; }
     const emErr = emailError(f.email);
     if (emErr) { toast.error(emErr); return; }
@@ -145,10 +146,7 @@ export default function TeachersAdmin() {
           <input type="email" placeholder="Email" value={f.email} onChange={e => setF({ ...f, email: e.target.value })} className={`${inp} flex-1`} style={{ borderColor: 'var(--line)' }} />
         </div>
         <div className="flex gap-2 flex-wrap">
-          <select value={f.schoolId} onChange={e => setF({ ...f, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
-            <option value="">{isCtr ? 'Education Center * (required)...' : 'School * (required)...'}</option>
-            {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <SchoolPick schools={schools} value={f.schoolId} onChange={(v) => setF({ ...f, schoolId: v })} icon={isCtr ? '🎓' : '🏫'} label={isCtr ? 'Center *' : 'School *'} emptyLabel={isCtr ? 'Select a center…' : 'Select a school…'} />
         </div>
         {/* Form flags gate the 8 FLAME log forms — school-only. Education
             centers have no morning assembly / values / activities, so hidden. */}

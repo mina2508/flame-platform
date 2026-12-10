@@ -1,5 +1,5 @@
 import { useState, useEffect } from 'react';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
 import KpiCard from '../../components/KpiCard.jsx';
 import VideoHero from '../../components/VideoHero.jsx';
 import DateField from '../../components/DateField.jsx';
@@ -42,6 +42,10 @@ export default function Dashboard() {
   const [data, setData] = useState(null);
   const [schools, setSchools] = useState([]);
   const [filterSchool, setFilterSchool] = useState('');
+  // Country filter (shown when the schools span several countries).
+  const [filterCountry, setFilterCountry] = useState('');
+  const [allCountries, setAllCountries] = useState([]);
+  useEffect(() => { cachedGet('/countries').then((d) => setAllCountries(Array.isArray(d) ? d : (d?.items || []))).catch(() => {}); }, []);
   const [filterType, setFilterType] = useState('');
   const [filterStatus, setFilterStatus] = useState('');
   const [filterPeriod, setFilterPeriod] = useState('custom');
@@ -87,6 +91,7 @@ export default function Dashboard() {
     try {
       const params = { from, to };
       if (filterSchool) params.schoolId = filterSchool;
+      else if (filterCountry) params.countryId = filterCountry;
       if (filterType) params.typeId = filterType;
       if (filterStatus) params.status = filterStatus;
       const [d, s] = await Promise.allSettled([
@@ -100,11 +105,12 @@ export default function Dashboard() {
       setLoadError('Something went wrong loading the dashboard. Please try Refresh.');
     } finally { setLoading(false); }
   }
-  useEffect(() => { load(); }, [from, to, filterType, filterSchool, filterStatus]);
+  useEffect(() => { load(); }, [from, to, filterType, filterSchool, filterStatus, filterCountry]);
 
   // Category options for the filter come from the live summary.
   const categoryOptions = data?.byCategory || [];
 
+  const dashCountries = allCountries.filter((c) => schools.some((x) => x.countryId === c.id));
   return (
     <div className="space-y-5">
       {/* Welcome + role-aware launcher (landing page after login). */}
@@ -188,11 +194,20 @@ export default function Dashboard() {
                 {categoryOptions.map(t => <option key={t.typeId} value={t.typeId}>{t.label}</option>)}
               </select>
             </label>
+            {dashCountries.length > 1 && (
+            <label className="grid gap-1.5 text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>
+              Country
+              <select value={filterCountry} onChange={e => { setFilterCountry(e.target.value); setFilterSchool(''); }} className="pill-btn text-sm font-normal w-full justify-start px-4">
+                <option value="">All</option>
+                {dashCountries.map(c => <option key={c.id} value={c.id}>{c.name}</option>)}
+              </select>
+            </label>
+            )}
             <label className="grid gap-1.5 text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>
               School
               <select value={filterSchool} onChange={e => setFilterSchool(e.target.value)} className="pill-btn text-sm font-normal w-full justify-start px-4">
                 <option value="">All</option>
-                {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
+                {schools.filter(s => !filterCountry || s.countryId === filterCountry).map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
               </select>
             </label>
             <label className="grid gap-1.5 text-xs font-black uppercase" style={{ color: 'var(--muted)' }}>

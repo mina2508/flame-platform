@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
-import { FilterPill } from './EntityList.jsx';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
 
@@ -56,7 +56,7 @@ export default function AcademicsAdmin({ institutionType = 'school', schoolId: s
       {!preScoped && (
         <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
           <div className="flex items-center gap-2 flex-wrap">
-            <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
+            <SchoolPick icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} schools={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
             <span className="text-xs" style={{ color: 'var(--muted)' }}>{isCenter ? 'Monthly grading per course.' : 'Subjects, years & semesters, and per-class subject setup.'}</span>
           </div>
         </div>
