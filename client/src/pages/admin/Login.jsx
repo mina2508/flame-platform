@@ -11,7 +11,7 @@ import VideoHero from '../../components/VideoHero.jsx';
 // the auth card below. Branding, show/hide password, remember-me,
 // forgot-password, EN/FR toggle, friendly errors, and an "Apply to FLAME" entry.
 export default function Login() {
-  const { login, changePassword } = useAuth();
+  const { login, changePassword, pending, logout } = useAuth();
   const { lang, setLang } = useI18n();
   const navigate = useNavigate();
   const location = useLocation();
@@ -28,7 +28,9 @@ export default function Login() {
   const [applyOpen, setApplyOpen] = useState(false);
 
   // First-login password change
-  const [mustChange, setMustChange] = useState(false);
+  // Also forced after a reload while the temporary password is still unchanged.
+  const [mustChange, setMustChange] = useState(() => !!pending);
+  const [curPass, setCurPass] = useState('');
   const [newPass, setNewPass] = useState('');
   const [newPass2, setNewPass2] = useState('');
 
@@ -87,7 +89,7 @@ export default function Login() {
     if (newPass.length < 6) return setError(T.short);
     if (newPass !== newPass2) return setError(T.mism);
     setBusy(true);
-    try { await changePassword(password, newPass); navigate(from, { replace: true }); }
+    try { await changePassword(password || curPass, newPass); navigate(from, { replace: true }); }
     catch (err) { setError(err.response?.data?.error || 'Could not change password'); }
     finally { setBusy(false); }
   }
@@ -114,11 +116,13 @@ export default function Login() {
         <h1 className="font-serif font-bold text-ink text-xl mb-1">{T.setTitle}</h1>
         <p className="text-sm mb-5" style={{ color: 'var(--muted)' }}>{T.setSub}</p>
         <form onSubmit={doChange} className="space-y-4">
+          {!password && <input type="password" className={inp} style={st} value={curPass} onChange={e => setCurPass(e.target.value)} placeholder={lang === 'fr' ? 'Mot de passe temporaire' : 'Temporary password'} />}
           <input type="password" className={inp} style={st} value={newPass} onChange={e => setNewPass(e.target.value)} placeholder={T.np} />
           <input type="password" className={inp} style={st} value={newPass2} onChange={e => setNewPass2(e.target.value)} placeholder={T.np2} />
           {error && <p className="text-sm" style={{ color: 'var(--danger)' }}>{error}</p>}
           <button disabled={busy} className="pill-btn pill-btn-primary w-full text-sm">{busy ? T.saving : T.saveCont}</button>
         </form>
+        <button type="button" onClick={() => { logout(); setMustChange(false); setPassword(''); setCurPass(''); }} className="text-xs mt-4" style={{ color: 'var(--flame)', border: 'none', background: 'none', cursor: 'pointer' }}>{T.back}</button>
       </div>
     );
   } else if (forgot) {

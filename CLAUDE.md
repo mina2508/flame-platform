@@ -122,7 +122,13 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - Principal "not visited today" alerts are grouped: one per school listing the classes.
   - Classes with no subjects are promoted normally (unchanged, by design).
   - Team members get the Today per-school overview (`/api/my/overview` allows team_member; links go to the school page and the admin report tabs).
-- PRs #22–#135 merged in the 2026-12-07/10 session.
+- Remaining role-test bugs (PR #136):
+  - First login with a temporary password now really forces a new password: `auth.jsx` keeps the user in `pending` (not signed in) while `mustChangePassword`, also after a reload (`/auth/me` returns `mustChangePassword`); Login shows the set-password form (asks for the temporary password if it was lost by a reload) + Back. Before, `setUser` switched App to the signed-in routes and skipped the form, so accounts stayed "Pending first login".
+  - Users: 📋 Copy buttons for the username and the temporary password.
+  - School page: the student number is shown to everyone who can open the school (list still needs permission; tile not clickable); teacher/worker counts show "—" without staff permission.
+  - Person page: a subject set per semester is listed once per class; Classes include the classes they teach subjects in.
+  - Finalize "grades missing" pop-up renders in a portal (it was pinned to the animated card, far below the button).
+- PRs #22–#136 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".

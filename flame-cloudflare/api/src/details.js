@@ -219,7 +219,8 @@ export function registerDetails(app) {
         `SELECT (SELECT COUNT(*) FROM Person p WHERE ${STAFF_TEACHER_WHERE}) AS teachers,
                 (SELECT COUNT(*) FROM Person p WHERE ${STAFF_WORKER_WHERE}) AS workers`, [s.id]) : { teachers: 0, workers: 0 },
       // Only the count: the list is paged via GET /api/schools/:id/students.
-      canPeople ? one(c.env.DB, 'SELECT COUNT(*) AS n FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?)', [s.id]) : { n: 0 },
+      // The number is shown to everyone who may open the school; the list needs canPeople.
+      one(c.env.DB, 'SELECT COUNT(*) AS n FROM Student WHERE classId IN (SELECT id FROM ClassLevel WHERE schoolId = ?)', [s.id]),
       // Priests/residents of this school's country (country-bound staff).
       (canPeople && s.countryId)
         ? all(c.env.DB, "SELECT id, fullName, position FROM Person WHERE priestCountryId = ? AND position IN ('Priest','Resident') ORDER BY position ASC, fullName ASC", [s.countryId])

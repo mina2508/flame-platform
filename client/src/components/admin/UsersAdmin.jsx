@@ -6,6 +6,25 @@ import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import { useListRefresh } from '../../lib/useListRefresh.js';
 
+// Small 📋 button that copies a value (username / temporary password).
+function CopyBtn({ value, label = 'Copy' }) {
+  const [done, setDone] = useState(false);
+  async function copy(e) {
+    e.stopPropagation();
+    try {
+      if (navigator.clipboard?.writeText) await navigator.clipboard.writeText(value);
+      else { const t = document.createElement('textarea'); t.value = value; document.body.appendChild(t); t.select(); document.execCommand('copy'); t.remove(); }
+      setDone(true); setTimeout(() => setDone(false), 1500);
+    } catch { toast.error('Could not copy — select the text instead.'); }
+  }
+  return (
+    <button type="button" onClick={copy} title={label} className="text-xs font-bold ml-1"
+      style={{ color: done ? '#1a7f4b' : 'var(--flame-deep)', border: '1px solid var(--line)', borderRadius: 8, padding: '1px 7px', background: '#fff', cursor: 'pointer' }}>
+      {done ? '✓ Copied' : '📋 Copy'}
+    </button>
+  );
+}
+
 // 7-role model (+ legacy roles kept visible so existing accounts still edit).
 const ROLES = ['admin', 'viewer', 'team_member', 'resident', 'priest', 'principal', 'teacher'];
 const ROLE_LABELS = {
@@ -192,7 +211,7 @@ export default function UsersAdmin() {
             ? <span>✅ Welcome email sent to <strong>{notice.name}</strong> with their temporary password.</span>
             : <>
                 <div>🔑 Temporary password for <strong>{notice.name}</strong> (share it securely — shown once):</div>
-                {notice.tempPassword && <code style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--flame-deep)' }}>{notice.tempPassword}</code>}
+                {notice.tempPassword && <><code style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--flame-deep)', userSelect: 'all' }}>{notice.tempPassword}</code><CopyBtn value={notice.tempPassword} label="Copy password" /></>}
                 {notice.reason && (
                   <div className="text-xs mt-1" style={{ color: 'var(--danger)' }}>⚠ Not emailed — {notice.reason}</div>
                 )}
@@ -337,7 +356,7 @@ export default function UsersAdmin() {
               <EntityCard
                 title={u.name}
                 badges={<>
-                  {u.username && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{`username: ${u.username}`}</span>}
+                  {u.username && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{'username: '}<span style={{ userSelect: 'all', color: 'var(--ink)' }}>{u.username}</span><CopyBtn value={u.username} label="Copy username" /></span>}
                   {u.email && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{u.email}</span>}
                   {!u.active && <span className="badge badge-warn text-xs ml-2">Inactive</span>}
                 </>}
@@ -384,7 +403,8 @@ export default function UsersAdmin() {
               {rowPw?.userId === u.id && rowPw.tempPassword && (
                 <div className="rounded-xl px-3 py-2 mt-1 text-sm flex items-center gap-2 flex-wrap" style={{ background: '#fff2ec', border: '1px solid var(--flame)' }}>
                   <span>🔑 Temporary password (shown once):</span>
-                  <code style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--flame-deep)' }}>{rowPw.tempPassword}</code>
+                  <code style={{ fontSize: 16, fontWeight: 'bold', color: 'var(--flame-deep)', userSelect: 'all' }}>{rowPw.tempPassword}</code>
+                  <CopyBtn value={rowPw.tempPassword} label="Copy password" />
                   <button onClick={() => setRowPw(null)} className="text-xs ml-auto" style={{ color: 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }}>dismiss</button>
                 </div>
               )}
