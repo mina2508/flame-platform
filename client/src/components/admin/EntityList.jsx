@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { cachedGet } from '../../api/client.js';
+import { useAuth } from '../../lib/auth.jsx';
 
 // Shared building blocks for every admin list, matching the Schools screen:
 //   <ListHeader>   title line + the "+ Add" button on the right
@@ -86,13 +87,17 @@ export function EntityCard({ title, badges, meta, chips, warn, warnLabel, action
 // school selects its country. `countries` is optional (loaded and cached).
 export function SchoolPick({ schools = [], value, onChange, countries: given, icon = '🏫', label = 'School', allLabel, emptyLabel = 'Select a school…', searchPlaceholder = 'Type to search…' }) {
   const [loaded, setLoaded] = useState([]);
+  const { user } = useAuth() || {};
+  // Admins, viewers and team members cover every country: they always choose the
+  // country first. Others only when their schools span several countries.
+  const global = (user?.roles || []).some((r) => ['admin', 'viewer', 'team_member'].includes(r));
   const countryIdsInList = [...new Set(schools.map((x) => x.countryId).filter(Boolean))];
-  const multi = countryIdsInList.length > 1;
+  const multi = global || countryIdsInList.length > 1;
   useEffect(() => {
     if (given || !multi) return;
     cachedGet('/countries').then((d) => setLoaded(Array.isArray(d) ? d : (d?.items || []))).catch(() => setLoaded([]));
   }, [given, multi]);
-  const countries = (given || loaded).filter((c) => countryIdsInList.includes(c.id));
+  const countries = global ? (given || loaded) : (given || loaded).filter((c) => countryIdsInList.includes(c.id));
   const countryOf = (sid) => schools.find((x) => x.id === sid)?.countryId || '';
   const [countryId, setCountryId] = useState(() => countryOf(value));
   useEffect(() => { const c = countryOf(value); if (c && c !== countryId) setCountryId(c); }, [value, schools.length]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -103,7 +108,7 @@ export function SchoolPick({ schools = [], value, onChange, countries: given, ic
         <FilterPill icon="🌍" label="Country" items={countries} value={countryId} allLabel="All countries" searchPlaceholder="Type a country…"
           onChange={(c) => { setCountryId(c); if (value && c && countryOf(value) !== c) onChange(''); }} />
       )}
-      <FilterPill icon={icon} label={label} items={items} value={value} onChange={onChange} allLabel={allLabel} emptyLabel={emptyLabel} searchPlaceholder={searchPlaceholder} />
+      <FilterPill icon={icon} label={label} items={items} value={value} onChange={onChange} allLabel={allLabel} emptyLabel={countryId && !items.length ? 'No schools in this country' : emptyLabel} searchPlaceholder={searchPlaceholder} />
     </div>
   );
 }
