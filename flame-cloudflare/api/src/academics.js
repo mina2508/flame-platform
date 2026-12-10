@@ -1013,13 +1013,14 @@ async function recomputeSubjectMark(env, classSubjectId, studentId, semesterId, 
   const comps = await all(env.DB, 'SELECT * FROM GradeComponent WHERE classSubjectId = ?', [classSubjectId]);
   if (!comps.length) return; // no components → single-score Mark is managed elsewhere
   const mode = cs.weightMode || 'percent';
-  let finalPct = null;
+  let finalPct = null; let graded = 0;
   if (mode === 'points') {
     let earned = 0, max = 0;
     for (const comp of comps) {
       const items = await all(env.DB, 'SELECT * FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ? ORDER BY createdAt ASC', [comp.id, studentId, semesterId]);
       const cp = componentPct(comp, items);
       if (cp == null) continue;            // ungraded component contributes nothing yet
+      graded++;
       earned += (cp / 100) * Number(comp.weight);
       max += Number(comp.weight);
     }
@@ -1030,6 +1031,7 @@ async function recomputeSubjectMark(env, classSubjectId, studentId, semesterId, 
       const items = await all(env.DB, 'SELECT * FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ? ORDER BY createdAt ASC', [comp.id, studentId, semesterId]);
       const cp = componentPct(comp, items);
       if (cp == null) continue;
+      graded++;
       wSum += Number(comp.weight); wAcc += Number(comp.weight) * cp;
     }
     finalPct = wSum > 0 ? wAcc / wSum : null;
@@ -1040,7 +1042,8 @@ async function recomputeSubjectMark(env, classSubjectId, studentId, semesterId, 
   const threshPct = eff.scaleType === 'percent' ? eff.passThreshold
     : eff.scaleType === 'points' ? (eff.maxScore > 0 ? (eff.passThreshold / eff.maxScore) * 100 : 50)
     : eff.passThreshold;
-  const passed = finalPct >= threshPct ? 1 : 0;
+  // Pass/fail is only decided once EVERY part is graded (one part alone can't pass a subject).
+  const passed = graded < comps.length ? null : (finalPct >= threshPct ? 1 : 0);
   const existing = await one(env.DB, 'SELECT id FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId = ?', [studentId, classSubjectId, semesterId]);
   const data = { schoolId: cs ? (await one(env.DB, 'SELECT schoolId FROM ClassLevel WHERE id = ?', [cs.classId]))?.schoolId : null, classId: cs.classId, classSubjectId, studentId, semesterId, score: null, pct: finalPct, letter: null, passed, enteredById: userId, enteredAt: nowIso() };
   if (existing) await update(env.DB, 'Mark', existing.id, data);

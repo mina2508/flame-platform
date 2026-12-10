@@ -95,7 +95,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Grade components: new `entryMode` 'single' = ONE value per student (default for new components; saving replaces; score = that value); 'average'/'best'/'latest' = several entries. Mode can be changed per component in Academics (select next to each component). Grade pop-up shows one value with ✎ Edit / ✕ for single components (`SingleValue` in `GradeEntry.jsx`) (PR #127).
 - Changing a component's mode/weight/max now recomputes the cached subject Marks of every student with entries (PR #128).
 - Grade grid for component subjects shows "earned/full so far" + "N of M parts · names" (complete → final %), tooltip per part; `/api/marks/roster` returns `parts` per student mark. Breakdown header: Earned so far X of full, what's still to grade, and the graded-parts % (PR #129).
-- PRs #22–#129 merged in the 2026-12-07/10 session.
+- Component subjects: `Mark.passed` stays NULL until every component is graded (PR #130).
+- PRs #22–#130 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
