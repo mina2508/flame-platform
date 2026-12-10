@@ -1506,8 +1506,8 @@ app.delete('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), asy
 // Who sees which birthdays (and the phone to call / message):
 //   admin, viewer, team member, a Flame servant → everyone in every country;
 //   resident / priest → people and students of their country(ies);
-//   principal → their school's staff and students;
-//   teacher → students of the classes they teach (subject, course or homeroom).
+//   principal / teacher → everyone at their school(s) (staff + students) and
+//   the priests / residents of those schools' countries.
 // Roles add up. Medical team birthdays only for the everyone group.
 app.get('/api/birthdays', async (c) => {
   const month = c.req.query('month'); const q = c.req.query('q');
@@ -1528,11 +1528,20 @@ app.get('/api/birthdays', async (c) => {
       for (const r of await all(c.env.DB, "SELECT schoolId FROM UserSchool WHERE userId = ?", [user.id])) principalSchools.add(r.schoolId);
     }
     if (roles.includes('teacher') && me) {
+      // A teacher sees everyone at the school(s) they work at: main, extra, and
+      // any school where they teach a class.
       for (const r of await all(c.env.DB,
-        `SELECT cs.classId AS id FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId WHERE cst.teacherId = ?1
-         UNION SELECT classId FROM ClassTeacher WHERE teacherId = ?1
-         UNION SELECT id FROM ClassLevel WHERE teacherId = ?1`, [me.id])) teacherClasses.add(r.id);
+        `SELECT ?2 AS id WHERE ?2 IS NOT NULL
+         UNION SELECT schoolId FROM PersonSchool WHERE personId = ?1
+         UNION SELECT cl.schoolId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cst.teacherId = ?1
+         UNION SELECT cl.schoolId FROM ClassTeacher ct JOIN ClassLevel cl ON cl.id = ct.classId WHERE ct.teacherId = ?1`, [me.id, me.schoolId || null])) if (r.id) principalSchools.add(r.id);
     }
+  }
+  // Teachers and principals also see the priests and residents of their schools' countries.
+  const leaderCountries = new Set();
+  if (!everyone) {
+    const sc = await all(c.env.DB, 'SELECT id, countryId FROM School');
+    for (const x of sc) if (principalSchools.has(x.id) && x.countryId) leaderCountries.add(x.countryId);
   }
   const schools = await all(c.env.DB, 'SELECT id, name, countryId FROM School');
   const schoolById = new Map(schools.map((s) => [s.id, s]));
@@ -1548,7 +1557,9 @@ app.get('/api/birthdays', async (c) => {
   for (const p of await all(c.env.DB, 'SELECT * FROM Person WHERE birthdate IS NOT NULL OR dob IS NOT NULL')) {
     const pCountries = [p.priestCountryId, schoolById.get(p.schoolId)?.countryId, ...(extraCountries.get(p.id) || [])].filter(Boolean);
     const pSchools = [p.schoolId, ...(extraSchools.get(p.id) || [])].filter(Boolean);
-    const ok = everyone || pCountries.some((x) => countries.has(x)) || pSchools.some((x) => principalSchools.has(x)) || (me && p.id === me.id);
+    const isLeader = ['Priest', 'Resident'].includes(p.position) || !!p.isPriest;
+    const ok = everyone || pCountries.some((x) => countries.has(x)) || pSchools.some((x) => principalSchools.has(x))
+      || (isLeader && pCountries.some((x) => leaderCountries.has(x))) || (me && p.id === me.id);
     if (!ok) continue;
     const dob = p.birthdate || p.dob;
     out.push({ id: p.id, name: p.fullName, position: p.position || 'Person', contact: p.contact || null, contactLabel: p.contact ? 'Contact' : null,
