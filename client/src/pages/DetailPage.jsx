@@ -15,6 +15,7 @@ import { toast, confirmDialog } from '../components/Notify.jsx';
 import { Rows, EntityLink, RelatedList } from './detail/DetailShared.jsx';
 import { useListRefresh } from '../lib/useListRefresh.js';
 import BackButton from '../components/ui/BackButton.jsx';
+import DateField from '../components/DateField.jsx';
 
 // Heaviest detail sub-views are code-split into their own chunks so they load
 // on demand (under the <Suspense> boundary below) instead of bloating the
@@ -99,7 +100,7 @@ export default function DetailPage({ type }) {
           dead "Manage in Database" link). */}
       {(type === 'person' || type === 'student' || type === 'school') && (
         <EntityActions type={type} data={data} roles={roles}
-          onSaved={(fresh) => setData((d) => ({ ...d, ...fresh }))}
+          onSaved={(fresh) => setData((d) => ({ ...d, ...fresh, ...(fresh?.enrolledDate ? { joinedDate: String(fresh.enrolledDate).slice(0, 10) } : {}), ...(fresh?.birthday ? { birthday: String(fresh.birthday).slice(0, 10) } : {}) }))}
           onDeleted={() => navigate(-1)} />
       )}
 
@@ -1106,15 +1107,19 @@ function EntityActions({ type, data, roles, onSaved, onDeleted }) {
   const titleField = type === 'school' ? 'name' : 'fullName';
 
   // Editable fields per entity (kept minimal + safe).
+  // Third item 'date' = a date picker (no future birthdates).
   const fields = type === 'person'
-    ? [['fullName', 'Full name'], ['position', 'Position'], ['contact', 'Contact'], ['email', 'Email'], ['birthdate', 'Birthdate (YYYY-MM-DD)']]
+    ? [['fullName', 'Full name'], ['position', 'Position'], ['contact', 'Contact'], ['email', 'Email'], ['birthdate', 'Birthdate', 'date'], ['joinDate', 'Joined our school', 'date']]
     : type === 'student'
-      ? [['fullName', 'Full name'], ['fatherName', 'Father'], ['fatherContact', 'Father contact'], ['motherName', 'Mother'], ['motherContact', 'Mother contact']]
+      ? [['fullName', 'Full name'], ['birthday', 'Birthdate', 'date'], ['enrolledDate', 'Joined school', 'date'], ['phone', 'Student phone (optional)'], ['fatherName', 'Father'], ['fatherContact', 'Father contact'], ['motherName', 'Mother'], ['motherContact', 'Mother contact']]
       : [['name', 'School name'], ['city', 'City'], ['region', 'Region'], ['address', 'Address'], ['phone', 'Phone'], ['email', 'Email']];
 
   function startEdit() {
     const seed = {};
-    for (const [k] of fields) seed[k] = (data[k] ?? (k === 'birthdate' ? (data.birthdate || '').slice(0, 10) : '')) || '';
+    for (const [k, , kind] of fields) {
+      const v = k === 'enrolledDate' ? (data.enrolledDate || data.joinedDate) : data[k];
+      seed[k] = kind === 'date' ? String(v || '').slice(0, 10) : (v ?? '');
+    }
     setForm(seed);
     setEditing(true);
   }
@@ -1154,10 +1159,12 @@ function EntityActions({ type, data, roles, onSaved, onDeleted }) {
     <div className="glass-card p-5 fade-up space-y-3" style={{ borderRadius: 18 }}>
       <h3 className="font-serif text-ink text-lg">Edit {type}</h3>
       <div className="grid sm:grid-cols-2 gap-3">
-        {fields.map(([k, label]) => (
+        {fields.map(([k, label, kind]) => (
           <div key={k}>
             <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{label}</label>
-            <input className={inp} style={st} value={form[k] ?? ''} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />
+            {kind === 'date'
+              ? <DateField value={form[k] || ''} onChange={(v) => setForm((f) => ({ ...f, [k]: v }))} max={k === 'birthday' || k === 'birthdate' ? todayLocal() : undefined} placeholder="Pick a date" style={{ width: '100%', minHeight: 42 }} />
+              : <input className={inp} style={st} value={form[k] ?? ''} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value }))} />}
           </div>
         ))}
       </div>

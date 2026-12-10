@@ -121,6 +121,7 @@ export function registerDetails(app) {
       country: country ? { id: country.id, name: country.name } : null,
       birthday: s.birthday ? String(s.birthday).slice(0, 10) : null,
       joinedDate: s.enrolledDate || (s.createdAt ? String(s.createdAt).slice(0, 10) : null),
+      phone: showContact ? (s.phone || null) : null,
       fatherName: showContact ? (s.fatherName || null) : null,
       fatherContact: showContact ? (s.fatherContact || null) : null,
       motherName: showContact ? (s.motherName || null) : null,
