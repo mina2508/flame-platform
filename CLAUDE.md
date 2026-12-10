@@ -134,7 +134,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - Every add/remove is logged in table `RoleChange` (D1 only). `roleChangeAlerts` in roles.js feeds NeedsAttention: "X is no longer a teacher — N subject(s) need a new teacher" (admin, the school's principal, country residents/priests; until every subject has a teacher again), "School has no principal", and 7-day info for other removals.
   - New-user person pop-up: required school/country follow every selected role; it and the role dialogs render in a portal (opened far down the page before).
   - D1 changes: `Person.teacherLeftAt`, `Person.principalLeftAt`, table `RoleChange`.
-- PRs #22–#137 merged in the 2026-12-07/10 session.
+- Role dialogs: searchable Country + School pills (country narrows schools and the existing-person list; picking a school sets its country); the new-person pop-up shows Country first and filters its schools (PR #138).
+- PRs #22–#138 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".

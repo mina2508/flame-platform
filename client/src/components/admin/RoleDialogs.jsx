@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
+import { FilterPill } from './EntityList.jsx';
 
 // Pop-ups for adding / removing ONE role on an existing user (Users admin).
 // Rendered in a portal so they always open in the middle of the screen.
@@ -29,6 +30,9 @@ const Label = ({ children }) => <label className="block text-xs font-bold mb-1" 
 export function AddRoleDialog({ user, role, schools, countries, onClose, onDone }) {
   const [info, setInfo] = useState(null);
   const [f, setF] = useState({ schoolId: '', countryIds: [], joinDate: '', teacherFlags: [], personMode: 'auto', personId: '' });
+  // Country filter for the school and person pickers.
+  const [countryId, setCountryId] = useState('');
+  const countryOfSchool = (sid) => schools.find((x) => x.id === sid)?.countryId || '';
   const [people, setPeople] = useState([]);
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
@@ -39,6 +43,7 @@ export function AddRoleDialog({ user, role, schools, countries, onClose, onDone 
   useEffect(() => {
     api.get(`/users/${user.id}/role-info`).then((r) => {
       const d = r.data; setInfo(d);
+      setCountryId(countryOfSchool(d.person?.schoolId) || d.person?.priestCountryId || (d.countryIds || [])[0] || '');
       setF((x) => ({
         ...x,
         schoolId: d.person?.schoolId || '',
@@ -95,9 +100,10 @@ export function AddRoleDialog({ user, role, schools, countries, onClose, onDone 
                 <select className={inp} style={st} value={f.personId} onChange={(e) => {
                   const p = people.find((x) => x.id === e.target.value);
                   setF({ ...f, personId: e.target.value, schoolId: p?.schoolId || f.schoolId, countryIds: p?.priestCountryId ? [p.priestCountryId] : f.countryIds });
+                  if (p?.schoolId) setCountryId(countryOfSchool(p.schoolId));
                 }}>
                   <option value="">{people.length ? 'Pick a person…' : 'No unlinked records of this type'}</option>
-                  {people.map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
+                  {people.filter((p) => !countryId || countryOfSchool(p.schoolId) === countryId || p.priestCountryId === countryId).map((p) => <option key={p.id} value={p.id}>{p.fullName}</option>)}
                 </select>
               )}
             </div>
@@ -107,10 +113,13 @@ export function AddRoleDialog({ user, role, schools, countries, onClose, onDone 
         {needsSchool && (
           <div>
             <Label>{role === 'teacher' ? 'School where they teach *' : 'School they lead *'}</Label>
-            <select className={inp} style={st} value={f.schoolId} onChange={(e) => setF({ ...f, schoolId: e.target.value })}>
-              <option value="">Pick a school…</option>
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <div className="flex gap-2 flex-wrap">
+              <FilterPill icon="🌍" label="Country" items={countries} value={countryId} allLabel="All countries" searchPlaceholder="Type a country…"
+                onChange={(v) => { setCountryId(v); if (v && f.schoolId && countryOfSchool(f.schoolId) !== v) setF({ ...f, schoolId: '' }); }} />
+              <FilterPill icon="🏫" label="School" items={schools.filter((x) => !countryId || x.countryId === countryId)} value={f.schoolId}
+                searchPlaceholder="Type a school…" emptyLabel="Pick a school…"
+                onChange={(v) => { setF({ ...f, schoolId: v }); if (v) setCountryId(countryOfSchool(v)); }} />
+            </div>
             {role === 'teacher' && person?.schoolId && f.schoolId && f.schoolId !== person.schoolId && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>Added as an extra school; their main school stays the same.</p>}
             {role === 'principal' && <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>A school has one principal. If it already has one, remove that role first.</p>}
           </div>
@@ -127,10 +136,8 @@ export function AddRoleDialog({ user, role, schools, countries, onClose, onDone 
                 })}
               </div>
             ) : (
-              <select className={inp} style={st} value={f.countryIds[0] || ''} onChange={(e) => setF({ ...f, countryIds: e.target.value ? [e.target.value] : [] })}>
-                <option value="">Pick a country…</option>
-                {countries.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
-              </select>
+              <FilterPill icon="🌍" label="Country" items={countries} value={f.countryIds[0] || ''} searchPlaceholder="Type a country…" emptyLabel="Pick a country…"
+                onChange={(v) => { setF({ ...f, countryIds: v ? [v] : [] }); setCountryId(v); }} />
             )}
             <p className="text-xs mt-1" style={{ color: 'var(--muted)' }}>They will see every school in {multiCountry ? 'these countries' : 'this country'}.</p>
           </div>

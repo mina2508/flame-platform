@@ -507,6 +507,17 @@ function NewPersonModal({ position, roles = [], schools, countries, initial, def
           <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Birthdate (optional)</label>
           <input type="date" className={inp} style={st} max={new Date().toISOString().slice(0, 10)} value={p.birthdate || ''} onChange={(e) => setP({ ...p, birthdate: e.target.value })} />
         </div>
+        {/* Country — required for priest/resident, optional otherwise. Auto-filled
+            from the chosen school's country when a school is picked. */}
+        <div>
+          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>
+            Country {countryRequired ? '*' : <span style={{ fontWeight: 400 }}>(narrows the schools)</span>}
+          </label>
+          <select className={inp} style={st} value={p.priestCountryId} onChange={(e) => { const v = e.target.value; const sc = schools.find((x) => x.id === p.schoolId); setP({ ...p, priestCountryId: v, schoolId: sc && v && sc.countryId !== v ? '' : p.schoolId }); }}>
+            <option value="">{countryRequired ? 'Select a country…' : 'No country'}</option>
+            {countries.map((cn) => <option key={cn.id} value={cn.id}>{cn.name}</option>)}
+          </select>
+        </div>
         {/* School — required for teacher/principal/servant, optional otherwise
             (so e.g. a priest/resident who also serves in a school is captured). */}
         <div>
@@ -515,18 +526,7 @@ function NewPersonModal({ position, roles = [], schools, countries, initial, def
           </label>
           <select className={inp} style={st} value={p.schoolId} onChange={(e) => onSchool(e.target.value)}>
             <option value="">{schoolRequired ? 'Select a school…' : 'No school'}</option>
-            {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
-        </div>
-        {/* Country — required for priest/resident, optional otherwise. Auto-filled
-            from the chosen school's country when a school is picked. */}
-        <div>
-          <label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>
-            Country {countryRequired ? '*' : <span style={{ fontWeight: 400 }}>(optional)</span>}
-          </label>
-          <select className={inp} style={st} value={p.priestCountryId} onChange={(e) => setP({ ...p, priestCountryId: e.target.value })}>
-            <option value="">{countryRequired ? 'Select a country…' : 'No country'}</option>
-            {countries.map((cn) => <option key={cn.id} value={cn.id}>{cn.name}</option>)}
+            {schools.filter((s) => !p.priestCountryId || s.countryId === p.priestCountryId).map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
           </select>
         </div>
         {position === 'Teacher' && (
