@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
 import { api, cachedGet } from '../../api/client.js';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { FilterPill } from './EntityList.jsx';
@@ -357,7 +358,9 @@ function SemesterRow({ sm, onChanged, isAdmin, schoolId }) {
   }
   return (
     <>
-    {check && (
+    {/* Portal: an animated (transformed) parent would otherwise pin this "fixed"
+        pop-up to the card, far below the button the user clicked. */}
+    {check && createPortal(
       <div onClick={() => setCheck(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
         <div onClick={(e) => e.stopPropagation()} className="glass-card p-6" style={{ borderRadius: 20, background: '#fff', maxWidth: 480, width: '100%' }}>
           <h3 className="font-serif text-ink text-xl mb-2">Finalize {sm.name}?</h3>
@@ -373,7 +376,7 @@ function SemesterRow({ sm, onChanged, isAdmin, schoolId }) {
             {isAdmin && <button onClick={() => doFinalize(true)} className="pill-btn text-sm" style={{ background: 'var(--danger)', color: '#fff', borderColor: 'transparent' }}>Finalize anyway</button>}
           </div>
         </div>
-      </div>
+      </div>, document.body,
     )}
     <div className="flex items-center gap-2 flex-wrap rounded-lg px-2 py-1.5" style={{ background: status === 'current' ? '#f4fbf6' : 'transparent' }}>
       <input className={inp} style={{ ...st, width: 110 }} value={f.name} disabled={locked} onChange={(e) => setF({ ...f, name: e.target.value })} />

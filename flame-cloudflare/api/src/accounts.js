@@ -156,9 +156,9 @@ export function registerAccounts(app) {
     const user = c.get('user');
     const scope = await resolveScope(c.env, user);
     // Full user row (for personId + default language + coordinator resolution).
-    const full = await one(c.env.DB, 'SELECT id, role, personId, coordinator FROM User WHERE id = ?', [user.id]);
+    const full = await one(c.env.DB, 'SELECT id, role, personId, coordinator, mustChangePassword FROM User WHERE id = ?', [user.id]);
     const defaultLanguage = full ? await defaultLanguageFor(c.env, full) : 'en';
-    return c.json({ ...user, coordinator: !!(full && full.coordinator), defaultLanguage, scope: scope.all ? 'all' : { schools: [...scope.schoolIds], countries: [...scope.countryIds] } });
+    return c.json({ ...user, coordinator: !!(full && full.coordinator), mustChangePassword: !!(full && full.mustChangePassword), defaultLanguage, scope: scope.all ? 'all' : { schools: [...scope.schoolIds], countries: [...scope.countryIds] } });
   });
 
   // ── USER MANAGEMENT (admin) ── with opt-in pagination + search

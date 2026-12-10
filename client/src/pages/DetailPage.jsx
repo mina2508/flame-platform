@@ -159,8 +159,12 @@ function PersonView({ d: d0, canEdit }) {
   const teachesToo = d.isTeacher && base !== 'Teacher';
   const principalToo = d.isPrincipal && base !== 'Principal';
   const DAY = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
-  const subjects = d.subjectsTaught || [];
-  const classes = d.classesTaught || [];
+  // A subject set per semester has one row per semester: list it once per class.
+  const subjects = [];
+  for (const x of d.subjectsTaught || []) if (!subjects.some((y) => y.classId === x.classId && y.subject === x.subject)) subjects.push(x);
+  // Classes = homeroom/course classes + every class they teach a subject in.
+  const classes = [...(d.classesTaught || [])];
+  for (const x of subjects) if (x.classId && !classes.some((y) => y.id === x.classId)) classes.push({ id: x.classId, name: x.className, schoolId: x.schoolId, schoolName: x.schoolName });
   const slots = d.timetable || [];
   // Schools they teach at: main school + extra schools + schools of anything they teach.
   const teachSchools = [];
@@ -476,7 +480,7 @@ function SchoolView({ d, reload }) {
         ]} />
         {/* Quick counts */}
         <div className="grid grid-cols-3 sm:grid-cols-6 gap-2 mt-4">
-          {[[isCenter ? 'Learners' : 'Students', c.students, 'sec-students'], ['Teachers', c.teachers, 'sec-teachers'], ['Workers', c.workers, 'sec-workers'], [isCenter ? 'Courses' : 'Classes', c.classes, 'sec-classes'],
+          {[[isCenter ? 'Learners' : 'Students', c.students, d.canListStudents !== false ? 'sec-students' : null], ['Teachers', d.canListStaff !== false ? c.teachers : null, d.canListStaff !== false ? 'sec-teachers' : null], ['Workers', d.canListStaff !== false ? c.workers : null, d.canListStaff !== false ? 'sec-workers' : null], [isCenter ? 'Courses' : 'Classes', c.classes, 'sec-classes'],
             ['Missions', c.missions, 'sec-missions'], ['Logs', c.logs, null]].map(([label, n, target]) => {
             const cls = 'rounded-xl border p-3 text-center';
             const st = { borderColor: 'var(--line)', background: '#fffaf4' };
