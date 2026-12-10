@@ -14,6 +14,7 @@ import { registerReports } from './reports.js';
 import { registerSearch } from './search.js';
 import { registerDetails } from './details.js';
 import { registerSubscriptions } from './subscriptions.js';
+import { registerRoles } from './roles.js';
 import { registerAttention } from './attention.js';
 import { registerTimetables } from './timetables.js';
 import { registerHolidays } from './holidays.js';
@@ -264,7 +265,7 @@ app.get('/api/schools/:id/staff', async (c) => {
   const lp = params.length;
   const [items, tot, counts] = await Promise.all([
     all(c.env.DB,
-      `SELECT p.id, p.fullName, p.position, p.assignedRole, p.isPriest, p.schoolId, ${showContact ? 'p.contact' : 'NULL AS contact'},
+      `SELECT p.id, p.fullName, p.position, p.assignedRole, p.isPriest, p.schoolId, p.teacherLeftAt, ${showContact ? 'p.contact' : 'NULL AS contact'},
               (SELECT group_concat(flag) FROM TeacherFlag tf WHERE tf.personId = p.id) AS flags
          FROM Person p WHERE ${W} ORDER BY p.fullName COLLATE NOCASE ASC LIMIT ?${lp + 1} OFFSET ?${lp + 2}`,
       [...params, limit, offset]),
@@ -1218,9 +1219,9 @@ async function eligibleTeachersForSchool(env, school) {
   if (!school) return [];
   const rows = await all(env.DB,
     `SELECT id, fullName, position, joinDate FROM Person
-       WHERE (position IN ('Teacher','Worker') AND schoolId = ?)
+       WHERE teacherLeftAt IS NULL AND ((position IN ('Teacher','Worker') AND schoolId = ?)
           OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?)
-          OR (position IN ('Priest','Resident') AND priestCountryId = ?)
+          OR (position IN ('Priest','Resident') AND priestCountryId = ?))
        ORDER BY position ASC, fullName ASC`,
     [school.id, school.id, school.countryId || '__none__']);
   return rows;
@@ -1678,6 +1679,7 @@ const { registerVerify } = await import('./verify.js');
 registerVerify(app);
 // "Needs attention" panel (role-specific, scope-limited)
 registerAttention(app);
+registerRoles(app);
 // Timetables (§13): CSV upload + ministry-rule validation + visitation prefill
 registerTimetables(app);
 // Per-country holidays (attendance spec)

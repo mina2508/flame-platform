@@ -76,6 +76,7 @@ export function registerDetails(app) {
       isPriest: p.isPriest, available: p.available,
       birthdate: p.birthdate || p.dob || null,
       joinDate: p.joinDate || null,
+      teacherLeftAt: p.teacherLeftAt || null, principalLeftAt: p.principalLeftAt || null,
       school: school ? { id: school.id, name: school.name } : null,
       country: country?.name || null,
       countryId: school?.countryId || p.priestCountryId || null,

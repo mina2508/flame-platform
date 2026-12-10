@@ -1,4 +1,6 @@
 import { useEffect, useState } from 'react';
+import { createPortal } from 'react-dom';
+import { AddRoleDialog, RemoveRoleDialog } from './RoleDialogs.jsx';
 import { api, cachedGet } from '../../api/client.js';
 import Pagination from './Pagination.jsx';
 import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
@@ -159,10 +161,10 @@ export default function UsersAdmin() {
     finally { setBusy(false); }
   }
 
-  async function toggleUserRole(user, r) {
-    const roles = toggle(user.roles, r);
-    if (!roles.length) return toast.error('User must have at least one role');
-    await api.patch(`/users/${user.id}`, { roles }); load(); toast.success('Roles updated');
+  // Adding a role asks for what it needs; removing shows the impact first.
+  const [roleDlg, setRoleDlg] = useState(null); // { user, role, mode: 'add'|'remove' }
+  function toggleUserRole(user, r) {
+    setRoleDlg({ user, role: r, mode: user.roles.includes(r) ? 'remove' : 'add' });
   }
   async function toggleActive(user) { await api.patch(`/users/${user.id}`, { active: !user.active }); load(); toast.success(user.active ? 'User deactivated' : 'User reactivated'); }
 
@@ -416,10 +418,20 @@ export default function UsersAdmin() {
       <Pagination page={page} perPage={perPage} total={total}
         onPage={setPage} onPerPage={(n) => { setPerPage(n); setPage(1); }} />
 
+      {roleDlg?.mode === 'add' && (
+        <AddRoleDialog user={roleDlg.user} role={roleDlg.role} schools={schools} countries={countries}
+          onClose={() => setRoleDlg(null)} onDone={() => { setRoleDlg(null); load(); }} />
+      )}
+      {roleDlg?.mode === 'remove' && (
+        <RemoveRoleDialog user={roleDlg.user} role={roleDlg.role}
+          onClose={() => setRoleDlg(null)} onDone={() => { setRoleDlg(null); load(); }} />
+      )}
+
       {/* New-person popup for inline person creation when linking a new user. */}
       {newPersonOpen && linkPosition && (
         <NewPersonModal
           position={linkPosition}
+          roles={form.roles}
           schools={schools}
           countries={countries}
           initial={form.person}
@@ -437,14 +449,16 @@ export default function UsersAdmin() {
 
 // Inline person-creation popup. Captures the minimum fields for the mapped
 // position; the server fills createdAt/isPriest and enforces email uniqueness.
-function NewPersonModal({ position, schools, countries, initial, defaults, onCancel, onSave }) {
+function NewPersonModal({ position, roles = [], schools, countries, initial, defaults, onCancel, onSave }) {
   // Which binding the role REQUIRES. Teachers/principals/servants need a school;
   // priests/residents need a country. We still show BOTH selectors for every
   // person-linked role so combined roles (e.g. a priest who also teaches, or a
   // resident who serves in a school) can be captured in one place. The required
   // one is validated; the other is optional.
-  const schoolRequired = position === 'Teacher' || position === 'Servant' || position === 'Principal';
-  const countryRequired = position === 'Resident' || position === 'Priest';
+  // Required fields follow EVERY selected role (e.g. a priest who also teaches
+  // needs both a country and a school).
+  const schoolRequired = position === 'Teacher' || position === 'Servant' || position === 'Principal' || roles.includes('teacher') || roles.includes('principal');
+  const countryRequired = position === 'Resident' || position === 'Priest' || roles.includes('resident') || roles.includes('priest');
   const [p, setP] = useState(initial || {
     fullName: defaults?.fullName || '', email: defaults?.email || '', contact: defaults?.phone || '',
     nationality: '', birthdate: '', schoolId: '', priestCountryId: '',
@@ -479,9 +493,11 @@ function NewPersonModal({ position, schools, countries, initial, defaults, onCan
   const tChip = (on) => on
     ? { background: 'linear-gradient(135deg, var(--flame), var(--flame-deep))', color: '#fff', border: 'none', cursor: 'pointer' }
     : { background: '#fff', color: 'var(--muted)', border: '1px solid var(--line)', cursor: 'pointer' };
-  return (
-    <div className="fixed inset-0 z-[60] grid place-items-center p-4" style={{ background: 'rgba(0,0,0,0.35)' }}>
-      <form onSubmit={submit} className="glass-card p-6 w-full max-w-md space-y-3" style={{ borderRadius: 20, maxHeight: '90vh', overflowY: 'auto' }}>
+  // Portal: inside the (animated) admin card a "fixed" pop-up was pinned to the
+  // card and opened far down the page.
+  return createPortal(
+    <div className="fixed inset-0 grid place-items-center p-4" style={{ background: 'rgba(0,0,0,0.35)', zIndex: 1000 }}>
+      <form onSubmit={submit} className="glass-card p-6 w-full max-w-md space-y-3" style={{ borderRadius: 20, maxHeight: '90vh', overflowY: 'auto', background: '#fff' }}>
         <h3 className="font-serif text-ink text-lg">New {POSITION_LABEL[position]}</h3>
         <input className={inp} style={st} placeholder="Full name" value={p.fullName} onChange={(e) => setP({ ...p, fullName: e.target.value })} />
         <input className={inp} style={st} type="email" placeholder="Email (optional)" value={p.email} onChange={(e) => setP({ ...p, email: e.target.value })} />
@@ -535,6 +551,6 @@ function NewPersonModal({ position, schools, countries, initial, defaults, onCan
           <button type="submit" className="pill-btn pill-btn-primary text-sm">Use this person</button>
         </div>
       </form>
-    </div>
+    </div>, document.body,
   );
 }
