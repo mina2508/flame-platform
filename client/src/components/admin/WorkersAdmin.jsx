@@ -29,7 +29,7 @@ export default function WorkersAdmin() {
   const today = new Date().toISOString().slice(0, 10);
 
   async function loadBase() {
-    const schoolsUrl = peopleScope === 'education_center' ? '/schools?kind=education_center&perPage=200' : '/schools?perPage=200';
+    const schoolsUrl = peopleScope === 'education_center' ? '/schools?kind=education_center&perPage=200&scoped=1' : '/schools?perPage=200&scoped=1';
     const [c, s] = await Promise.all([cachedGet('/countries'), cachedGet(schoolsUrl)]);
     setCountries(c); setSchools(Array.isArray(s) ? s : (s?.items || []));
   }
