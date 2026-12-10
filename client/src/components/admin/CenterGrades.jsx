@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
-import { FilterPill } from './EntityList.jsx';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 
 // Education Center — Monthly Grades.
 // One holistic score per learner per month (NO subjects). Score is on the
@@ -128,7 +128,7 @@ export default function CenterGrades({ institutionType = 'education_center', sch
         </div>
         <div className="flex items-end gap-3 flex-wrap">
           {!preScoped && (
-            <FilterPill icon="🎓" label="Center" items={centers} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
+            <SchoolPick icon="🎓" label="Center" schools={centers} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
           )}
           <label className="flex flex-col gap-1">
             <span className="text-xs font-bold text-ink">Course / Level</span>

@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
-import { FilterPill } from './EntityList.jsx';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 
 // CenterManager (platform-enhancements-v2 §4). The education-center academic
 // structure: Course → Class_Group (with REQUIRED teacher + timings) → learner
@@ -104,7 +104,7 @@ export default function CenterManager({ schoolId: scopedSchoolId = '' }) {
             </p>
           </div>
           {!preScoped && (
-            <FilterPill icon="🎓" label="Center" items={centers} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No education centers" />
+            <SchoolPick icon="🎓" label="Center" schools={centers} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No education centers" />
           )}
           {structure && (
             <span className="badge badge-info text-xs">{structure.learnerCount} learners total</span>

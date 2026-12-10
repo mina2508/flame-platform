@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import { useAuth } from '../../lib/auth.jsx';
 import { toast } from '../Notify.jsx';
+import { SchoolPick } from './EntityList.jsx';
 
 // "Manage subscriptions" (requirements §12). Opt-in weekly emails: news,
 // birthdays, and per-school / per-country reports (scope-limited by the API).
@@ -152,10 +153,7 @@ export default function Subscriptions() {
         <div className="p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
           <div className="font-bold text-sm text-ink mb-2">School report</div>
           <div className="flex items-center gap-2 flex-wrap">
-            <select className={inp} style={st} value={schoolId} onChange={(e) => setSchoolId(e.target.value)}>
-              <option value="">Select a school…</option>
-              {schools.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-            </select>
+            <SchoolPick schools={schools} value={schoolId} onChange={setSchoolId} emptyLabel="Select a school…" />
             <Toggle on={schoolId && isOn('school_report', schoolId)} onClick={() => schoolId && toggle('school_report', schoolId)} label={schoolId && isOn('school_report', schoolId) ? 'Subscribed' : 'Subscribe'} />
           </div>
         </div>

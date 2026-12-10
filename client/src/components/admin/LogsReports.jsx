@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../../api/client.js';
 import DateField from '../../components/DateField.jsx';
 import Reports from './Reports.jsx';
-import { FilterPill } from './EntityList.jsx';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 
 // Requirements §3: viewers (and scoped roles) can see logs (date + data) and
 // reports. This tab holds both, as a simple toggle.
@@ -68,12 +68,16 @@ function LogsBrowser() {
   return (
     <div className="glass-card p-5 fade-up" style={{ borderRadius: 20 }}>
       <h3 className="font-serif text-ink text-lg mb-3">Logs</h3>
-      <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-3 mb-3">
-        <select className={`${inp} w-full`} style={st} value={formType} onChange={(e) => setFormType(e.target.value)}>
+      {/* Row 1: what + where. Row 2: when. Pills size to their text, so they
+          get their own wrapping row instead of a fixed grid cell. */}
+      <div className="flex items-center gap-2 flex-wrap mb-3">
+        <select className={inp} style={{ ...st, minWidth: 200 }} value={formType} onChange={(e) => setFormType(e.target.value)}>
           <option value="">All form types</option>
           {Object.entries(FORM_LABELS).map(([k, l]) => <option key={k} value={k}>{l}</option>)}
         </select>
-        <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" allLabel="All schools" />
+        <SchoolPick icon="🏫" label="School" schools={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" allLabel="All schools" />
+      </div>
+      <div className="grid gap-3 mb-3" style={{ gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 240px))' }}>
         <DateField value={from} onChange={setFrom} max={to || undefined} placeholder="From" />
         <DateField value={to} onChange={setTo} min={from || undefined} placeholder="To" />
       </div>

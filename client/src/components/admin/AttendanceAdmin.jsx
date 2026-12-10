@@ -6,7 +6,7 @@ import { useAuth } from '../../lib/auth.jsx';
 import { hasRole } from '../../lib/permissions.js';
 import { enqueue } from '../../lib/offlineQueue.js';
 import HolidayBanner from './HolidayBanner';
-import { FilterPill } from './EntityList.jsx';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 
 // Student Attendance — marking checklist (spec: school-center-management).
 // Inverted attendance model:
@@ -288,7 +288,7 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
 
         <div className="flex items-end gap-3 flex-wrap">
           {!preScoped && (
-            <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" />
+            <SchoolPick icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} schools={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" />
           )}
 
           <label className="flex flex-col gap-1">

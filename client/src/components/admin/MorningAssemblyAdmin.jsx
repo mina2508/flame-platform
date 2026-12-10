@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { api, cachedGet } from '../../api/client.js';
 import DateField from '../DateField.jsx';
-import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
+import { ListHeader, ListToolbar, Notice, EntityCard, SchoolPick } from './EntityList.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 
 const SECTIONS = [
@@ -71,10 +71,7 @@ export default function MorningAssemblyAdmin() {
       {showAdd && (
       <form onSubmit={submit} className="grid gap-3 p-4 rounded-2xl mb-4" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
         <div className="flex gap-2 flex-wrap">
-          <select value={form.schoolId} onChange={e => setForm({ ...form, schoolId: e.target.value })} className={inp} style={{ borderColor: 'var(--line)' }} required>
-            <option value="">School * ...</option>
-            {schools.map(s => <option key={s.id} value={s.id}>{s.name}</option>)}
-          </select>
+          <SchoolPick schools={schools} value={form.schoolId} onChange={(v) => setForm({ ...form, schoolId: v })} label="School *" emptyLabel="Select a school…" />
           <DateField value={form.date} onChange={v => setForm({ ...form, date: v })} placeholder="Date" />
         </div>
 

@@ -136,7 +136,8 @@ export default function Reports() {
       {/* Controls (hidden when printing) */}
       <div className="glass-card p-5 fade-up no-print" style={{ borderRadius: 20 }}>
         <h3 className="font-serif text-ink text-lg mb-3">Reports</h3>
-        <div className="grid sm:grid-cols-2 lg:grid-cols-3 gap-3">
+        {/* Wrapping row: pickers size to their text and never run into the next field. */}
+        <div className="flex flex-wrap gap-3 items-end">
           <Labeled label="Report">
             <select className={`${inp} w-full`} style={st} value={reportId} onChange={(e) => { setReportId(e.target.value); setData(null); }}>
               {catalogue.map((r) => <option key={r.id} value={r.id}>{r.label}</option>)}
@@ -476,5 +477,5 @@ function BirthdaysReport({ d }) {
 }
 
 function Labeled({ label, children }) {
-  return <div><label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{label}</label>{children}</div>;
+  return <div style={{ flex: '1 1 200px', minWidth: 0, maxWidth: 360 }}><label className="block text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>{label}</label>{children}</div>;
 }
