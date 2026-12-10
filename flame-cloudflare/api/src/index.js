@@ -26,7 +26,7 @@ import { registerMy } from './my.js';
 import { registerPromotionV2, dailyAcademicJob } from './promotion.js';
 import { resolveScope, rolesOf, canSeeContent, canSchool, denyWrite, schoolOf } from './scope.js';
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE, STAFF_ALL_WHERE } from './staff.js';
-import { validatePhoneForPerson } from './phone.js';
+import { validatePhoneForPerson, toIntl, DEFAULT_DIAL } from './phone.js';
 import { validateCurriculumUrl } from './curriculum.js';
 import { CAN_POST_NEWS } from './permissions.js';
 
@@ -1503,30 +1503,79 @@ app.delete('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), asy
 });
 
 // ───────────────────────── Birthdays ─────────────────────────
+// Who sees which birthdays (and the phone to call / message):
+//   admin, viewer, team member, a Flame servant → everyone in every country;
+//   resident / priest → people and students of their country(ies);
+//   principal → their school's staff and students;
+//   teacher → students of the classes they teach (subject, course or homeroom).
+// Roles add up. Medical team birthdays only for the everyone group.
 app.get('/api/birthdays', async (c) => {
   const month = c.req.query('month'); const q = c.req.query('q');
-  const ppl = await all(c.env.DB, 'SELECT * FROM Person WHERE birthdate IS NOT NULL OR dob IS NOT NULL');
-  let people = ppl.map(p => { const d = new Date(p.birthdate || p.dob); return { id: p.id, name: p.fullName, position: p.position || 'Person', contact: p.contact || null, contactLabel: p.contact ? 'Contact' : null, dob: p.birthdate || p.dob, day: d.getUTCDate(), month: d.getUTCMonth() + 1, schoolId: p.schoolId, source: 'person' }; });
-  const studs = await all(c.env.DB, 'SELECT * FROM Student WHERE birthday IS NOT NULL');
-  let students = [];
-  // Batched lookups (was 2 queries per student).
-  const classById = await mapByIn(c.env.DB, 'ClassLevel', 'id', studs.map((s) => s.classId));
-  const schoolById = await mapByIn(c.env.DB, 'School', 'id', [...classById.values()].map((cl) => cl.schoolId));
-  for (const s of studs) {
+  const user = c.get('user');
+  const roles = rolesOf(user);
+  const me = await one(c.env.DB, 'SELECT p.* FROM User u JOIN Person p ON p.id = u.personId WHERE u.id = ?', [user.id]);
+  const everyone = roles.some((r) => ['admin', 'viewer', 'team_member', 'content_editor', 'reviewer', 'form_manager'].includes(r)) || me?.position === 'Servant';
+  const countries = new Set();
+  const principalSchools = new Set();
+  const teacherClasses = new Set();
+  if (!everyone) {
+    if (roles.includes('resident') || roles.includes('priest')) {
+      for (const r of await all(c.env.DB, 'SELECT countryId FROM UserCountry WHERE userId = ?', [user.id])) countries.add(r.countryId);
+      if (me?.priestCountryId) countries.add(me.priestCountryId);
+    }
+    if (roles.includes('principal') && me) {
+      if (me.schoolId) principalSchools.add(me.schoolId);
+      for (const r of await all(c.env.DB, "SELECT schoolId FROM UserSchool WHERE userId = ?", [user.id])) principalSchools.add(r.schoolId);
+    }
+    if (roles.includes('teacher') && me) {
+      for (const r of await all(c.env.DB,
+        `SELECT cs.classId AS id FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId WHERE cst.teacherId = ?1
+         UNION SELECT classId FROM ClassTeacher WHERE teacherId = ?1
+         UNION SELECT id FROM ClassLevel WHERE teacherId = ?1`, [me.id])) teacherClasses.add(r.id);
+    }
+  }
+  const schools = await all(c.env.DB, 'SELECT id, name, countryId FROM School');
+  const schoolById = new Map(schools.map((s) => [s.id, s]));
+  const countryRows = await all(c.env.DB, 'SELECT id, code, phoneCode FROM Country');
+  const dialOf = new Map(countryRows.map((r) => [r.id, r.phoneCode || DEFAULT_DIAL[String(r.code || '').toUpperCase()] || null]));
+  const extraCountries = new Map();
+  try { for (const r of await all(c.env.DB, 'SELECT personId, countryId FROM PersonCountry')) (extraCountries.get(r.personId) || extraCountries.set(r.personId, []).get(r.personId)).push(r.countryId); } catch { /* no table */ }
+  const extraSchools = new Map();
+  for (const r of await all(c.env.DB, 'SELECT personId, schoolId FROM PersonSchool')) (extraSchools.get(r.personId) || extraSchools.set(r.personId, []).get(r.personId)).push(r.schoolId);
+  const parts = (d) => { const x = new Date(d); return { day: x.getUTCDate(), month: x.getUTCMonth() + 1 }; };
+
+  const out = [];
+  for (const p of await all(c.env.DB, 'SELECT * FROM Person WHERE birthdate IS NOT NULL OR dob IS NOT NULL')) {
+    const pCountries = [p.priestCountryId, schoolById.get(p.schoolId)?.countryId, ...(extraCountries.get(p.id) || [])].filter(Boolean);
+    const pSchools = [p.schoolId, ...(extraSchools.get(p.id) || [])].filter(Boolean);
+    const ok = everyone || pCountries.some((x) => countries.has(x)) || pSchools.some((x) => principalSchools.has(x)) || (me && p.id === me.id);
+    if (!ok) continue;
+    const dob = p.birthdate || p.dob;
+    out.push({ id: p.id, name: p.fullName, position: p.position || 'Person', contact: p.contact || null, contactLabel: p.contact ? 'Contact' : null,
+      phone: toIntl(p.contact, dialOf.get(pCountries[0])), forParent: false, dob, ...parts(dob), schoolId: p.schoolId, source: 'person' });
+  }
+  const classById = await mapByIn(c.env.DB, 'ClassLevel', 'id', (await all(c.env.DB, 'SELECT DISTINCT classId FROM Student WHERE birthday IS NOT NULL')).map((r) => r.classId));
+  for (const s of await all(c.env.DB, 'SELECT * FROM Student WHERE birthday IS NOT NULL')) {
     const cl = s.classId ? classById.get(s.classId) || null : null;
     const sch = cl?.schoolId ? schoolById.get(cl.schoolId) || null : null;
-    const d = new Date(s.birthday);
+    const ok = everyone || (sch && (countries.has(sch.countryId) || principalSchools.has(sch.id))) || (cl && teacherClasses.has(cl.id));
+    if (!ok) continue;
     const contact = s.phone || s.fatherContact || s.motherContact || null;
     const contactLabel = s.phone ? 'Phone' : s.fatherContact ? `Father${s.fatherName ? ` (${s.fatherName})` : ''}` : s.motherContact ? `Mother${s.motherName ? ` (${s.motherName})` : ''}` : null;
-    students.push({ id: s.id, name: s.fullName, position: `Student${cl?.name ? ` - ${cl.name}` : ''}${sch?.name ? ` (${sch.name})` : ''}`, contact, contactLabel, dob: s.birthday, day: d.getUTCDate(), month: d.getUTCMonth() + 1, schoolId: sch?.id || null, source: 'student' });
+    out.push({ id: s.id, name: s.fullName, position: `Student${cl?.name ? ` - ${cl.name}` : ''}${sch?.name ? ` (${sch.name})` : ''}`, contact, contactLabel,
+      phone: toIntl(contact, dialOf.get(sch?.countryId)), forParent: !s.phone && !!contact, parentName: !s.phone ? (s.fatherContact ? s.fatherName : s.motherName) || null : null,
+      dob: s.birthday, ...parts(s.birthday), schoolId: sch?.id || null, source: 'student' });
   }
-  // Medical team birthdays (separate table).
-  const medics = await all(c.env.DB, 'SELECT * FROM MedicalTeamMember WHERE birthdate IS NOT NULL');
-  const medical = medics.map(m => { const d = new Date(m.birthdate); return { id: m.id, name: m.fullName, position: `Medical Team${m.specialty ? ` - ${m.specialty}` : ''}`, contact: m.contact || null, contactLabel: m.contact ? 'Contact' : null, dob: m.birthdate, day: d.getUTCDate(), month: d.getUTCMonth() + 1, schoolId: null, source: 'medical' }; });
-  let allp = [...people, ...students, ...medical];
-  if (month) { const m = parseInt(month, 10); allp = allp.filter(p => p.month === m); }
-  if (q) { const l = q.toLowerCase(); allp = allp.filter(p => p.name.toLowerCase().includes(l) || (p.position || '').toLowerCase().includes(l)); }
-  return c.json(allp.map(p => ({ ...p, dob: String(p.dob).slice(0, 10) })));
+  if (everyone) {
+    for (const m of await all(c.env.DB, 'SELECT * FROM MedicalTeamMember WHERE birthdate IS NOT NULL')) {
+      out.push({ id: m.id, name: m.fullName, position: `Medical Team${m.specialty ? ` - ${m.specialty}` : ''}`, contact: m.contact || null, contactLabel: m.contact ? 'Contact' : null,
+        phone: toIntl(m.contact, null), forParent: false, dob: m.birthdate, ...parts(m.birthdate), schoolId: null, source: 'medical' });
+    }
+  }
+  let list = out;
+  if (month) { const mm = parseInt(month, 10); list = list.filter((p) => p.month === mm); }
+  if (q) { const l = q.toLowerCase(); list = list.filter((p) => p.name.toLowerCase().includes(l) || (p.position || '').toLowerCase().includes(l)); }
+  return c.json(list.map((p) => ({ ...p, dob: String(p.dob).slice(0, 10) })));
 });
 
 // ───────────────────────── Map ─────────────────────────
