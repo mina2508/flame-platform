@@ -51,7 +51,7 @@ export default function CenterAttendance({ schoolId: scopedSchoolId = '' }) {
 
   useEffect(() => {
     if (preScoped) { setSchoolId(scopedSchoolId); return; }
-    api.get('/schools', { params: { kind: 'education_center', paged: 0 } }).then((r) => {
+    api.get('/schools', { params: { kind: 'education_center', paged: 0, scoped: '1' } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setCenters(items); if (items[0]) setSchoolId(items[0].id);
     }).catch(() => {});

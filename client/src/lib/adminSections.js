@@ -108,7 +108,8 @@ export function adminSectionsFor(roles, opts) {
     { id: 'marks',        label: '✏️ Grade Entry',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'markAttendance'),     manage: true },
     { id: 'timetables',   label: '📅 Timetables',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'uploadTimetable'),    manage: scopeIsManage },
     { id: 'attendance',   label: '🧮 Attendance',       group: AREA_SCHOOL, sub: 'Manage',  show: can(roles, 'markAttendance'),     manage: true },
-    { id: 'promotion',    label: '⬆️ Promotion',         group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin,                          manage: true },
+    // Promotion: admin decides; residents/priests see their schools' results read-only.
+    { id: 'promotion',    label: '⬆️ Promotion',         group: AREA_SCHOOL, sub: 'Manage',  show: isAdmin || hasRole(roles, 'resident') || hasRole(roles, 'priest'), manage: isAdmin },
     { id: 'missinggrades', label: '⚠️ Missing Grades', group: AREA_SCHOOL, sub: 'Reports', show: isAdmin || canViewReports,       manage: false },
     { id: 'gradereport',  label: '📈 Grades Report',    group: AREA_SCHOOL, sub: 'Reports', show: canViewReports,                   manage: false },
     { id: 'attreport',    label: '📊 Attendance Report', group: AREA_SCHOOL, sub: 'Reports', show: canViewReports,                  manage: false },

@@ -54,7 +54,7 @@ export default function LogForms() {
   const [loadingRecent, setLoadingRecent] = useState(false);
 
   useEffect(() => {
-    api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setSchools([]));
+    api.get('/schools', { params: { paged: 0, scoped: '1' } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setSchools([]));
     loadRecent();
   }, []);
 

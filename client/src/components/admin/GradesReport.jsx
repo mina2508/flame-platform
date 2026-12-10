@@ -10,12 +10,12 @@ import { CountrySelect, FilterPill } from './EntityList.jsx';
 // you report on one school at a time rather than all schools at once.
 const colour = (p) => (p == null ? 'var(--muted)' : p >= 75 ? '#1a7f4b' : p >= 50 ? '#b26a00' : '#b4231e');
 
-export default function GradesReport({ institutionType = 'school' }) {
+export default function GradesReport({ institutionType = 'school', schoolId: fixedSchool = '' }) {
   const isCenter = institutionType === 'education_center';
   const [countries, setCountries] = useState([]);
   const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(fixedSchool || '');
   const [classes, setClasses] = useState([]);
   const [classId, setClassId] = useState('');
   const [years, setYears] = useState([]);
@@ -34,7 +34,8 @@ export default function GradesReport({ institutionType = 'school' }) {
   }, []);
 
   useEffect(() => {
-    const params = { paged: 0, kind: institutionType };
+    if (fixedSchool) return;
+    const params = { paged: 0, scoped: '1', kind: institutionType };
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
@@ -88,8 +89,8 @@ export default function GradesReport({ institutionType = 'school' }) {
       <div className="glass-card p-5 fade-up space-y-4" style={{ borderRadius: 20 }}>
         <h3 className="font-serif text-ink text-lg">Grades report &amp; analysis</h3>
         <div className="flex items-end gap-3 flex-wrap">
-          <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
-          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No schools" />
+          {!fixedSchool && (<><CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
+          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel="No schools" /></>)}
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? 'Select…' : 'No classes'}</option>

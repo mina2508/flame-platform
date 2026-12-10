@@ -30,7 +30,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
 
   useEffect(() => {
     // Target the kind set by the switch; re-fetch when it flips (Req 3.3).
-    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
+    api.get('/schools', { params: { kind: institutionType, paged: 0, scoped: '1' } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items); if (items[0]) setSchoolId(items[0].id); else setSchoolId('');
     }).catch(() => {});
@@ -62,7 +62,10 @@ export default function MarkEntry({ institutionType = 'school' }) {
   // added; entered ones are locked (admin can still correct).
   const notStarted = !!curSem && semState(curSem) === 'upcoming';
   const endedLock = !!curSem && semState(curSem) === 'ended' && !isAdmin;
-  const readOnly = semLocked || notStarted;
+  // Grades are entered by teachers (and admin/resident/priest). A principal
+  // without a teaching role views them read-only.
+  const canEnter = (user?.roles || []).some((r) => ['admin', 'resident', 'priest', 'teacher'].includes(r));
+  const readOnly = semLocked || notStarted || !canEnter;
   // Values that were already saved when the roster loaded (locked after the end date).
   const [savedKeys, setSavedKeys] = useState(new Set());
 
@@ -144,6 +147,11 @@ export default function MarkEntry({ institutionType = 'school' }) {
             {curSem.startDate ? `${curSem.name}: ${curSem.startDate} → ${curSem.endDate}` : `${curSem.name}: no dates set`}
             {semLocked ? ' · 🔒 Finalized — grades are read-only.' : semState(curSem) === 'current' ? ' · current semester' : ''}
           </p>
+        )}
+        {!canEnter && (
+          <div className="rounded-lg px-3 py-2 text-sm" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3', color: 'var(--ink)' }}>
+            👀 View only — grades are entered by each subject's teacher.
+          </div>
         )}
         {curSem && notStarted && !semLocked && (
           <div className="rounded-lg px-3 py-2 text-sm" style={{ background: '#eef4fb', border: '1px solid #cfe0f3', color: '#1d5fa8' }}>
@@ -258,7 +266,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
           subject={breakdown.subject}
           semesterId={semesterId}
           locked={readOnly}
-          lockedReason={semLocked ? '🔒 Semester finalized — read-only.' : notStarted ? `🗓️ ${curSem?.name} hasn't started yet — grades can be entered from ${curSem?.startDate}.` : null}
+          lockedReason={semLocked ? '🔒 Semester finalized — read-only.' : !canEnter ? '👀 View only — grades are entered by the subject teacher.' : notStarted ? `🗓️ ${curSem?.name} hasn't started yet — grades can be entered from ${curSem?.startDate}.` : null}
           endedLock={endedLock}
           onClose={() => { setBreakdown(null); loadRoster(); }}
         />

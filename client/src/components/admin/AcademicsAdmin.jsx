@@ -41,7 +41,7 @@ export default function AcademicsAdmin({ institutionType = 'school', schoolId: s
     // list fetch that only feeds the (now hidden) picker.
     if (preScoped) { setSchoolId(scopedSchoolId); return; }
     // Target the kind set by the switch; re-fetch when it flips (Req 3.3).
-    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
+    api.get('/schools', { params: { kind: institutionType, paged: 0, scoped: '1' } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       if (items[0]) setSchoolId(items[0].id);

@@ -43,7 +43,7 @@ export default function CenterGrades({ institutionType = 'education_center', sch
     if (preScoped) { setSchoolId(scopedSchoolId); return; }
     // Target the kind set by the switch (defaults to education centers, the only
     // kind with monthly grades). Re-fetch whenever the switch flips (Req 3.3).
-    api.get('/schools', { params: { kind: institutionType, paged: 0 } }).then((r) => {
+    api.get('/schools', { params: { kind: institutionType, paged: 0, scoped: '1' } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setCenters(items);
       if (items[0]) setSchoolId(items[0].id);

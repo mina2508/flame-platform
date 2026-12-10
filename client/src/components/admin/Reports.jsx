@@ -40,7 +40,7 @@ export default function Reports() {
   useEffect(() => {
     api.get('/reports/catalogue').then((r) => { setCatalogue(r.data || []); if (r.data?.[0]) setReportId(r.data[0].id); }).catch(() => setCatalogue([]));
     cachedGet('/countries').then((d) => setCountries(Array.isArray(d) ? d : (d?.items || []))).catch(() => {});
-    api.get('/schools', { params: { paged: 0 } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
+    api.get('/schools', { params: { paged: 0, scoped: '1' } }).then((r) => setSchools(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
   }, []);
 
   const current = catalogue.find((r) => r.id === reportId);

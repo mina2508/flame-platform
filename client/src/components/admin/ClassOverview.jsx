@@ -50,19 +50,21 @@ function ClassPanel({ cls, open, onToggle }) {
   );
 }
 
-export default function ClassOverview() {
+// `schoolId` prop = fixed to one school (e.g. inside My School): no pickers.
+export default function ClassOverview({ schoolId: fixedSchool = '' } = {}) {
   const [countries, setCountries] = useState([]);
   const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(fixedSchool || '');
 
   const [ready, setReady] = useState(false);
   // Default: the first country (in the list order) that has a school, with
   // its first school selected.
   useEffect(() => {
+    if (fixedSchool) return;
     Promise.all([
       cachedGet('/countries').catch(() => []),
-      api.get('/schools', { params: { kind: 'school', paged: 0 } }).then((r) => (Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => []),
+      api.get('/schools', { params: { kind: 'school', paged: 0, scoped: '1' } }).then((r) => (Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => []),
     ]).then(([c, allSchools]) => {
       const list = Array.isArray(c) ? c : [];
       setCountries(list);
@@ -76,8 +78,8 @@ export default function ClassOverview() {
   const [open, setOpen] = useState({});
 
   useEffect(() => {
-    if (!ready) return;
-    const params = { kind: 'school', paged: 0 };
+    if (!ready || fixedSchool) return;
+    const params = { kind: 'school', paged: 0, scoped: '1' };
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
@@ -96,9 +98,11 @@ export default function ClassOverview() {
   return (
     <div className="space-y-4">
       <div className="glass-card p-4 fade-up flex items-center gap-2 flex-wrap" style={{ borderRadius: 18 }}>
+        {!fixedSchool && (<>
         <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
         <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId}
           searchPlaceholder="Type a school…" emptyLabel={countryId ? 'No schools in this country' : 'No schools'} />
+        </>)}
         <span className="text-xs basis-full" style={{ color: 'var(--muted)' }}>Each class with its subjects, teachers and weekly timetable. Edit them in Academics and Timetables.</span>
         {classes && classes.length > 0 && (
           <button type="button" className="pill-btn text-xs ml-auto" onClick={() => setOpen(allOpen ? {} : Object.fromEntries(classes.map((c) => [c.id, true])))}>
@@ -106,7 +110,7 @@ export default function ClassOverview() {
           </button>
         )}
       </div>
-      {!schoolId && schools.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>{countryId ? 'No schools in this country.' : 'No schools yet.'}</p>}
+      {!fixedSchool && !schoolId && schools.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>{countryId ? 'No schools in this country.' : 'No schools yet.'}</p>}
       {classes === null && schoolId && <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>}
       {classes && classes.length === 0 && <p className="text-sm" style={{ color: 'var(--muted)' }}>This school has no classes yet.</p>}
       {(classes || []).map((cls) => (

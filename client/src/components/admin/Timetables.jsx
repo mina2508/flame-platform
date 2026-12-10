@@ -75,7 +75,7 @@ export default function Timetables({ institutionType = 'school', schoolId: scope
     const preselect = new URLSearchParams(window.location.search).get('school');
     // Fetch the institutions of this kind, scoped to the selected country when
     // one is chosen so the picker isn't flooded with every school/center.
-    const params = { kind: institutionType, paged: 0 };
+    const params = { kind: institutionType, paged: 0, scoped: '1' };
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);

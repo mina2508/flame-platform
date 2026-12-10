@@ -5,6 +5,8 @@ import VideoHero from '../../components/VideoHero.jsx';
 import DateField from '../../components/DateField.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { roleLabel } from '../../lib/permissions.js';
+import MyDay from '../../components/MyDay.jsx';
+import NeedsAttention from '../../components/admin/NeedsAttention.jsx';
 
 // Dashboard — reads the unified /dashboard/summary, which aggregates the same
 // structured "Log a Form" submissions the Reports use. A school tracks a fixed
@@ -115,6 +117,10 @@ export default function Dashboard() {
           Signed in as <strong style={{ color: 'var(--ink)' }}>{roleLabel(roles)}</strong>. Use the top navigation to get where you need.
         </p>
       </section>
+
+      {/* What needs doing: alerts for every role + "Today" for school staff. */}
+      <NeedsAttention />
+      <MyDay roles={roles} />
 
       {/* Hero */}
       <VideoHero compact>

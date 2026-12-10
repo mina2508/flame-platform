@@ -37,7 +37,8 @@ export const CAN_MANAGE_MISSIONS = ['admin'];
 // Mark: the period's teacher + school/country staff (scope enforced on top).
 export const CAN_MARK_ATTENDANCE = ['admin', 'resident', 'priest', 'principal', 'teacher'];
 // View attendance reports (scope-limited: teacher/principal→school, priest/resident→country).
-export const CAN_VIEW_ATTENDANCE = ['admin', 'resident', 'priest', 'principal', 'teacher'];
+// Viewer and team member are read-only roles that may see reports too (scope still applies).
+export const CAN_VIEW_ATTENDANCE = ['admin', 'resident', 'priest', 'principal', 'teacher', 'viewer', 'team_member'];
 // Manage per-country holidays. (Team Member removed — view-only role.)
 export const CAN_MANAGE_HOLIDAYS = ['admin', 'resident', 'priest'];
 

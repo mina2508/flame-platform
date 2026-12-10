@@ -8,18 +8,19 @@ import { api, cachedGet } from '../../api/client.js';
 import { CountrySelect, FilterPill } from './EntityList.jsx';
 import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
 
-export default function MissingGrades() {
+export default function MissingGrades({ schoolId: fixedSchool = '' } = {}) {
   const qs = new URLSearchParams(window.location.search);
   const [countries, setCountries] = useState([]);
   const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState(qs.get('school') || '');
+  const [schoolId, setSchoolId] = useState(fixedSchool || qs.get('school') || '');
   const { semesters, semesterId, setSemesterId, semester } = useSchoolSemesters(schoolId, !!schoolId);
   const [data, setData] = useState(null);
   const [err, setErr] = useState('');
 
   useEffect(() => { cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => {}); }, []);
   useEffect(() => {
+    if (fixedSchool) return;
     const params = { kind: 'school', paged: 0, scoped: '1' }; // only schools the user may see
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
@@ -54,8 +55,10 @@ export default function MissingGrades() {
     <div className="space-y-4">
       <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
         <div className="flex items-center gap-2 flex-wrap">
+          {!fixedSchool && (<>
           <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
           <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type a school…" emptyLabel="No schools" />
+          </>)}
           <SemesterPill semesters={semesters} value={semesterId} onChange={setSemesterId} />
         </div>
         <p className="text-xs mt-2" style={{ color: 'var(--muted)' }}>
