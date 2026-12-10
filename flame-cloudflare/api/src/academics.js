@@ -834,6 +834,20 @@ async function semesterClosed(env, semesterId) {
   return sm?.finalizedAt ? `${sm.name} is finalized — grades can no longer be changed.` : null;
 }
 
+// Grade-entry window (dated school semesters):
+//   upcoming  → no grades yet (the semester hasn't started);
+//   current   → enter / change freely;
+//   ended     → only MISSING grades may be added; a grade already entered is
+//               locked (an admin can still correct it);
+//   finalized → read-only (semesterClosed).
+async function gradeWindow(env, semesterId) {
+  const sm = semesterId ? await one(env.DB, 'SELECT name, startDate, endDate, finalizedAt FROM Semester WHERE id = ?', [semesterId]) : null;
+  return { sm, status: sm ? statusOf(sm) : null };
+}
+const notStartedMsg = (sm) => `${sm.name} hasn't started yet — grades can be entered from ${sm.startDate}.`;
+const endedLockedMsg = (sm) => `${sm.name} has ended (${sm.endDate}) — grades already entered are locked. Only missing grades can still be added; ask an admin to correct one.`;
+const isAdminUser = (c) => rolesOf(c.get('user')).includes('admin');
+
 // ═══════════ MARKS ═══════════
 function registerMarks(app) {
   // Roster: learners of a class + their marks for (semester) across the class's subjects.
@@ -888,6 +902,9 @@ function registerMarks(app) {
     const { classId, semesterId, marks } = b;
     if (!classId || !semesterId || !Array.isArray(marks)) return c.json({ error: 'classId, semesterId and marks[] required' }, 400);
     { const closed = await semesterClosed(c.env, semesterId); if (closed) return c.json({ error: closed }, 423); }
+    const win = await gradeWindow(c.env, semesterId);
+    if (win.status === 'upcoming') return c.json({ error: notStartedMsg(win.sm) }, 423);
+    const endedLock = win.status === 'ended' && !isAdminUser(c);
     const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
     if (!cls) return c.json({ error: 'Class not found' }, 404);
     const scope = await resolveScope(c.env, c.get('user'));
@@ -927,7 +944,7 @@ function registerMarks(app) {
       return (compCache[csId] = n > 0);
     }
 
-    let saved = 0;
+    let saved = 0; let locked = 0;
     for (const m of marks) {
       if (!m.studentId || !m.classSubjectId) continue;
       if (allowedCs && !allowedCs.has(m.classSubjectId)) {
@@ -939,14 +956,21 @@ function registerMarks(app) {
       const eff = await effFor(m.classSubjectId);
       if (!eff) return c.json({ error: `Subject not attached to this class: ${m.classSubjectId}` }, 400);
       const { pct, letter, passed } = normalize(m.score, eff);
-      const existing = await one(c.env.DB, 'SELECT id FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId = ?', [m.studentId, m.classSubjectId, semesterId]);
+      const existing = await one(c.env.DB, 'SELECT id, score, letter, pct FROM Mark WHERE studentId = ? AND classSubjectId = ? AND semesterId = ?', [m.studentId, m.classSubjectId, semesterId]);
+      const had = existing && (existing.score != null || (existing.letter != null && existing.letter !== '') || existing.pct != null);
+      if (had) {
+        const same = eff.scaleType === 'letter' ? String(existing.letter || '') === String(letter || '') : Number(existing.score) === Number(m.score);
+        if (same) continue;                 // unchanged → nothing to do
+        if (endedLock) { locked++; continue; } // ended semester: entered grades are locked
+      }
       const data = { schoolId: cls.schoolId, classId, classSubjectId: m.classSubjectId, studentId: m.studentId, semesterId, score: (m.score === '' || m.score == null) ? null : (eff.scaleType === 'letter' ? null : Number(m.score)), pct, letter, passed, enteredById: c.get('user').id, enteredAt: nowIso() };
       if (eff.scaleType === 'letter') data.score = null, data.letter = letter;
       if (existing) await update(c.env.DB, 'Mark', existing.id, data);
       else await insert(c.env.DB, 'Mark', { id: uuid(), ...data });
       saved++;
     }
-    return c.json({ saved });
+    if (locked && !saved) return c.json({ error: endedLockedMsg(win.sm), locked }, 423);
+    return c.json({ saved, locked, ...(locked ? { note: endedLockedMsg(win.sm) } : {}) });
   });
 }
 
@@ -1077,6 +1101,12 @@ function registerComponentMarks(app) {
     const b = await c.req.json();
     if (!b.componentId || !b.studentId || !b.semesterId) return c.json({ error: 'componentId, studentId, semesterId required' }, 400);
     { const closed = await semesterClosed(c.env, b.semesterId); if (closed) return c.json({ error: closed }, 423); }
+    const win = await gradeWindow(c.env, b.semesterId);
+    if (win.status === 'upcoming') return c.json({ error: notStartedMsg(win.sm) }, 423);
+    if (win.status === 'ended' && !isAdminUser(c)) {
+      const had = await one(c.env.DB, 'SELECT id FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ? AND score IS NOT NULL LIMIT 1', [b.componentId, b.studentId, b.semesterId]);
+      if (had) return c.json({ error: endedLockedMsg(win.sm) }, 423);
+    }
     const comp = await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [b.componentId]);
     if (!comp) return c.json({ error: 'Component not found' }, 404);
     const cs = await one(c.env.DB, 'SELECT * FROM ClassSubject WHERE id = ?', [comp.classSubjectId]);
@@ -1109,6 +1139,7 @@ function registerComponentMarks(app) {
     const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
     if (!mi) return c.json({ error: 'Not found' }, 404);
     { const closed = await semesterClosed(c.env, mi.semesterId); if (closed) return c.json({ error: closed }, 423); }
+    { const win = await gradeWindow(c.env, mi.semesterId); if (win.status === 'ended' && !isAdminUser(c)) return c.json({ error: endedLockedMsg(win.sm) }, 423); }
     {
       const roles = rolesOf(user);
       if (roles.some((r) => ['admin', 'resident', 'priest'].includes(r))) {
@@ -1138,6 +1169,7 @@ function registerComponentMarks(app) {
     const mi = await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [c.req.param('id')]);
     if (!mi) return c.body(null, 204);
     { const closed = await semesterClosed(c.env, mi.semesterId); if (closed) return c.json({ error: closed }, 423); }
+    { const win = await gradeWindow(c.env, mi.semesterId); if (win.status === 'ended' && !isAdminUser(c)) return c.json({ error: endedLockedMsg(win.sm) }, 423); }
     {
       const roles = rolesOf(user);
       if (roles.some((r) => ['admin', 'resident', 'priest'].includes(r))) {

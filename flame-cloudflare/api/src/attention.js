@@ -183,9 +183,13 @@ export function registerAttention(app) {
         if (!n) continue;
         items.push({
           severity: 'warn',
-          text: lang === 'fr'
-            ? `${sm.name} (${sm.schoolName}) est terminé — ${n} note(s) manquante(s) avant la clôture`
-            : `${sm.name} at ${sm.schoolName} has ended — ${n} grade(s) still missing before it can close`,
+          text: myPid
+            ? (lang === 'fr'
+              ? `${sm.name} (${sm.schoolName}) est terminé — saisissez vos ${n} note(s) manquante(s)`
+              : `${sm.name} at ${sm.schoolName} has ended — please enter your ${n} missing grade(s)`)
+            : (lang === 'fr'
+              ? `${sm.name} (${sm.schoolName}) est terminé — ${n} note(s) manquante(s) avant la clôture`
+              : `${sm.name} at ${sm.schoolName} has ended — ${n} grade(s) still missing before it can close`),
           to: `/admin?tab=missinggrades&school=${sm.schoolId}&semester=${sm.id}`,
         });
       }

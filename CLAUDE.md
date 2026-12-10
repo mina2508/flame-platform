@@ -96,7 +96,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Changing a component's mode/weight/max now recomputes the cached subject Marks of every student with entries (PR #128).
 - Grade grid for component subjects shows "earned/full so far" + "N of M parts · names" (complete → final %), tooltip per part; `/api/marks/roster` returns `parts` per student mark. Breakdown header: Earned so far X of full, what's still to grade, and the graded-parts % (PR #129).
 - Component subjects: `Mark.passed` stays NULL until every component is graded (PR #130).
-- PRs #22–#130 merged in the 2026-12-07/10 session.
+- Grade window (PR #131): `gradeWindow` in academics.js — upcoming semester → no grades (423); ended (not finalized) → only MISSING grades can be added, entered ones locked for non-admins (bulk `/api/marks` skips/locks changed values and returns `locked`; component POST blocked when the student already has an entry; PATCH/DELETE blocked); admin may still correct. Grade Entry shows banners, disables locked cells, hides Edit/✕. `semesterGate` rejects future dates for school attendance. Teacher attention for ended semesters says "please enter your N missing grade(s)".
+- PRs #22–#131 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".

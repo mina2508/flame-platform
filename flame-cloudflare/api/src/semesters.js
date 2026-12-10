@@ -50,6 +50,8 @@ export async function hasDatedSemesters(env, schoolId) {
 // For a school attendance date: { semester } when allowed, or { error, status }.
 export async function semesterGate(env, school, date) {
   if (!school || school.kind === 'education_center') return { semester: null };
+  // Nothing can be recorded ahead of time (a future date / upcoming semester).
+  if (date && date > todayIso()) return { error: `${date} is in the future — attendance can only be taken for today or earlier.`, status: 422, reason: 'future' };
   if (!(await hasDatedSemesters(env, school.id))) return { semester: null };
   const sem = await semesterForDate(env, school.id, date);
   if (!sem) return { error: 'This date is not inside any semester of this school. Check the semester dates in Academics.', status: 422, reason: 'outside' };
