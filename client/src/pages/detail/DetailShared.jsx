@@ -13,7 +13,7 @@ export function Rows({ rows }) {
         {shown.map(([k, v]) => (
           <tr key={k}>
             <td style={{ padding: '6px 16px 6px 0', color: 'var(--muted)', fontSize: '0.85rem', verticalAlign: 'top', whiteSpace: 'nowrap' }}>{k}</td>
-            <td style={{ padding: '6px 0', fontSize: '0.9rem', color: 'var(--ink)' }}>{v}</td>
+            <td style={{ padding: '6px 0', fontSize: '0.9rem', color: 'var(--ink)', overflowWrap: 'anywhere' }}>{v}</td>
           </tr>
         ))}
       </tbody>

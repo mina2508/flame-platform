@@ -90,7 +90,7 @@ export default function CenterGradesReport() {
         {loading ? <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>
           : !data || !(data.breakdown || []).length ? <p className="text-sm" style={{ color: 'var(--muted)' }}>No grades for this range.</p>
           : learnerDetail ? (
-            <table className="text-sm w-full" style={{ borderCollapse: 'collapse' }}>
+            <div className="overflow-x-auto"><table className="text-sm w-full" style={{ borderCollapse: 'collapse' }}>
               <thead><tr style={{ textAlign: 'left', color: 'var(--muted)' }}><th className="p-2">Month</th><th className="p-2">Course</th><th className="p-2">Score</th><th className="p-2">Result</th></tr></thead>
               <tbody>
                 {data.breakdown.map((r, i) => (
@@ -102,9 +102,9 @@ export default function CenterGradesReport() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           ) : (
-            <table className="text-sm w-full" style={{ borderCollapse: 'collapse' }}>
+            <div className="overflow-x-auto"><table className="text-sm w-full" style={{ borderCollapse: 'collapse' }}>
               <thead><tr style={{ textAlign: 'left', color: 'var(--muted)' }}><th className="p-2">Name</th><th className="p-2">Average</th><th className="p-2">Gold</th><th className="p-2">Red</th>{canDrill && <th />}</tr></thead>
               <tbody>
                 {data.breakdown.map((r) => (
@@ -120,7 +120,7 @@ export default function CenterGradesReport() {
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
           )}
       </div>
     </div>
