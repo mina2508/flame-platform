@@ -1,6 +1,7 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "You don't teach this class, so you can't take its attendance.": "Vous n'enseignez pas dans cette classe, vous ne pouvez donc pas faire son appel.",
   'Each class with its subjects, teachers and weekly timetable.': 'Chaque classe avec ses matières, enseignants et emploi du temps hebdomadaire.',
   'No timetable yet.': "Pas encore d'emploi du temps.",
   '1 subject': '1 matière',

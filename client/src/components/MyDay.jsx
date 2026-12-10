@@ -11,10 +11,12 @@ const DOW = [7, 1, 2, 3, 4, 5, 6]; // JS getDay() → timetable day (Mon=1 … S
 
 export default function MyDay({ roles }) {
   const navigate = useNavigate();
-  const staff = !hasRole(roles, 'admin') && ['teacher', 'principal', 'resident', 'priest'].some((r) => hasRole(roles, r));
+  const staff = !hasRole(roles, 'admin') && ['teacher', 'principal', 'resident', 'priest', 'team_member'].some((r) => hasRole(roles, r));
   const teaches = hasRole(roles, 'teacher') || hasRole(roles, 'principal');
   // Residents / priests / principals look after schools → a per-school overview.
-  const overseer = ['resident', 'priest', 'principal'].some((r) => hasRole(roles, r));
+  const overseer = ['resident', 'priest', 'principal', 'team_member'].some((r) => hasRole(roles, r));
+  // Team members follow schools read-only: links go to the school page and the report tabs.
+  const viewOnly = hasRole(roles, 'team_member') && !['resident', 'priest', 'principal'].some((r) => hasRole(roles, r));
   const [schools, setSchools] = useState(null);
   const [rows, setRows] = useState([]);
 
@@ -33,7 +35,7 @@ export default function MyDay({ roles }) {
   const actions = (s) => {
     const school = (s.kind || 'school') !== 'education_center';
     // A teacher with no subjects/courses here yet has nothing to grade.
-    if (isTeacherOnly && s.teachCount === 0) return [['attendance', '🧮 Take attendance']];
+    if (isTeacherOnly && s.teachCount === 0) return [];
     return [
       ['attendance', '🧮 Take attendance'],
       ['grades', '✏️ Enter grades'],
@@ -71,7 +73,7 @@ export default function MyDay({ roles }) {
       {!schools.length ? (
         <p className="text-sm" style={{ color: 'var(--muted)' }}>You're not linked to a school yet — ask an admin.</p>
       ) : overseer ? (
-        <SchoolsOverview schools={schools} navigate={navigate} />
+        <SchoolsOverview schools={schools} navigate={navigate} viewOnly={viewOnly} />
       ) : (
         <div className="grid gap-2">
           {schools.slice(0, 6).map((s) => (
@@ -93,7 +95,9 @@ export default function MyDay({ roles }) {
 }
 
 // One row per school: students · attendance today · current semester · missing grades.
-function SchoolsOverview({ schools, navigate }) {
+function SchoolsOverview({ schools, navigate, viewOnly = false }) {
+  const schoolLink = (s) => (viewOnly ? `/school/${s.id}` : `/my-school/${s.id}`);
+  const missingLink = (s) => (viewOnly ? `/admin?tab=missinggrades&school=${s.id}${s.missingSemesterId ? `&semester=${s.missingSemesterId}` : ''}` : `/my-school/${s.id}?tab=missing${s.missingSemesterId ? `&semester=${s.missingSemesterId}` : ''}`);
   const needs = schools.filter((s) => s.missingGrades || (!s.holiday && s.attendance.total && s.attendance.taken < s.attendance.total)).length;
   const chip = (bg, fg) => ({ background: bg, color: fg, borderRadius: 999, padding: '2px 8px', fontSize: 12, fontWeight: 700, whiteSpace: 'nowrap' });
   return (
@@ -107,7 +111,7 @@ function SchoolsOverview({ schools, navigate }) {
           const attDone = att.total && att.taken >= att.total;
           return (
             <div key={s.id} className="rounded-xl px-3 py-2.5 flex items-center gap-x-3 gap-y-1.5 flex-wrap" style={{ border: '1px solid var(--line)', background: s.missingGrades ? '#fffaf0' : '#fff' }}>
-              <button type="button" onClick={() => navigate(`/my-school/${s.id}`)} className="font-bold text-sm text-ink" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left', minWidth: 160 }}>
+              <button type="button" onClick={() => navigate(schoolLink(s))} className="font-bold text-sm text-ink" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, textAlign: 'left', minWidth: 160 }}>
                 {`${s.isCenter ? '🎓' : '🏫'} ${s.name}`}
                 <span className="block text-xs font-normal" style={{ color: 'var(--muted)' }}>{`${s.studentCount} ${s.isCenter ? 'learners' : 'students'}`}</span>
               </button>
@@ -118,15 +122,22 @@ function SchoolsOverview({ schools, navigate }) {
                 ? <span style={chip('#f6f1ea', 'var(--ink)')}>{`📅 ${s.semester.name} · ${s.semester.daysLeft} day(s) left`}</span>
                 : <span style={chip('#f1f1f1', '#777')}>No current semester</span>)}
               {s.missingGrades > 0 && (
-                <button type="button" onClick={() => navigate(`/my-school/${s.id}?tab=missing${s.missingSemesterId ? `&semester=${s.missingSemesterId}` : ''}`)} style={{ ...chip('#fdecec', '#b42318'), border: 'none', cursor: 'pointer' }}>
+                <button type="button" onClick={() => navigate(missingLink(s))} style={{ ...chip('#fdecec', '#b42318'), border: 'none', cursor: 'pointer' }}>
                   {`⚠️ ${s.missingGrades} missing grade(s)`}
                 </button>
               )}
+              {viewOnly ? (
+              <span className="ml-auto flex gap-1.5 flex-wrap">
+                <button type="button" onClick={() => navigate('/admin?tab=attreport')} className="pill-btn text-xs">📊 Attendance report</button>
+                <button type="button" onClick={() => navigate('/admin?tab=gradereport')} className="pill-btn text-xs">📈 Grades report</button>
+              </span>
+              ) : (
               <span className="ml-auto flex gap-1.5 flex-wrap">
                 <button type="button" onClick={() => navigate(`/my-school/${s.id}?tab=attendance`)} className="pill-btn text-xs">🧮 Attendance</button>
                 <button type="button" onClick={() => navigate(`/my-school/${s.id}?tab=grades`)} className="pill-btn text-xs">✏️ Grades</button>
                 <button type="button" onClick={() => navigate(`/my-school/${s.id}?tab=reports`)} className="pill-btn text-xs">📈 Reports</button>
               </span>
+              )}
             </div>
           );
         })}

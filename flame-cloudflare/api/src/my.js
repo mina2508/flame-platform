@@ -83,13 +83,13 @@ export function registerMy(app) {
   app.get('/api/my/overview', requireAuth(), async (c) => {
     const user = c.get('user');
     const roles = rolesOf(user);
-    if (!hasAny(roles, ['resident', 'priest', 'principal'])) return c.json({ schools: [] });
+    if (!hasAny(roles, ['resident', 'priest', 'principal', 'team_member'])) return c.json({ schools: [] });
     const qd = String(c.req.query('date') || '');
     const today = /^\d{4}-\d{2}-\d{2}$/.test(qd) ? qd : new Date().toISOString().slice(0, 10);
     const person = await myPerson(c.env, user);
     const scope = await resolveScope(c.env, user);
     let ids;
-    if (hasAny(roles, ['priest', 'resident'])) ids = [...(scope.schoolIds || [])];
+    if (hasAny(roles, ['priest', 'resident', 'team_member'])) ids = [...(scope.schoolIds || [])];
     else ids = person?.schoolId ? [person.schoolId] : [];
     if (!ids.length) return c.json({ today, schools: [] });
     const rows = await all(c.env.DB,
