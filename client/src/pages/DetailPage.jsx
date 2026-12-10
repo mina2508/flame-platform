@@ -188,6 +188,7 @@ function PersonView({ d: d0, canEdit }) {
           ['School', d.school ? <EntityLink to={`/school/${d.school.id}`} label={d.school.name} /> : null],
           ['Country', d.countryId ? <EntityLink to={`/country/${d.countryId}`} label={d.country || d.priestCountry} /> : (d.country || d.priestCountry)],
           ['Position', d.position],
+          ['Countries', (d.countries || []).length > 1 ? d.countries.map((x, i) => <span key={x.id}>{i ? ', ' : ''}<EntityLink to={`/country/${x.id}`} label={x.name} /></span>) : null],
           ['Principal of', d.principalOf ? <EntityLink to={`/school/${d.principalOf.id}`} label={d.principalOf.name} /> : null],
           ['Also assigned as', d.assignedRole && d.assignedRole !== d.position && d.assignedRole !== 'Principal' ? d.assignedRole : null],
           ['Form flags', (d.teacherFlags || []).length ? d.teacherFlags.join(', ') : null],

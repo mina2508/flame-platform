@@ -135,7 +135,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - New-user person pop-up: required school/country follow every selected role; it and the role dialogs render in a portal (opened far down the page before).
   - D1 changes: `Person.teacherLeftAt`, `Person.principalLeftAt`, table `RoleChange`.
 - Role dialogs: searchable Country + School pills (country narrows schools and the existing-person list; picking a school sets its country); the new-person pop-up shows Country first and filters its schools (PR #138).
-- PRs #22–#138 merged in the 2026-12-07/10 session.
+- Flame servants can serve several countries (PR #139): table `PersonCountry(personId, countryId)` (D1 only); `POST/PATCH /api/people` accept `countryIds` (`setPersonCountries` in index.js keeps `Person.priestCountryId` = first and replaces a linked team-member account's `UserCountry`); people list returns `countryIds` and the country filter matches them; Servants admin has multi-country chips + a 🌍 Countries dialog per servant; person page lists the countries; adding the Team member role also fills PersonCountry.
+- PRs #22–#139 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".

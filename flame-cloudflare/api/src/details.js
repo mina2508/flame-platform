@@ -77,6 +77,7 @@ export function registerDetails(app) {
       birthdate: p.birthdate || p.dob || null,
       joinDate: p.joinDate || null,
       teacherLeftAt: p.teacherLeftAt || null, principalLeftAt: p.principalLeftAt || null,
+      countries: await all(c.env.DB, 'SELECT co.id, co.name FROM PersonCountry pc JOIN Country co ON co.id = pc.countryId WHERE pc.personId = ? ORDER BY co.name', [p.id]).catch(() => []),
       school: school ? { id: school.id, name: school.name } : null,
       country: country?.name || null,
       countryId: school?.countryId || p.priestCountryId || null,
