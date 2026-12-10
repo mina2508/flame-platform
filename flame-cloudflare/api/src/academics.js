@@ -858,11 +858,24 @@ function registerMarks(app) {
     const students = (await classRoster(c.env, classId, { semesterId })).map((s) => ({ studentId: s.studentId, fullName: s.fullName, joinedDate: s.joinedDate }));
     const marks = await all(c.env.DB, 'SELECT * FROM Mark WHERE classId = ? AND semesterId = ?', [classId, semesterId]);
     const byKey = {}; for (const m of marks) byKey[`${m.studentId}:${m.classSubjectId}`] = m;
+    // Component subjects: each part's score per student, so the grid can show
+    // "earned so far out of the full grade" + how many parts are graded.
+    const compIds = subjects.flatMap((su) => (su.components || []).map((cp) => cp.id));
+    const itemsBy = {};
+    if (compIds.length) {
+      const items = await all(c.env.DB,
+        `SELECT componentId, studentId, score, createdAt FROM MarkItem WHERE semesterId = ? AND componentId IN (${compIds.map(() => '?').join(',')}) ORDER BY createdAt ASC`,
+        [semesterId, ...compIds]);
+      for (const it of items) (itemsBy[`${it.studentId}:${it.componentId}`] ||= []).push(it);
+    }
     const rows = students.map((st) => ({
       ...st,
       marks: subjects.map((su) => {
         const m = byKey[`${st.studentId}:${su.classSubjectId}`];
-        return { classSubjectId: su.classSubjectId, score: m?.score ?? null, pct: m?.pct ?? null, letter: m?.letter ?? null, passed: m?.passed ?? null };
+        const parts = (su.components || []).length
+          ? su.components.map((cp) => ({ name: cp.name, weight: Number(cp.weight) || 0, pct: componentPct(cp, itemsBy[`${st.studentId}:${cp.id}`] || []) }))
+          : null;
+        return { classSubjectId: su.classSubjectId, score: m?.score ?? null, pct: m?.pct ?? null, letter: m?.letter ?? null, passed: m?.passed ?? null, parts };
       }),
     }));
     return c.json({ classId, semesterId, subjects, students: rows });

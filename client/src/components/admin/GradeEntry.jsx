@@ -177,11 +177,24 @@ export default function MarkEntry({ institutionType = 'school' }) {
                         if (hasComps) {
                           // component subject: show computed pct (from cached Mark) + open breakdown
                           const mk = (s.marks || []).find((x) => x.classSubjectId === su.classSubjectId);
-                          const pct = mk?.pct;
+                          const parts = mk?.parts || [];
+                          const done = parts.filter((p) => p.pct != null);
+                          const pts = su.weightMode === 'points';
+                          const full = parts.reduce((n, p) => n + p.weight, 0) || 100;
+                          const earned = Math.round(done.reduce((n, p) => n + (p.pct / 100) * p.weight, 0) * 10) / 10;
+                          const complete = parts.length > 0 && done.length === parts.length;
+                          const tip = parts.map((p) => `${p.name}: ${p.pct == null ? 'not graded' : `${Math.round(p.pct)}% → ${Math.round((p.pct / 100) * p.weight * 10) / 10}/${p.weight}`}`).join('\n');
                           return (
                             <td key={su.classSubjectId} className="p-1 text-center">
-                              <button onClick={() => setBreakdown({ student: s, subject: su })} className="pill-btn text-xs" style={{ padding: '4px 8px' }}>
-                                {pct != null ? `${pct}%` : 'enter'} ▸
+                              <button onClick={() => setBreakdown({ student: s, subject: su })} className="pill-btn text-xs" style={{ padding: '4px 10px', lineHeight: 1.25 }} title={tip}>
+                                {!done.length ? 'enter ▸' : (
+                                  <span className="inline-flex flex-col items-center">
+                                    <span>{complete ? (pts ? `${earned}/${full} pts` : `${mk?.pct ?? earned}%`) : `${earned}/${full} so far`} ▸</span>
+                                    <span className="font-normal" style={{ fontSize: 10, color: complete ? '#1a7f4b' : '#9a5a00' }}>
+                                      {complete ? '✓ all parts' : `${done.length} of ${parts.length} parts · ${done.map((p) => p.name).join(', ')}`}
+                                    </span>
+                                  </span>
+                                )}
                               </button>
                             </td>
                           );
@@ -280,10 +293,21 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
           const done = comps.filter((x) => data[x.id]?.computedPct != null);
           const doneW = done.reduce((n, x) => n + Number(x.weight || 0), 0);
           const sofar = doneW ? done.reduce((n, x) => n + data[x.id].computedPct * Number(x.weight || 0), 0) / doneW : null;
+          const full = totalW || 100;
+          const earned = Math.round(done.reduce((n, x) => n + (data[x.id].computedPct / 100) * Number(x.weight || 0), 0) * 10) / 10;
+          const complete = done.length === comps.length;
           return (
-            <div className="rounded-xl px-3 py-2 mb-3 text-xs flex flex-wrap gap-x-4 gap-y-1" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3' }}>
+            <div className="rounded-xl px-3 py-2 mb-3 text-xs grid gap-1" style={{ background: '#f4f8fc', border: '1px solid #d6e6f3' }}>
               <span><strong>Full grade:</strong> {pts ? `${totalW} points` : '100%'} = {comps.map((x) => `${x.name} ${pts ? `${x.weight} pts` : `${x.weight}%`}`).join(' + ')}</span>
-              <span><strong>Subject score so far:</strong> {sofar == null ? '—' : `${Math.round(sofar)}%`}{sofar != null && done.length < comps.length ? ` (from ${done.length} of ${comps.length} components)` : ''}</span>
+              {!done.length ? <span><strong>Nothing graded yet.</strong></span> : complete ? (
+                <span><strong>{`Final subject score: ${pts ? `${earned} / ${full} points` : `${Math.round(sofar)}%`}`}</strong>{` — all ${comps.length} parts graded.`}</span>
+              ) : (
+                <span>
+                  <strong>{`Earned so far: ${earned} of ${full}`}</strong>
+                  {` — ${done.length} of ${comps.length} parts graded (${done.map((x) => x.name).join(', ')}); ${Math.round((full - doneW) * 10) / 10} still to grade (${comps.filter((x) => !done.includes(x)).map((x) => x.name).join(', ')}).`}
+                  <span className="block" style={{ color: 'var(--muted)' }}>{`On the graded parts only, the student is at ${Math.round(sofar)}%.`}</span>
+                </span>
+              )}
             </div>
           );
         })()}
