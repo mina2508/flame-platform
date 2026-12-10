@@ -296,10 +296,15 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
                 <strong className="text-sm text-ink">{c.name}</strong>
                 <span className="text-xs text-right" style={{ color: 'var(--muted)' }}>
                   <span className="badge" style={{ background: '#eef3f7', color: 'var(--ink)' }}>{subject.weightMode === 'points' ? `${c.weight} pts` : `${c.weight}% of subject`}</span>{' '}
-                  each entry out of <strong className="text-ink">{c.maxScore ?? 100}</strong> · {c.entryMode === 'best' ? `best ${c.bestN}` : c.entryMode === 'sum' ? 'sum of entries' : c.entryMode === 'latest' ? 'latest entry' : 'average of entries'}
+                  {c.entryMode === 'single' ? <>out of <strong className="text-ink">{c.maxScore ?? 100}</strong></> : <>each entry out of <strong className="text-ink">{c.maxScore ?? 100}</strong> · {c.entryMode === 'best' ? `best ${c.bestN}` : c.entryMode === 'latest' ? 'latest entry' : 'average of entries'}</>}
                   {d?.computedPct != null && <> · <strong style={{ color: '#1a7f4b' }}>{Math.round(d.computedPct)}%</strong></>}
                 </span>
               </div>
+              {c.entryMode === 'single' ? (
+                <SingleValue c={c} items={d?.items || []} locked={locked} a={a}
+                  setA={(v) => setAdding((m) => ({ ...m, [c.id]: v }))}
+                  onSave={() => addEntry(c.id)} onClear={(id) => removeEntry(c.id, id)} inp={inp} st={st} />
+              ) : (<>
               <div className="grid gap-1 mt-2">
                 {(d?.items || []).map((it, idx) => (
                   <div key={it.id} className="flex items-center gap-2 text-xs">
@@ -317,6 +322,7 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
                 <button onClick={() => addEntry(c.id)} className="pill-btn pill-btn-primary text-xs">+ Add entry</button>
               </div>
               )}
+              </>)}
             </div>
           );
         })}
@@ -325,6 +331,37 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
   );
 }
 
+
+// A one-value component: shows the saved grade with Edit / ✕, or the input to enter it.
+function SingleValue({ c, items, locked, a, setA, onSave, onClear, inp, st }) {
+  const [editing, setEditing] = useState(false);
+  const cur = items[items.length - 1] || null;
+  const max = c.maxScore ?? 100;
+  if (cur && !editing) {
+    return (
+      <div className="flex items-center gap-2 mt-2 text-sm flex-wrap">
+        <strong>{`${cur.score}/${max}`}</strong>
+        {cur.label && <span className="text-xs" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>💬 {cur.label}</span>}
+        {items.length > 1 && <span className="text-xs" style={{ color: '#9a5a00' }}>{`(${items.length} older entries — only this last one counts; saving replaces them)`}</span>}
+        {locked ? <span className="text-xs ml-auto" style={{ color: '#555' }}>🔒 read-only</span> : (
+          <span className="ml-auto flex gap-1.5">
+            <button onClick={() => { setA({ score: cur.score ?? '', label: cur.label || '' }); setEditing(true); }} className="pill-btn text-xs">✎ Edit</button>
+            <button onClick={() => onClear(cur.id)} title="Clear this grade" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
+          </span>
+        )}
+      </div>
+    );
+  }
+  if (locked) return <p className="text-xs mt-2" style={{ color: '#555' }}>🔒 Semester finalized — read-only. No grade entered.</p>;
+  return (
+    <div className="flex items-end gap-2 mt-2 flex-wrap">
+      <input type="number" min="0" max={max} className={inp} style={{ ...st, width: 100 }} placeholder={`out of ${max}`} value={a.score} onChange={(e) => setA({ ...a, score: e.target.value })} />
+      <input className={inp} style={{ ...st, flex: 1, minWidth: 140 }} placeholder="Comment (optional)" maxLength={300} value={a.label} onChange={(e) => setA({ ...a, label: e.target.value })} />
+      <button onClick={async () => { await onSave(); setEditing(false); }} className="pill-btn pill-btn-primary text-xs">Save grade</button>
+      {editing && <button onClick={() => setEditing(false)} className="pill-btn text-xs">Cancel</button>}
+    </div>
+  );
+}
 
 // Attendance brief shown while grading: overall + this subject, recent misses.
 function AttendanceBrief({ att }) {

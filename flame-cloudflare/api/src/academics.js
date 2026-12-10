@@ -510,7 +510,8 @@ export function registerAcademics(app) {
     await insert(c.env.DB, 'GradeComponent', {
       id, classSubjectId: b.classSubjectId, name: b.name,
       weight: Number(b.weight ?? 0), maxScore: Number(b.maxScore ?? 100),
-      entryMode: ['average', 'best', 'latest'].includes(b.entryMode) ? b.entryMode : 'average',
+      // 'single' (default) = ONE value per student; average/best/latest = several entries.
+      entryMode: ['single', 'average', 'best', 'latest'].includes(b.entryMode) ? b.entryMode : 'single',
       bestN: b.bestN != null ? Number(b.bestN) : null,
       order: b.order ?? 0, createdAt: nowIso(),
     });
@@ -521,7 +522,7 @@ export function registerAcademics(app) {
     if (!has(rolesOf(c.get('user')), CAN_EDIT_CONTENT)) return c.json({ error: 'Not allowed' }, 403);
     { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'component', c.req.param('id')) }); if (deny) return deny; }
     const b = { ...(await c.req.json()) }; delete b.id; delete b.classSubjectId;
-    if (b.entryMode && !['average', 'best', 'latest'].includes(b.entryMode)) delete b.entryMode;
+    if (b.entryMode && !['single', 'average', 'best', 'latest'].includes(b.entryMode)) delete b.entryMode;
     // Percent-mode weight cap (excluding this component's own current weight).
     if (b.weight != null) {
       const gc = await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [c.req.param('id')]);
@@ -977,7 +978,7 @@ function componentPct(comp, items) {
   const vals = items.filter((x) => x.score != null && x.score !== '').map((x) => (comp.maxScore > 0 ? (Number(x.score) / comp.maxScore) * 100 : 0));
   if (!vals.length) return null;
   let picked = vals;
-  if (comp.entryMode === 'latest') picked = [vals[vals.length - 1]];
+  if (comp.entryMode === 'latest' || comp.entryMode === 'single') picked = [vals[vals.length - 1]];
   else if (comp.entryMode === 'best') { const n = Math.max(1, Number(comp.bestN || 1)); picked = [...vals].sort((a, b) => b - a).slice(0, n); }
   const avg = picked.reduce((a, b) => a + b, 0) / picked.length;
   return Math.max(0, Math.min(100, avg));
@@ -1071,6 +1072,8 @@ function registerComponentMarks(app) {
       const sc = Number(b.score);
       if (!Number.isFinite(sc) || sc < 0 || sc > max) return c.json({ error: `Score must be between 0 and ${max}.` }, 422);
     }
+    // One-value component: saving replaces whatever was there.
+    if (comp.entryMode === 'single') await run(c.env.DB, 'DELETE FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ?', [b.componentId, b.studentId, b.semesterId]);
     const id = uuid();
     await insert(c.env.DB, 'MarkItem', { id, componentId: b.componentId, studentId: b.studentId, semesterId: b.semesterId, label: b.label || null, score: (b.score === '' || b.score == null) ? null : Number(b.score), enteredById: user.id, enteredAt: nowIso(), createdAt: nowIso() });
     await recomputeSubjectMark(c.env, comp.classSubjectId, b.studentId, b.semesterId, user.id);
