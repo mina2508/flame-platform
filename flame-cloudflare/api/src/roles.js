@@ -132,6 +132,10 @@ export function registerRoles(app) {
       }
       pu.schoolId = schoolId;
       await update(c.env.DB, 'Person', person.id, pu);
+    } else if (role === 'team_member' && person) {
+      // Keep the servant's own country list in step with the account.
+      for (const cid of countryIds) await run(c.env.DB, 'INSERT OR IGNORE INTO PersonCountry (personId, countryId) VALUES (?, ?)', [person.id, cid]);
+      if (!person.priestCountryId) await update(c.env.DB, 'Person', person.id, { priestCountryId: countryIds[0] });
     } else if (role === 'resident' || role === 'priest') {
       const pu = { priestCountryId: countryIds[0] };
       if (role === 'priest') pu.isPriest = 1;

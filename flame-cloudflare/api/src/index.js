@@ -631,8 +631,8 @@ app.get('/api/people', async (c) => {
   // country filter: school's country OR priest's country
   if (q.countryId) {
     const pre = conds.length ? ' AND ' : ' WHERE ';
-    where += `${pre}(schoolId IN (SELECT id FROM School WHERE countryId = ?) OR priestCountryId = ?)`;
-    params.push(q.countryId, q.countryId);
+    where += `${pre}(schoolId IN (SELECT id FROM School WHERE countryId = ?) OR priestCountryId = ? OR id IN (SELECT personId FROM PersonCountry WHERE countryId = ?))`;
+    params.push(q.countryId, q.countryId, q.countryId);
   }
   if (q.light === '1') {
     const rows = await all(c.env.DB, `SELECT id, fullName, available, position, assignedRole, isPriest, schoolId, priestCountryId, email, jobDescription FROM Person${where} ORDER BY fullName ASC`, params);
@@ -692,7 +692,11 @@ app.get('/api/people', async (c) => {
     for (const r of rows) userByEmail.set(r.lemail, r);
   }
 
+  // Extra countries (a Flame servant can follow several countries).
+  const pcByPerson = new Map();
+  try { for (const r of await allIn(c.env.DB, 'SELECT personId, countryId FROM PersonCountry WHERE personId IN ({IN})', people.map((p) => p.id))) (pcByPerson.get(r.personId) || pcByPerson.set(r.personId, []).get(r.personId)).push(r.countryId); } catch { /* table missing */ }
   for (const p of people) {
+    p.countryIds = [...new Set([p.priestCountryId, ...(pcByPerson.get(p.id) || [])].filter(Boolean))];
     p.school = p.schoolId ? (schoolMap.get(p.schoolId) || null) : null;
     p.priestCountry = p.priestCountryId ? (countryMap.get(p.priestCountryId) || null) : null;
     p.classesTaught = classesByTeacher.get(p.id) || [];
@@ -762,11 +766,27 @@ async function getTeacherFlags(env, personId) {
   return rows.map((r) => r.flag);
 }
 
+// Several countries for one person (Flame servants). The first is also kept in
+// Person.priestCountryId; a linked team-member account follows these countries.
+async function setPersonCountries(env, personId, ids) {
+  const list = [...new Set((ids || []).filter(Boolean))];
+  await run(env.DB, 'DELETE FROM PersonCountry WHERE personId = ?', [personId]);
+  for (const cid of list) await run(env.DB, 'INSERT OR IGNORE INTO PersonCountry (personId, countryId) VALUES (?, ?)', [personId, cid]);
+  await run(env.DB, 'UPDATE Person SET priestCountryId = ? WHERE id = ?', [list[0] || null, personId]);
+  const u = await one(env.DB, "SELECT id, role FROM User WHERE personId = ? AND role LIKE '%team_member%'", [personId]);
+  if (u && list.length) {
+    await run(env.DB, 'DELETE FROM UserCountry WHERE userId = ?', [u.id]);
+    for (const cid of list) await run(env.DB, 'INSERT OR IGNORE INTO UserCountry (userId, countryId) VALUES (?, ?)', [u.id, cid]);
+  }
+}
 app.post('/api/people', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
-  { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: nb.schoolId || null, countryId: nb.priestCountryId || null }); if (deny) return deny; }
+  { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: nb.schoolId || null, countryId: nb.priestCountryId || null }); if (deny) return deny;
+    for (const cid of Array.isArray(nb.countryIds) ? nb.countryIds : []) { const d2 = await denyWrite(c, { countryId: cid }); if (d2) return d2; } }
   try {
     const raw = await c.req.json();
     const teacherFlags = raw.teacherFlags; // not a Person column
+    const multiCountries = Array.isArray(raw.countryIds) ? raw.countryIds.filter(Boolean) : null;
+    if (multiCountries && multiCountries.length && !raw.priestCountryId) raw.priestCountryId = multiCountries[0];
     const body = coercePerson(raw); delete body.teacherFlags; const id = body.id || uuid();
     const pos = body.position;
     // Residence is removed (requirements §10): a resident is NOT tied to a
@@ -794,6 +814,7 @@ app.post('/api/people', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (
     await insert(c.env.DB, 'Person', { id, createdAt: nowIso(), ...body });
     // Teacher form flags (requirements §4.7): set at creation for Teachers.
     if (pos === 'Teacher' && teacherFlags !== undefined) await setTeacherFlags(c.env, id, teacherFlags);
+    if (multiCountries) await setPersonCountries(c.env, id, multiCountries);
     const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
     saved.teacherFlags = await getTeacherFlags(c.env, id);
     return c.json(saved, 201);
@@ -804,6 +825,8 @@ app.patch('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), as
   try {
     const id = c.req.param('id'); const raw = await c.req.json();
     const teacherFlags = raw.teacherFlags;
+    const multiCountries = Array.isArray(raw.countryIds) ? raw.countryIds.filter(Boolean) : null;
+    if (multiCountries) for (const cid of multiCountries) { const d2 = await denyWrite(c, { countryId: cid }); if (d2) return d2; }
     const body = coercePerson(raw); delete body.teacherFlags;
     const existing = await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]);
     if (!existing) return c.json({ error: 'Not found' }, 404);
@@ -836,6 +859,7 @@ app.patch('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), as
     if (Object.keys(body).length) await update(c.env.DB, 'Person', id, body);
     // Teacher flags can be changed later (requirements §4.7).
     if (teacherFlags !== undefined) await setTeacherFlags(c.env, id, teacherFlags);
+    if (multiCountries) await setPersonCountries(c.env, id, multiCountries);
     const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
     saved.teacherFlags = await getTeacherFlags(c.env, id);
     return c.json(saved);
