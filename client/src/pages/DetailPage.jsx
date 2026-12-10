@@ -32,6 +32,10 @@ export default function DetailPage({ type }) {
   const { user } = useAuth();
   const roles = user?.roles || [];
   const [data, setData] = useState(null);
+  // Which endpoint `data` belongs to: moving between detail pages inside the app
+  // (e.g. student → teacher) reuses this component, so never draw the previous
+  // page's data with the new page's layout (that crashed / loaded wrong ids).
+  const [dataFor, setDataFor] = useState(null);
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(true);
   const [lightbox, setLightbox] = useState(null);
@@ -58,7 +62,7 @@ export default function DetailPage({ type }) {
     let active = true;
     setLoading(true); setError(''); setData(null);
     api.get(endpoint)
-      .then((r) => { if (active) setData(r.data); })
+      .then((r) => { if (active) { setData(r.data); setDataFor(endpoint); } })
       .catch((e) => { if (active) setError(e.response?.status === 403 ? "You don't have access to this item." : 'Could not load this item.'); })
       .finally(() => { if (active) setLoading(false); });
     return () => { active = false; };
@@ -73,7 +77,7 @@ export default function DetailPage({ type }) {
       .catch(() => { /* keep the current view on a transient refresh failure */ });
   }, [endpoint]);
 
-  if (loading) return <Center><Spinner /></Center>;
+  if (loading || (data && dataFor !== endpoint && !error)) return <Center><Spinner /></Center>;
   if (error) return <Center><div className="glass-card p-6 text-center" style={{ borderRadius: 20, color: 'var(--danger)' }}>{error}</div></Center>;
   if (!data) return null;
 
