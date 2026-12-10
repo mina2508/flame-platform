@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
 import { FilterPill } from './EntityList.jsx';
+import { useAuth } from '../../lib/auth.jsx';
 
 // Mark entry (SCHOOLS). Pick school → class grade → school year → semester,
 // then a grid of students × the class's subjects. Each cell is a score on that
@@ -55,6 +56,15 @@ export default function MarkEntry({ institutionType = 'school' }) {
   }, [semesters]);
   const curSem = semesters.find((s) => s.id === semesterId) || null;
   const semLocked = !!curSem?.finalizedAt;
+  const { user } = useAuth();
+  const isAdmin = (user?.roles || []).includes('admin');
+  // Not started → nothing can be entered. Ended → only missing grades can be
+  // added; entered ones are locked (admin can still correct).
+  const notStarted = !!curSem && semState(curSem) === 'upcoming';
+  const endedLock = !!curSem && semState(curSem) === 'ended' && !isAdmin;
+  const readOnly = semLocked || notStarted;
+  // Values that were already saved when the roster loaded (locked after the end date).
+  const [savedKeys, setSavedKeys] = useState(new Set());
 
   useEffect(() => {
     if (classId && semesterId) loadRoster();
@@ -72,6 +82,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
         seed[`${s.studentId}:${m.classSubjectId}`] = m.score != null ? String(m.score) : (m.letter || '');
       }
       setVals(seed);
+      setSavedKeys(new Set(Object.entries(seed).filter(([, v]) => v !== '').map(([k]) => k)));
     } catch (e) {
       toast.error(e.response?.data?.error || 'Could not load the roster.');
     } finally { setLoading(false); }
@@ -91,6 +102,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
     try {
       const { data } = await api.post('/marks', { classId, semesterId, marks });
       toast.success(`Saved ${data.saved} mark${data.saved === 1 ? '' : 's'}`);
+      if (data.locked) toast.error(data.note || `${data.locked} entered grade(s) are locked.`);
       loadRoster();
     } catch (e) {
       toast.error(e.response?.data?.error || 'Could not save marks.');
@@ -132,6 +144,18 @@ export default function MarkEntry({ institutionType = 'school' }) {
             {curSem.startDate ? `${curSem.name}: ${curSem.startDate} → ${curSem.endDate}` : `${curSem.name}: no dates set`}
             {semLocked ? ' · 🔒 Finalized — grades are read-only.' : semState(curSem) === 'current' ? ' · current semester' : ''}
           </p>
+        )}
+        {curSem && notStarted && !semLocked && (
+          <div className="rounded-lg px-3 py-2 text-sm" style={{ background: '#eef4fb', border: '1px solid #cfe0f3', color: '#1d5fa8' }}>
+            {`🗓️ ${curSem.name} hasn't started yet — grades can be entered from ${curSem.startDate}.`}
+          </div>
+        )}
+        {curSem && semState(curSem) === 'ended' && !semLocked && (
+          <div className="rounded-lg px-3 py-2 text-sm" style={{ background: '#fff4e0', border: '1px solid #f3d29a', color: '#7a4a00' }}>
+            {isAdmin
+              ? `⏰ ${curSem.name} ended on ${curSem.endDate}. Teachers can only add missing grades now; as an admin you can still correct entered ones.`
+              : `⏰ ${curSem.name} ended on ${curSem.endDate} — grades already entered are locked 🔒. You can still add the missing ones.`}
+          </div>
         )}
         {schoolId && !semesters.length && <p className="text-sm" style={{ color: '#9a6a00' }}>No school years/semesters yet — add them in School Academics.</p>}
       </div>
@@ -202,10 +226,10 @@ export default function MarkEntry({ institutionType = 'school' }) {
                         return (
                           <td key={su.classSubjectId} className="p-1 text-center">
                             {isLetter ? (
-                              <input className={inp} disabled={semLocked} style={{ ...st, width: 70, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : 'var(--line)' }}
+                              <input className={inp} disabled={readOnly || (endedLock && savedKeys.has(key))} title={endedLock && savedKeys.has(key) ? 'Locked — the semester has ended' : undefined} style={{ ...st, width: 70, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : 'var(--line)' }}
                                 placeholder="A–F" value={v} onChange={(e) => setVals((m) => ({ ...m, [key]: e.target.value.toUpperCase() }))} />
                             ) : (
-                              <input type="number" min="0" step="0.5" className={inp} disabled={semLocked}
+                              <input type="number" min="0" step="0.5" className={inp} disabled={readOnly || (endedLock && savedKeys.has(key))} title={endedLock && savedKeys.has(key) ? 'Locked — the semester has ended' : undefined}
                                 style={{ ...st, width: 80, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : (pass === true ? 'var(--good, #1a7f4b)' : 'var(--line)') }}
                                 value={v} onChange={(e) => setVals((m) => ({ ...m, [key]: e.target.value }))} />
                             )}
@@ -218,7 +242,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
               </table>
               </div>
               <div className="pt-3">
-                <button disabled={saving || semLocked} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving || semLocked ? 0.6 : 1 }}>
+                <button disabled={saving || readOnly} onClick={save} className="pill-btn pill-btn-primary" style={{ opacity: saving || readOnly ? 0.6 : 1 }}>
                   {saving ? 'Saving…' : 'Save single-score marks'}
                 </button>
                 <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>Subjects with components (the ▸ cells) save inside their breakdown.</span>
@@ -233,7 +257,9 @@ export default function MarkEntry({ institutionType = 'school' }) {
           student={breakdown.student}
           subject={breakdown.subject}
           semesterId={semesterId}
-          locked={semLocked}
+          locked={readOnly}
+          lockedReason={semLocked ? '🔒 Semester finalized — read-only.' : notStarted ? `🗓️ ${curSem?.name} hasn't started yet — grades can be entered from ${curSem?.startDate}.` : null}
+          endedLock={endedLock}
           onClose={() => { setBreakdown(null); loadRoster(); }}
         />
       )}
@@ -243,7 +269,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
 
 // Per-student per-subject component breakdown: list each component, its entries,
 // and add/edit entries. The subject % is recomputed server-side on each change.
-function BreakdownModal({ student, subject, semesterId, onClose, locked = false }) {
+function BreakdownModal({ student, subject, semesterId, onClose, locked = false, lockedReason = null, endedLock = false }) {
   const [data, setData] = useState({}); // componentId -> { students:[...] } roster for THIS student
   const [adding, setAdding] = useState({}); // componentId -> { label, score }
   const inp = 'px-2 py-1.5 rounded-lg border text-sm outline-none';
@@ -325,7 +351,7 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
                 </span>
               </div>
               {c.entryMode === 'single' ? (
-                <SingleValue c={c} items={d?.items || []} locked={locked} a={a}
+                <SingleValue c={c} items={d?.items || []} locked={locked} lockedReason={lockedReason} endedLock={endedLock} a={a}
                   setA={(v) => setAdding((m) => ({ ...m, [c.id]: v }))}
                   onSave={() => addEntry(c.id)} onClear={(id) => removeEntry(c.id, id)} inp={inp} st={st} />
               ) : (<>
@@ -334,12 +360,13 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
                   <div key={it.id} className="flex items-center gap-2 text-xs">
                     <span className="font-bold" style={{ minWidth: 64 }}>#{idx + 1} · {it.score}/{c.maxScore ?? 100}</span>
                     <span className="flex-1 truncate" style={{ color: 'var(--muted)', fontStyle: it.label ? 'italic' : 'normal' }}>{it.label ? `💬 ${it.label}` : ''}</span>
-                    {!locked && <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>}
+                    {!locked && !endedLock && <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>}
                   </div>
                 ))}
                 {(d?.items || []).length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>No entries yet.</span>}
               </div>
-              {locked ? <p className="text-xs mt-2" style={{ color: '#555' }}>🔒 Semester finalized — read-only.</p> : (
+              {locked ? <p className="text-xs mt-2" style={{ color: '#555' }}>{lockedReason || '🔒 Semester finalized — read-only.'}</p>
+                : (endedLock && (d?.items || []).length) ? <p className="text-xs mt-2" style={{ color: '#7a4a00' }}>🔒 Semester ended — entered grades are locked.</p> : (
               <div className="flex items-end gap-2 mt-2 flex-wrap">
                 <input type="number" min="0" max={c.maxScore ?? 100} className={inp} style={{ ...st, width: 100 }} placeholder={`out of ${c.maxScore ?? 100}`} value={a.score} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, score: e.target.value } }))} />
                 <input className={inp} style={{ ...st, flex: 1, minWidth: 140 }} placeholder="Comment (optional)" maxLength={300} value={a.label} onChange={(e) => setAdding((m) => ({ ...m, [c.id]: { ...a, label: e.target.value } }))} />
@@ -357,7 +384,7 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false 
 
 
 // A one-value component: shows the saved grade with Edit / ✕, or the input to enter it.
-function SingleValue({ c, items, locked, a, setA, onSave, onClear, inp, st }) {
+function SingleValue({ c, items, locked, lockedReason, endedLock, a, setA, onSave, onClear, inp, st }) {
   const [editing, setEditing] = useState(false);
   const cur = items[items.length - 1] || null;
   const max = c.maxScore ?? 100;
@@ -367,7 +394,7 @@ function SingleValue({ c, items, locked, a, setA, onSave, onClear, inp, st }) {
         <strong>{`${cur.score}/${max}`}</strong>
         {cur.label && <span className="text-xs" style={{ color: 'var(--muted)', fontStyle: 'italic' }}>💬 {cur.label}</span>}
         {items.length > 1 && <span className="text-xs" style={{ color: '#9a5a00' }}>{`(${items.length} older entries — only this last one counts; saving replaces them)`}</span>}
-        {locked ? <span className="text-xs ml-auto" style={{ color: '#555' }}>🔒 read-only</span> : (
+        {(locked || endedLock) ? <span className="text-xs ml-auto" style={{ color: '#555' }}>{endedLock && !locked ? '🔒 locked — semester ended' : '🔒 read-only'}</span> : (
           <span className="ml-auto flex gap-1.5">
             <button onClick={() => { setA({ score: cur.score ?? '', label: cur.label || '' }); setEditing(true); }} className="pill-btn text-xs">✎ Edit</button>
             <button onClick={() => onClear(cur.id)} title="Clear this grade" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
@@ -376,7 +403,7 @@ function SingleValue({ c, items, locked, a, setA, onSave, onClear, inp, st }) {
       </div>
     );
   }
-  if (locked) return <p className="text-xs mt-2" style={{ color: '#555' }}>🔒 Semester finalized — read-only. No grade entered.</p>;
+  if (locked) return <p className="text-xs mt-2" style={{ color: '#555' }}>{lockedReason || '🔒 Semester finalized — read-only. No grade entered.'}</p>;
   return (
     <div className="flex items-end gap-2 mt-2 flex-wrap">
       <input type="number" min="0" max={max} className={inp} style={{ ...st, width: 100 }} placeholder={`out of ${max}`} value={a.score} onChange={(e) => setA({ ...a, score: e.target.value })} />
