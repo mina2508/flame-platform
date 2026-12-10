@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  '(narrows the schools)': '(filtre les écoles)',
+  'Pick a school…': 'Choisir une école…',
+  'Type a school…': 'Tapez une école…',
   "Viewers see everything in the app, read only. Nothing else is needed.": "Les observateurs voient tout dans l'application, en lecture seule. Rien d'autre n'est nécessaire.",
   "Admins have full access, including users, settings and changing grades after a semester ends.": "Les admins ont un accès complet, y compris les utilisateurs, les paramètres et la modification des notes après la fin d'un semestre.",
   'Person record': 'Fiche personne',
