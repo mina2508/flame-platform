@@ -25,7 +25,7 @@ export default function MorningAssemblyAdmin() {
   async function load() {
     const [items, schools] = await Promise.all([
       api.get('/morning-assembly').then(r => r.data),
-      cachedGet('/schools', { params: { paged: 0 } }),
+      cachedGet('/schools', { params: { paged: 0, scoped: '1' } }),
     ]);
     const asList = (d) => (Array.isArray(d) ? d : Array.isArray(d?.items) ? d.items : []);
     setItems(asList(items)); setSchools(asList(schools));
