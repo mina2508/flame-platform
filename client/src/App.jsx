@@ -73,7 +73,7 @@ function GatedApp() {
       <Notify />
       <SyncBadge />
       <Navbar />
-      <main className="max-w-6xl mx-auto px-4 pt-28 pb-16" style={{ width: 'min(1240px, calc(100% - 28px))' }}>
+      <main className="app-main max-w-6xl mx-auto px-4 pt-28 pb-16" style={{ width: 'min(1240px, calc(100% - 28px))' }}>
         <ErrorBoundary>
           <Suspense fallback={<Loader label="Loading…" />}>
             <Routes>

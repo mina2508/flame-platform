@@ -116,7 +116,7 @@ export default function Navbar() {
 
   return (
     <header
-      className="fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-3"
+      className="app-header fixed top-3 left-1/2 -translate-x-1/2 z-50 flex items-center justify-between gap-3"
       style={{ width: 'min(1320px, calc(100% - 20px))' }}
     >
       {/* Brand + language toggle (kept on the left so it can never be pushed off-screen) */}
@@ -180,7 +180,7 @@ export default function Navbar() {
 
       {/* Mobile drawer: browse links + expandable area groups */}
       {open && (
-        <nav ref={drawerRef} className={`glass-card ${crowded ? 'xl:hidden' : 'lg:hidden'} absolute top-16 right-0 flex flex-col gap-1 p-3 w-72 z-50`} style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto' }}>
+        <nav ref={drawerRef} className={`glass-card ${crowded ? 'xl:hidden' : 'lg:hidden'} absolute top-16 right-0 flex flex-col gap-1 p-3 z-50`} style={{ borderRadius: 18, maxHeight: '80vh', overflowY: 'auto', width: 'min(18rem, calc(100vw - 24px))' }}>
           {browseItems.map((it) => (
             <button key={it.id} onClick={() => go(it.to)} className="px-3 py-2 rounded-xl text-sm font-bold text-left"
               style={isActive(it) ? linkStyle(true) : { color: 'var(--ink)', background: 'transparent', border: 'none', cursor: 'pointer' }}>
