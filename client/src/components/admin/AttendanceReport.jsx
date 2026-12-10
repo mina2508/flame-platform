@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import RemovedName from '../RemovedName.jsx';
-import { api } from '../../api/client.js';
+import { api, cachedGet } from '../../api/client.js';
+import { FilterPill, SchoolPick } from './EntityList.jsx';
 import DateField from '../DateField.jsx';
 import { toast } from '../Notify.jsx';
 import { thisWeekRange, thisMonthRange } from '../../lib/dateRanges.js';
@@ -57,11 +58,60 @@ export default function AttendanceReport({ schoolId: fixedSchool = '', schoolNam
     }
   }
 
-  useEffect(() => { load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [crumbs, from, to, semesterId]);
+  // While a level button waits for its choice (which country / school / class /
+  // student), nothing is loaded — before, "School" silently added up every school.
+  const [choosing, setChoosing] = useState(null);
+  useEffect(() => { if (!choosing) load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [crumbs, from, to, semesterId, choosing]);
 
-  // Jump directly to a top-level level via the selector buttons.
+  // Lists for the chooser (all scoped to what this user may see).
+  const [pickSchools, setPickSchools] = useState([]);
+  const [pickCountries, setPickCountries] = useState([]);
+  const [pickClasses, setPickClasses] = useState([]);
+  const [pickStudents, setPickStudents] = useState([]);
+  const [pk, setPk] = useState({ countryId: '', schoolId: '', classId: '' });
+  useEffect(() => {
+    if (!choosing || pickSchools.length) return;
+    api.get('/schools', { params: { paged: 0, scoped: '1' } }).then((r) => setPickSchools((Array.isArray(r.data) ? r.data : (r.data?.items || [])).filter((x) => (x.kind || 'school') !== 'education_center'))).catch(() => {});
+    cachedGet('/countries').then((d) => setPickCountries(Array.isArray(d) ? d : (d?.items || []))).catch(() => {});
+  }, [choosing]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setPickClasses([]); setPk((x) => ({ ...x, classId: '' }));
+    if (!pk.schoolId || !['class', 'student'].includes(choosing)) return;
+    api.get(`/classes?schoolId=${pk.schoolId}`).then((r) => setPickClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
+  }, [pk.schoolId, choosing]);
+  useEffect(() => {
+    setPickStudents([]);
+    if (!pk.classId || choosing !== 'student') return;
+    api.get(`/schools/${pk.schoolId}/students`, { params: { classId: pk.classId, limit: 500 } })
+      .then((r) => setPickStudents((r.data?.items || r.data || []).map((x) => ({ id: x.id, name: x.fullName }))))
+      .catch(() => {});
+  }, [pk.classId, choosing]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const schoolById = (id) => pickSchools.find((x) => x.id === id);
+  const countryName = (id) => pickCountries.find((x) => x.id === id)?.name || 'Country';
+  // Build the breadcrumb path down to the chosen item, then load it.
+  function finish(level, item) {
+    const sch = schoolById(pk.schoolId);
+    const path = [{ level: 'all', id: null, name: 'All' }];
+    if (level === 'country') path.push({ level: 'country', id: item.id, name: item.name });
+    else if (sch) {
+      if (sch.countryId) path.push({ level: 'country', id: sch.countryId, name: countryName(sch.countryId) });
+      path.push({ level: 'school', id: sch.id, name: sch.name });
+      if (level === 'class' || level === 'student') {
+        const cl = level === 'class' ? item : pickClasses.find((x) => x.id === pk.classId);
+        if (cl) path.push({ level: 'class', id: cl.id, name: cl.name });
+      }
+      if (level === 'student') path.push({ level: 'student', id: item.id, name: item.name });
+    }
+    setChoosing(null);
+    setCrumbs(path);
+  }
+
+  // Top buttons: "All" loads at once; the others ask which one first.
   function pickLevel(level) {
-    setCrumbs([{ level, id: null, name: LEVEL_LABEL[level] }]);
+    if (level === 'all') { setChoosing(null); setCrumbs([{ level, id: null, name: LEVEL_LABEL[level] }]); return; }
+    setPk({ countryId: '', schoolId: '', classId: '' });
+    setChoosing(level);
   }
   // Drill into a breakdown row.
   function drill(row) {
@@ -112,7 +162,7 @@ export default function AttendanceReport({ schoolId: fixedSchool = '', schoolNam
         {/* Level selector */}
         {!fixedSchool && <div className="flex gap-2 flex-wrap">
           {LEVELS.map((lv) => {
-            const on = crumbs.length === 1 && current.level === lv;
+            const on = choosing ? choosing === lv : current.level === lv;
             return (
               <button key={lv} type="button" onClick={() => pickLevel(lv)}
                 className="px-4 py-2 rounded-xl text-sm font-bold"
@@ -161,6 +211,31 @@ export default function AttendanceReport({ schoolId: fixedSchool = '', schoolNam
             </button>
           </div>
         </div>
+
+        {/* Chooser: which country / school / class / student */}
+        {choosing && (
+          <div className="rounded-xl p-3 space-y-2" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>
+            <p className="text-sm font-bold text-ink">{{ country: 'Which country?', school: 'Which school?', class: 'Which class grade?', student: 'Which student?' }[choosing]}</p>
+            <div className="flex items-center gap-2 flex-wrap">
+              {choosing === 'country' ? (
+                <FilterPill icon="🌍" label="Country" items={pickCountries.filter((c) => pickSchools.some((x) => x.countryId === c.id))} value=""
+                  onChange={(v) => { const c = pickCountries.find((x) => x.id === v); if (c) finish('country', c); }} emptyLabel="Pick a country…" searchPlaceholder="Type a country…" />
+              ) : (
+                <SchoolPick schools={pickSchools} countries={pickCountries} value={pk.schoolId}
+                  onChange={(v) => { setPk((x) => ({ ...x, schoolId: v })); if (v && choosing === 'school') { const sc = schoolById(v); if (sc) finish('school', sc); } }} emptyLabel="Pick a school…" />
+              )}
+              {['class', 'student'].includes(choosing) && pk.schoolId && (
+                <FilterPill icon="🏷️" label="Class" items={pickClasses} value={pk.classId} emptyLabel={pickClasses.length ? 'Pick a class…' : 'No classes'}
+                  onChange={(v) => { setPk((x) => ({ ...x, classId: v })); if (v && choosing === 'class') { const cl = pickClasses.find((x) => x.id === v); if (cl) finish('class', cl); } }} />
+              )}
+              {choosing === 'student' && pk.classId && (
+                <FilterPill icon="🎒" label="Student" items={pickStudents} value="" emptyLabel={pickStudents.length ? 'Pick a student…' : 'No students'} searchPlaceholder="Type a name…"
+                  onChange={(v) => { const st2 = pickStudents.find((x) => x.id === v); if (st2) finish('student', st2); }} />
+              )}
+              <button type="button" onClick={() => setChoosing(null)} className="text-sm font-bold" style={{ border: 'none', background: 'none', color: 'var(--muted)', cursor: 'pointer' }}>Cancel</button>
+            </div>
+          </div>
+        )}
 
         {/* Breadcrumb */}
         {crumbs.length > 1 && (
