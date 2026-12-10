@@ -108,7 +108,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - Promotion section visible (read-only) to residents/priests in the admin hub.
   - Navbar: My Classes removed, "My Schools" → "My School", personal-only users don't get Map, and "Curriculum" is hidden when "My Curriculum" is shown.
   - Attendance future-date check allows up to UTC+14h ("today" in any timezone).
-- PRs #22–#132 merged in the 2026-12-07/10 session.
+- Resident/priest/principal Home "Today" = per-school overview (`GET /api/my/overview?date=` in my.js: students, classes with attendance taken today vs classes with students, holiday, current semester + days left, grades missing from ended semesters; schools needing attention first). `SchoolsOverview` in `MyDay.jsx` with Attendance / Grades / Reports shortcuts (PR #133).
+- PRs #22–#133 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
