@@ -57,7 +57,7 @@ export function SubjectCards({ d }) {
 
 export function TimetableGrid({ d }) {
   const tt = d.timetable || [];
-  if (!tt.length) return <p className="text-sm" style={{ color: 'var(--muted)' }}>No timetable yet. Build it in the Timetables tab.</p>;
+  if (!tt.length) return <p className="text-sm" style={{ color: 'var(--muted)' }}>No timetable yet.</p>;
   const days = [...new Set(tt.map((r) => Number(r.day)))].sort((a, b) => a - b);
   const periods = [...new Set(tt.map((r) => Number(r.period)))].sort((a, b) => a - b);
   const cell = (day, p) => tt.filter((r) => Number(r.day) === day && Number(r.period) === p);

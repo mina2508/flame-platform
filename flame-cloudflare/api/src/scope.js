@@ -23,10 +23,24 @@ export async function resolveScope(env, user) {
   const countryIds = new Set(countryRows.map(r => r.countryId));
   const schoolIds = new Set(schoolRows.map(r => r.schoolId));
   // Expand country assignments to their schools (incl. future — resolved live).
-  if (countryIds.size) {
+  // Teachers / principals (without a country-level role) are linked to a country
+  // only for country news; their SCHOOL scope stays their own school(s).
+  const rl = rolesOf(user);
+  const countryLevel = rl.some((r) => ['resident', 'priest', 'team_member', 'viewer', 'content_editor', 'reviewer', 'form_manager'].includes(r));
+  if (countryIds.size && countryLevel) {
     const placeholders = [...countryIds].map(() => '?').join(',');
     const schoolsInCountries = await all(env.DB, `SELECT id FROM School WHERE countryId IN (${placeholders})`, [...countryIds]);
     for (const s of schoolsInCountries) schoolIds.add(s.id);
+  }
+  // Teachers / principals: also every school they actually work at (main
+  // school, extra schools, or a class/subject they teach there).
+  if (!countryLevel && rl.some((r) => ['teacher', 'principal'].includes(r))) {
+    const extra = await all(env.DB,
+      `SELECT p.schoolId AS id FROM User u JOIN Person p ON p.id = u.personId WHERE u.id = ?1 AND p.schoolId IS NOT NULL
+       UNION SELECT ps.schoolId FROM User u JOIN PersonSchool ps ON ps.personId = u.personId WHERE u.id = ?1
+       UNION SELECT cl.schoolId FROM User u JOIN ClassSubjectTeacher cst ON cst.teacherId = u.personId JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE u.id = ?1
+       UNION SELECT cl.schoolId FROM User u JOIN ClassTeacher ct ON ct.teacherId = u.personId JOIN ClassLevel cl ON cl.id = ct.classId WHERE u.id = ?1`, [user.id]);
+    for (const r of extra) if (r.id) schoolIds.add(r.id);
   }
   return { all: false, schoolIds, countryIds };
 }

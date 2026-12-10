@@ -43,7 +43,10 @@ export default function MissingGrades({ schoolId: fixedSchool = '' } = {}) {
   useEffect(() => {
     setData(null); setErr('');
     if (!semesterId) return;
-    api.get(`/semesters/${semesterId}/missing-grades`).then((r) => setData(r.data)).catch((e) => setErr(e?.response?.data?.error || 'Could not load.'));
+    // Ignore an older semester's answer arriving after a newer selection.
+    let alive = true;
+    api.get(`/semesters/${semesterId}/missing-grades`).then((r) => { if (alive) setData(r.data); }).catch((e) => { if (alive) setErr(e?.response?.data?.error || 'Could not load.'); });
+    return () => { alive = false; };
   }, [semesterId]);
 
   // Running (or upcoming) semester → nothing is "missing" yet.

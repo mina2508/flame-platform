@@ -23,9 +23,10 @@ function monthStartISO() {
 }
 const rate = (attended, denom) => (denom > 0 ? `${(attended / denom * 100).toFixed(1)}%` : '—');
 
-export default function AttendanceReport() {
+export default function AttendanceReport({ schoolId: fixedSchool = '', schoolName = '' }) {
   // crumbs: array of { level, id, name } describing how we drilled in.
-  const [crumbs, setCrumbs] = useState([{ level: 'all', id: null, name: 'All' }]);
+  // A fixed school (My School) starts there and can't go above it.
+  const [crumbs, setCrumbs] = useState(fixedSchool ? [{ level: 'school', id: fixedSchool, name: schoolName || 'School' }] : [{ level: 'all', id: null, name: 'All' }]);
   const [from, setFrom] = useState(monthStartISO());
   const [to, setTo] = useState(todayISO());
   const [data, setData] = useState(null);
@@ -109,7 +110,7 @@ export default function AttendanceReport() {
         </div>
 
         {/* Level selector */}
-        <div className="flex gap-2 flex-wrap">
+        {!fixedSchool && <div className="flex gap-2 flex-wrap">
           {LEVELS.map((lv) => {
             const on = crumbs.length === 1 && current.level === lv;
             return (
@@ -122,7 +123,7 @@ export default function AttendanceReport() {
               </button>
             );
           })}
-        </div>
+        </div>}
 
         {/* Semester (schools, once a school is selected) */}
         {schoolCrumb && semesters.length > 0 && (

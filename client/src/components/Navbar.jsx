@@ -93,7 +93,8 @@ export default function Navbar() {
     ? { areas: [] }
     : adminAreasFor(roles, { coordinator: !!user?.coordinator });
 
-  const crowded = adminAreas.length > 0 && browseItems.length + adminAreas.length > 8;
+  // Too many items for one row below 1280px (Logout ended up off-screen at 1024px) → menu button there.
+  const crowded = browseItems.length + adminAreas.length > 6;
   const isActive = (it) => it.kind === 'link'
     ? pathname === it.to
     : (pathname.startsWith('/admin') && currentTab === it.id);

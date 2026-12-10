@@ -869,6 +869,17 @@ function registerMarks(app) {
       }
     }
     subjects.sort((a, b) => a.name.localeCompare(b.name));
+    // Same rule as POST /api/marks: non-staff may only edit subjects they teach.
+    {
+      const roles = rolesOf(c.get('user'));
+      const isStaff = roles.some((r) => ['admin', 'resident', 'priest'].includes(r));
+      if (isStaff) subjects.forEach((su) => { su.canEdit = true; });
+      else {
+        const pid = await personIdOf(c.env, c.get('user'));
+        const mine = new Set((await all(c.env.DB, `SELECT cst.classSubjectId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId WHERE cst.teacherId = ? AND cs.classId = ?`, [pid, classId])).map((r) => r.classSubjectId));
+        subjects.forEach((su) => { su.canEdit = mine.has(su.classSubjectId); });
+      }
+    }
     const students = (await classRoster(c.env, classId, { semesterId })).map((s) => ({ studentId: s.studentId, fullName: s.fullName, joinedDate: s.joinedDate }));
     const marks = await all(c.env.DB, 'SELECT * FROM Mark WHERE classId = ? AND semesterId = ?', [classId, semesterId]);
     const byKey = {}; for (const m of marks) byKey[`${m.studentId}:${m.classSubjectId}`] = m;
@@ -1007,6 +1018,14 @@ export async function computeAccumulative(env, studentId, classId, schoolYearId)
     const threshPct = eff.scaleType === 'percent' ? eff.passThreshold
       : eff.scaleType === 'points' ? (eff.maxScore > 0 ? (eff.passThreshold / eff.maxScore) * 100 : 50)
       : eff.passThreshold; // letter threshold already on % scale
+    // A component subject whose parts are not all graded keeps Mark.passed NULL:
+    // its % is only "so far", so it can't pass or fail the year yet.
+    const partial = marks.some((m) => m.passed == null);
+    if (partial) {
+      perSubject.push({ classSubjectId: cs.id, subject: subj.name, pct: Math.round(avgPct * 100) / 100, passed: null, partial: true, affectsPromotion: eff.affectsPromotion, weight: eff.weight, passPct: Math.round(threshPct * 100) / 100 });
+      if (eff.affectsPromotion) { blockers.push(subj.name); failed.push({ classSubjectId: cs.id, subject: `${subj.name} (not all parts graded)`, pct: Math.round(avgPct * 100) / 100, passPct: Math.round(threshPct * 100) / 100, partial: true }); }
+      continue;
+    }
     const passed = avgPct >= threshPct ? 1 : 0;
     perSubject.push({ classSubjectId: cs.id, subject: subj.name, pct: Math.round(avgPct * 100) / 100, passed, affectsPromotion: eff.affectsPromotion, weight: eff.weight, passPct: Math.round(threshPct * 100) / 100 });
     wSum += eff.weight; wPct += eff.weight * avgPct;
@@ -1325,16 +1344,17 @@ function registerGradeReports(app) {
       const cells = [];
       for (let i = 0; i < subjects.length; i++) {
         const su = subjects[i];
-        let pct = null, passed = null, letter = null;
+        let pct = null, passed = null, letter = null, partial = false;
         if (semIds.length) {
           const ph = semIds.map(() => '?').join(',');
           const ms = await all(c.env.DB, `SELECT pct, passed, letter FROM Mark WHERE studentId = ? AND classSubjectId IN (${su.classSubjectIds.map(() => '?').join(',')}) AND semesterId IN (${ph}) AND pct IS NOT NULL`, [st.id, ...su.classSubjectIds, ...semIds]);
-          if (ms.length) { pct = Math.round((ms.reduce((a, m) => a + Number(m.pct), 0) / ms.length) * 100) / 100; letter = ms[0].letter || null; const th = su.eff.scaleType === 'points' && su.eff.maxScore > 0 ? (su.eff.passThreshold / su.eff.maxScore) * 100 : su.eff.passThreshold; passed = pct >= th ? 1 : 0; subjAgg[i].sumPct += pct; subjAgg[i].n++; if (passed) subjAgg[i].pass++; }
+          if (ms.length && ms.some((m) => m.passed == null)) { pct = Math.round((ms.reduce((a, m) => a + Number(m.pct), 0) / ms.length) * 100) / 100; partial = true; }
+          else if (ms.length) { pct = Math.round((ms.reduce((a, m) => a + Number(m.pct), 0) / ms.length) * 100) / 100; letter = ms[0].letter || null; const th = su.eff.scaleType === 'points' && su.eff.maxScore > 0 ? (su.eff.passThreshold / su.eff.maxScore) * 100 : su.eff.passThreshold; passed = pct >= th ? 1 : 0; subjAgg[i].sumPct += pct; subjAgg[i].n++; if (passed) subjAgg[i].pass++; }
         }
-        cells.push({ pct, passed, letter, affectsPromotion: su.eff.affectsPromotion });
+        cells.push({ pct, passed, letter, partial, affectsPromotion: su.eff.affectsPromotion });
       }
       const acc = await computeAccumulative(c.env, st.id, classId, schoolYearId);
-      perStudent.push({ studentId: st.id, fullName: st.fullName, removed: !!st.removed, cells, accumulativePct: acc.pct, blockers: acc.blockers, status: acc.blockers.length ? 'at risk' : 'on track' });
+      perStudent.push({ studentId: st.id, fullName: st.fullName, removed: !!st.removed, cells, accumulativePct: acc.pct, blockers: acc.blockers, pending: acc.failed.filter((f) => f.partial).map((f) => f.subject), status: acc.blockers.length ? 'at risk' : 'on track' });
     }
     const subjectSummary = subjects.map((su, i) => ({ subject: su.name, avgPct: subjAgg[i].n ? Math.round((subjAgg[i].sumPct / subjAgg[i].n) * 100) / 100 : null, passPct: subjAgg[i].n ? Math.round((subjAgg[i].pass / subjAgg[i].n) * 100) : null, graded: subjAgg[i].n, affectsPromotion: su.eff.affectsPromotion }));
     const classAvg = perStudent.filter((s) => s.accumulativePct != null);

@@ -12,10 +12,11 @@ import { useAuth } from '../../lib/auth.jsx';
 // `institutionType` comes from the Schools ⇄ Centers switch when used standalone
 // (Requirement 3.3). Subject mark entry is a school concept, so this defaults to
 // 'school'; the switch drives which institution kind the `/schools` fetch targets.
-export default function MarkEntry({ institutionType = 'school' }) {
+// `schoolId` prop = fixed to that school (inside My School): no school picker.
+export default function MarkEntry({ institutionType = 'school', schoolId: fixedSchool = '' }) {
   const isCenter = institutionType === 'education_center';
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState('');
+  const [schoolId, setSchoolId] = useState(fixedSchool || '');
   const [classes, setClasses] = useState([]);
   const [classId, setClassId] = useState('');
   const [years, setYears] = useState([]);
@@ -29,6 +30,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
   const st = { borderColor: 'var(--line)' };
 
   useEffect(() => {
+    if (fixedSchool) { setSchoolId(fixedSchool); return; }
     // Target the kind set by the switch; re-fetch when it flips (Req 3.3).
     api.get('/schools', { params: { kind: institutionType, paged: 0, scoped: '1' } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
@@ -130,7 +132,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Pick a school, class grade, year and semester, then enter each student's mark per subject. Teachers can only enter subjects they teach.</p>
         </div>
         <div className="flex items-end gap-3 flex-wrap">
-          <FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />
+{!fixedSchool && (<FilterPill icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" emptyLabel={isCenter ? 'No education centers' : 'No schools'} />)}
           <label className="flex flex-col gap-1"><span className="text-xs font-bold text-ink">Class Grade</span>
             <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? 'Select…' : 'No classes'}</option>
@@ -190,6 +192,7 @@ export default function MarkEntry({ institutionType = 'school' }) {
                           {su.effective.scaleType === 'points' ? `/${su.effective.maxScore}` : su.effective.scaleType}
                           {su.effective.affectsPromotion ? ' · Required to pass' : ''}
                         </span>
+                        {su.canEdit === false && canEnter && <span className="block text-xs font-normal" style={{ color: '#9a5a00' }}>👀 not your subject</span>}
                       </th>
                     ))}
                   </tr>
@@ -234,10 +237,10 @@ export default function MarkEntry({ institutionType = 'school' }) {
                         return (
                           <td key={su.classSubjectId} className="p-1 text-center">
                             {isLetter ? (
-                              <input className={inp} disabled={readOnly || (endedLock && savedKeys.has(key))} title={endedLock && savedKeys.has(key) ? 'Locked — the semester has ended' : undefined} style={{ ...st, width: 70, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : 'var(--line)' }}
+                              <input className={inp} disabled={readOnly || su.canEdit === false || (endedLock && savedKeys.has(key))} title={su.canEdit === false ? 'Only the subject teacher enters this grade' : endedLock && savedKeys.has(key) ? 'Locked — the semester has ended' : undefined} style={{ ...st, width: 70, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : 'var(--line)' }}
                                 placeholder="A–F" value={v} onChange={(e) => setVals((m) => ({ ...m, [key]: e.target.value.toUpperCase() }))} />
                             ) : (
-                              <input type="number" min="0" step="0.5" className={inp} disabled={readOnly || (endedLock && savedKeys.has(key))} title={endedLock && savedKeys.has(key) ? 'Locked — the semester has ended' : undefined}
+                              <input type="number" min="0" step="0.5" className={inp} disabled={readOnly || su.canEdit === false || (endedLock && savedKeys.has(key))} title={su.canEdit === false ? 'Only the subject teacher enters this grade' : endedLock && savedKeys.has(key) ? 'Locked — the semester has ended' : undefined}
                                 style={{ ...st, width: 80, textAlign: 'center', borderColor: pass === false ? 'var(--danger)' : (pass === true ? 'var(--good, #1a7f4b)' : 'var(--line)') }}
                                 value={v} onChange={(e) => setVals((m) => ({ ...m, [key]: e.target.value }))} />
                             )}
@@ -265,8 +268,8 @@ export default function MarkEntry({ institutionType = 'school' }) {
           student={breakdown.student}
           subject={breakdown.subject}
           semesterId={semesterId}
-          locked={readOnly}
-          lockedReason={semLocked ? '🔒 Semester finalized — read-only.' : !canEnter ? '👀 View only — grades are entered by the subject teacher.' : notStarted ? `🗓️ ${curSem?.name} hasn't started yet — grades can be entered from ${curSem?.startDate}.` : null}
+          locked={readOnly || breakdown.subject.canEdit === false}
+          lockedReason={semLocked ? '🔒 Semester finalized — read-only.' : (!canEnter || breakdown.subject.canEdit === false) ? '👀 View only — grades are entered by the subject teacher.' : notStarted ? `🗓️ ${curSem?.name} hasn't started yet — grades can be entered from ${curSem?.startDate}.` : null}
           endedLock={endedLock}
           onClose={() => { setBreakdown(null); loadRoster(); }}
         />

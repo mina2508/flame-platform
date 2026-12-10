@@ -32,6 +32,8 @@ export default function MyDay({ roles }) {
   const isTeacherOnly = hasRole(roles, 'teacher') && !['principal', 'resident', 'priest'].some((r) => hasRole(roles, r));
   const actions = (s) => {
     const school = (s.kind || 'school') !== 'education_center';
+    // A teacher with no subjects/courses here yet has nothing to grade.
+    if (isTeacherOnly && s.teachCount === 0) return [['attendance', '🧮 Take attendance']];
     return [
       ['attendance', '🧮 Take attendance'],
       ['grades', '✏️ Enter grades'],
@@ -80,6 +82,7 @@ export default function MyDay({ roles }) {
               {actions(s).map(([tab, label]) => (
                 <button key={tab} type="button" onClick={() => navigate(`/my-school/${s.id}?tab=${tab}`)} className="pill-btn text-xs">{label}</button>
               ))}
+              {isTeacherOnly && s.teachCount === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>No subjects assigned to you here yet.</span>}
             </div>
           ))}
           {schools.length > 6 && <button type="button" onClick={() => navigate('/my-schools')} className="pill-btn text-xs justify-self-start">{`All my schools (${schools.length}) →`}</button>}

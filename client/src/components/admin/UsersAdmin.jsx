@@ -337,7 +337,7 @@ export default function UsersAdmin() {
               <EntityCard
                 title={u.name}
                 badges={<>
-                  {u.username && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>@{u.username}</span>}
+                  {u.username && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{`username: ${u.username}`}</span>}
                   {u.email && <span className="text-xs ml-2" style={{ color: 'var(--muted)' }}>{u.email}</span>}
                   {!u.active && <span className="badge badge-warn text-xs ml-2">Inactive</span>}
                 </>}

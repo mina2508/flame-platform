@@ -387,7 +387,7 @@ function TabBody({ tab, inst, kind, center, base, setTab }) {
           </div>
           <div className="glass-card p-4" style={{ borderRadius: 18 }}>
             <h3 className="font-serif text-ink text-lg mb-2">📊 Attendance report</h3>
-            <AttendanceReport />
+            <AttendanceReport schoolId={inst.id} schoolName={inst.name} />
           </div>
         </div>
       );

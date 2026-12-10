@@ -1,6 +1,15 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  'Each class with its subjects, teachers and weekly timetable.': 'Chaque classe avec ses matières, enseignants et emploi du temps hebdomadaire.',
+  'No timetable yet.': "Pas encore d'emploi du temps.",
+  '1 subject': '1 matière',
+  'so far': "jusqu'ici",
+  'in progress': 'en cours',
+  'Not all parts graded yet — score so far': 'Toutes les parties ne sont pas encore notées — note provisoire',
+  'Only the subject teacher enters this grade': "Seul l'enseignant de la matière saisit cette note",
+  '👀 not your subject': '👀 pas votre matière',
+  'No subjects assigned to you here yet.': "Aucune matière ne vous est encore attribuée ici.",
   "No timetable in the previous semester.": "Pas d'emploi du temps au semestre précédent.",
   "Already has a timetable in this semester.": "A déjà un emploi du temps ce semestre.",
   "No subjects set for this semester yet.": "Aucune matière pour ce semestre.",
@@ -1291,4 +1300,7 @@ export const FR_AUDIT_PATTERNS = [
   ["Copy {}", "Copier {}"],
   ["· latest {}", "· dernier {}"],
   ["No {} enrolled yet.", "Aucun(e) {} inscrit(e) pour le moment."],
+  ["username: {}", "identifiant : {}"],
+  ["Not all parts graded: {}", "Parties non notées : {}"],
+  ["{} (not all parts graded)", "{} (parties non toutes notées)"],
 ];

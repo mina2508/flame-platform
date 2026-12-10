@@ -171,13 +171,16 @@ export default function GradesReport({ institutionType = 'school', schoolId: fix
                   <tr key={st2.studentId} style={{ borderTop: '1px solid var(--line)' }}>
                     <td className="p-2 font-bold" style={{ color: 'var(--ink)' }}><RemovedName name={st2.fullName} removed={st2.removed} /></td>
                     {st2.cells.map((c, i) => (
-                      <td key={i} className="p-2 text-center" style={{ color: c.pct == null ? 'var(--muted)' : (c.passed ? '#1a7f4b' : '#b4231e'), fontWeight: 700 }}>
+                      <td key={i} className="p-2 text-center" title={c.partial ? 'Not all parts graded yet — score so far' : undefined} style={{ color: c.pct == null || c.partial ? 'var(--muted)' : (c.passed ? '#1a7f4b' : '#b4231e'), fontWeight: 700 }}>
                         {c.letter || (c.pct != null ? `${c.pct}` : '—')}
+                        {c.partial && <div style={{ fontSize: 10, fontWeight: 600 }}>so far</div>}
                       </td>
                     ))}
                     <td className="p-2 text-center" style={{ color: colour(st2.accumulativePct), fontWeight: 700 }}>{st2.accumulativePct != null ? `${st2.accumulativePct}%` : '—'}</td>
                     <td className="p-2 text-center">
-                      {st2.blockers.length
+                      {st2.blockers.length && (st2.pending || []).length === st2.blockers.length
+                        ? <span className="badge" style={{ background: '#b7791f', color: '#fff' }} title={`Not all parts graded: ${st2.pending.join(', ')}`}>in progress</span>
+                        : st2.blockers.length
                         ? <span className="badge" style={{ background: 'var(--danger)', color: '#fff' }} title={`Fails: ${st2.blockers.join(', ')}`}>at risk</span>
                         : <span className="badge badge-good" style={{ background: '#1a7f4b', color: '#fff' }}>on track</span>}
                     </td>
