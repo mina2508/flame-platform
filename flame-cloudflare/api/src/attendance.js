@@ -179,6 +179,18 @@ async function teacherOnlyPersonId(env, user) {
   const u = await one(env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
   return u?.personId || '__no_person__';
 }
+// Classes a teacher-only user teaches: a subject (ClassSubjectTeacher), a course
+// (ClassTeacher) or a timetable slot. Others are not limited (returns null).
+async function taughtClassIds(env, user) {
+  const pid = await teacherOnlyPersonId(env, user);
+  if (!pid) return null;
+  const rows = await all(env.DB,
+    `SELECT cs.classId AS id FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId WHERE cst.teacherId = ?1
+     UNION SELECT ct.classId FROM ClassTeacher ct WHERE ct.teacherId = ?1
+     UNION SELECT COALESCE(r.classId, t.classId) FROM TimetableRow r JOIN Timetable t ON t.id = r.timetableId WHERE r.teacherId = ?1 AND t.active = 1`, [pid]);
+  return new Set(rows.map((r) => r.id));
+}
+const NOT_YOUR_CLASS = "You don't teach this class, so you can't take its attendance.";
 // ISO weekday (1=Mon..7=Sun) of a YYYY-MM-DD date.
 function isoWeekday(d) {
   const [y, m, dd] = String(d).slice(0, 10).split('-').map(Number);
@@ -204,6 +216,8 @@ export function registerAttendance(app) {
     const cls = await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [classId]);
     if (!cls) return c.json({ error: 'Class not found' }, 404);
     if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+
+    { const mine = await taughtClassIds(c.env, user); if (mine && !mine.has(classId)) return c.json({ error: NOT_YOUR_CLASS }, 403); }
 
     const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cls.schoolId]);
 
@@ -335,6 +349,11 @@ export function registerAttendance(app) {
 
   // Courses + sessions the signed-in TEACHER teaches (center attendance
   // defaults to these; teachers can't pick other teachers' sessions).
+  // Which classes this user may take attendance for: { all: true } or { classIds }.
+  app.get('/api/attendance/my-classes', requireAuth(), async (c) => {
+    const mine = await taughtClassIds(c.env, c.get('user'));
+    return c.json(mine ? { all: false, classIds: [...mine] } : { all: true });
+  });
   app.get('/api/attendance/my-sessions', requireAuth(), async (c) => {
     const me = await teacherOnlyPersonId(c.env, c.get('user'));
     if (!me) return c.json({ teacherOnly: false, personId: null, courses: [] });
@@ -447,6 +466,7 @@ export function registerAttendance(app) {
     // Any such teacher with mark-attendance permission may submit (req 7.1);
     // an outside-scope submitter is rejected (req 7.2).
     if (!canSchool(scope, cls.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
+    { const mine = await taughtClassIds(c.env, user); if (mine && !mine.has(classId)) return c.json({ error: NOT_YOUR_CLASS }, 403); }
 
     const school = await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [cls.schoolId]);
 

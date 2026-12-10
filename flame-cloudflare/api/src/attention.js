@@ -48,6 +48,7 @@ const T = {
     missedSchool: (name) => `Morning assembly not logged today at ${name}`,
     noValues: (weeks, name) => `No values or formation session in ${weeks} weeks at ${name}`,
     notVisited: (cls, school) => `${cls} not visited today (${school})`,
+    notVisitedN: (n, names, school) => `${n} classes not visited today (${school}): ${names}`,
     flagNotLogged: (flag) => `${flag} not logged today`,
   },
   fr: {
@@ -55,6 +56,7 @@ const T = {
     missedSchool: (name) => `Assemblée du matin non saisie aujourd'hui à ${name}`,
     noValues: (weeks, name) => `Aucune séance de valeurs ou de formation depuis ${weeks} semaines à ${name}`,
     notVisited: (cls, school) => `${cls} non visitée aujourd'hui (${school})`,
+    notVisitedN: (n, names, school) => `${n} classes non visitées aujourd'hui (${school}) : ${names}`,
     flagNotLogged: (flag) => `${flag} non saisi aujourd'hui`,
   },
 };
@@ -141,8 +143,12 @@ export function registerAttention(app) {
         "SELECT DISTINCT classId FROM FormSubmission WHERE formType='classroom_visitation' AND substr(sessionDate,1,10) = ?",
         [todayStr()])).map((r) => r.classId));
       const byId = Object.fromEntries(schools.map((s) => [s.id, s]));
-      for (const cl of classes) {
-        if (!visited.has(cl.id)) items.push({ severity: 'info', text: L.notVisited(cl.name, byId[cl.schoolId].name), to: `/school/${cl.schoolId}` });
+      // One alert per school, listing the classes not visited yet.
+      const bySchool = {};
+      for (const cl of classes) if (!visited.has(cl.id)) (bySchool[cl.schoolId] ||= []).push(cl.name);
+      for (const [sid, names] of Object.entries(bySchool)) {
+        const shown = names.length > 4 ? `${names.slice(0, 4).join(', ')} +${names.length - 4}` : names.join(', ');
+        items.push({ severity: 'info', text: names.length === 1 ? L.notVisited(names[0], byId[sid].name) : L.notVisitedN(names.length, shown, byId[sid].name), to: `/school/${sid}` });
       }
     }
 

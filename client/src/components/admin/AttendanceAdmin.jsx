@@ -110,8 +110,13 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
   useEffect(() => {
     setClasses([]); setClassId('');
     if (!schoolId) return;
-    api.get(`/classes?schoolId=${schoolId}`)
-      .then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || [])))
+    // A teacher only sees the classes they teach.
+    Promise.all([api.get(`/classes?schoolId=${schoolId}`), api.get('/attendance/my-classes', { __noLoader: true }).catch(() => ({ data: { all: true } }))])
+      .then(([r, m]) => {
+        const list = Array.isArray(r.data) ? r.data : (r.data?.items || []);
+        const ids = m.data?.all ? null : new Set(m.data?.classIds || []);
+        setClasses(ids ? list.filter((cl) => ids.has(cl.id)) : list);
+      })
       .catch(() => setClasses([]));
   }, [schoolId]);
 
