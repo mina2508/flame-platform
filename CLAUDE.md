@@ -97,7 +97,18 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Grade grid for component subjects shows "earned/full so far" + "N of M parts · names" (complete → final %), tooltip per part; `/api/marks/roster` returns `parts` per student mark. Breakdown header: Earned so far X of full, what's still to grade, and the graded-parts % (PR #129).
 - Component subjects: `Mark.passed` stays NULL until every component is graded (PR #130).
 - Grade window (PR #131): `gradeWindow` in academics.js — upcoming semester → no grades (423); ended (not finalized) → only MISSING grades can be added, entered ones locked for non-admins (bulk `/api/marks` skips/locks changed values and returns `locked`; component POST blocked when the student already has an entry; PATCH/DELETE blocked); admin may still correct. Grade Entry shows banners, disables locked cells, hides Edit/✕. `semesterGate` rejects future dates for school attendance. Teacher attention for ended semesters says "please enter your N missing grade(s)".
-- PRs #22–#131 merged in the 2026-12-07/10 session.
+- Role UX pass (PR #132):
+  - Home (`Dashboard.jsx`) shows `NeedsAttention` for every role + `components/MyDay.jsx` "Today" for teacher/principal/resident/priest (today's periods from `/my/timetable`, per-school shortcuts into My School tabs).
+  - Teacher/principal (no panel role) alert links are rewritten from `/admin?tab=…&school=S` to `/my-school/S?tab=…` (`personalLink` in NeedsAttention).
+  - My School tabs: teacher + ⚠️ Missing Grades + 🗂️ Subjects & Teachers (read-only `ClassOverview`, replaces the editable Academics tab); principal + Missing Grades, Subjects, 📈 Reports (GradesReport + AttendanceReport), ⬆️ Promotion (read-only); resident/priest + Missing Grades, Reports, Promotion ("Curriculum" tab renamed 📚 Academics). School-only tabs hidden for centers.
+  - `ClassOverview`, `MissingGrades`, `Promotion`, `GradesReport` accept a fixed `schoolId` prop (no pickers).
+  - Every admin school picker passes `scoped: '1'`.
+  - Server `CAN_VIEW_ATTENDANCE` now includes viewer + team_member (reports read-only; scope still applies).
+  - Principal without a teaching role: Grade Entry read-only with a note.
+  - Promotion section visible (read-only) to residents/priests in the admin hub.
+  - Navbar: My Classes removed, "My Schools" → "My School", personal-only users don't get Map, and "Curriculum" is hidden when "My Curriculum" is shown.
+  - Attendance future-date check allows up to UTC+14h ("today" in any timezone).
+- PRs #22–#132 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-09
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".

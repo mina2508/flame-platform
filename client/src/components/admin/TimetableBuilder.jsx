@@ -69,7 +69,7 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
     if (preScoped) { setSchoolId(scopedSchoolId); return; }
     // Standalone: target the institution kind, scoped to the chosen country so
     // the picker isn't flooded with every school/center at once.
-    const params = { kind: institutionType, paged: 0 };
+    const params = { kind: institutionType, paged: 0, scoped: '1' };
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);

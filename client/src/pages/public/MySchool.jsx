@@ -23,6 +23,11 @@ const GradeEntry = lazy(() => import('../../components/admin/GradeEntry.jsx'));
 const CenterGrades = lazy(() => import('../../components/admin/CenterGrades.jsx'));
 const AcademicsAdmin = lazy(() => import('../../components/admin/AcademicsAdmin.jsx'));
 const LogForms = lazy(() => import('../../components/admin/LogForms.jsx'));
+const ClassOverview = lazy(() => import('../../components/admin/ClassOverview.jsx'));
+const MissingGrades = lazy(() => import('../../components/admin/MissingGrades.jsx'));
+const Promotion = lazy(() => import('../../components/admin/Promotion.jsx'));
+const GradesReport = lazy(() => import('../../components/admin/GradesReport.jsx'));
+const AttendanceReport = lazy(() => import('../../components/admin/AttendanceReport.jsx'));
 
 const isCenterKind = (k) => k === 'education_center';
 
@@ -37,7 +42,8 @@ function tabsForRole({ base, layer }) {
       { id: 'timetable', label: '📅 Timetable', edit: false },
       { id: 'attendance', label: '🧮 Attendance', edit: true },
       { id: 'grades', label: '🏅 Grades / Marks', edit: true },
-      { id: 'curriculum', label: '📚 My Curriculum', edit: false },
+      { id: 'missing', label: '⚠️ Missing Grades', edit: false, schoolOnly: true },
+      { id: 'subjects', label: '🗂️ Subjects & Teachers', edit: false, schoolOnly: true },
     ];
   }
   if (base === 'principal') {
@@ -49,6 +55,10 @@ function tabsForRole({ base, layer }) {
       { id: 'timetable', label: '📅 Timetable', edit: false },
       { id: 'attendance', label: '🧮 Attendance', edit: true },
       { id: 'grades', label: '🏅 Grades', edit: false },
+      { id: 'missing', label: '⚠️ Missing Grades', edit: false, schoolOnly: true },
+      { id: 'subjects', label: '🗂️ Subjects & Teachers', edit: false, schoolOnly: true },
+      { id: 'reports', label: '📈 Reports', edit: false },
+      { id: 'promotion', label: '⬆️ Promotion', edit: false, schoolOnly: true },
       { id: 'visitation', label: '🔎 Classroom Visitation', edit: true },
     ];
   }
@@ -63,7 +73,10 @@ function tabsForRole({ base, layer }) {
     { id: 'timetable', label: '📅 Timetable', edit: true },
     { id: 'attendance', label: '🧮 Attendance', edit: true },
     { id: 'grades', label: '🏅 Grades', edit: true },
-    { id: 'curriculum', label: '📚 Curriculum', edit: true },
+    { id: 'missing', label: '⚠️ Missing Grades', edit: false, schoolOnly: true },
+    { id: 'curriculum', label: '📚 Academics', edit: true },
+    { id: 'reports', label: '📈 Reports', edit: false },
+    { id: 'promotion', label: '⬆️ Promotion', edit: false, schoolOnly: true },
   ];
   if (layer === 'principal') tabs.push({ id: 'visitation', label: '🔎 Classroom Visitation', edit: true });
   return tabs;
@@ -122,7 +135,8 @@ export default function MySchool() {
   const kind = inst?.kind || 'school';
   const center = isCenterKind(kind);
   const { base, layer } = useMemo(() => resolveRoles(roles, user?.person), [roles, user]);
-  const tabs = useMemo(() => tabsForRole({ base, layer }), [base, layer]);
+  // School-only tabs (semesters, promotion…) are hidden for education centers.
+  const tabs = useMemo(() => tabsForRole({ base, layer }).filter((m) => !(m.schoolOnly && center)), [base, layer, center]);
 
   useEffect(() => {
     if (!tabs.some((m) => m.id === tab)) setTab('overview');
@@ -352,6 +366,29 @@ function TabBody({ tab, inst, kind, center, base, setTab }) {
       return (
         <div className="glass-card p-4" style={{ borderRadius: 18 }}>
           <AcademicsAdmin schoolId={inst.id} institutionType={kind} subjectScope={base === 'teacher' ? 'own' : 'all'} />
+        </div>
+      );
+
+    case 'missing':
+      return <MissingGrades schoolId={inst.id} />;
+
+    case 'subjects':
+      return <ClassOverview schoolId={inst.id} />;
+
+    case 'promotion':
+      return <Promotion schoolId={inst.id} />;
+
+    case 'reports':
+      return (
+        <div className="space-y-4">
+          <div className="glass-card p-4" style={{ borderRadius: 18 }}>
+            <h3 className="font-serif text-ink text-lg mb-2">📈 Grades report</h3>
+            <GradesReport schoolId={inst.id} institutionType={kind} />
+          </div>
+          <div className="glass-card p-4" style={{ borderRadius: 18 }}>
+            <h3 className="font-serif text-ink text-lg mb-2">📊 Attendance report</h3>
+            <AttendanceReport />
+          </div>
         </div>
       );
 

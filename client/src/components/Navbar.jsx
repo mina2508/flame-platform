@@ -58,9 +58,9 @@ export default function Navbar() {
   const showMyCurriculum = !isAdmin && ['teacher', 'resident', 'priest'].some((r) => hasRole(roles, r));
   const myLinks = [
     ...(showMyTimetable ? [{ id: '/my-timetable', label: t('My Timetable'), to: '/my-timetable' }] : []),
+    // My Classes is covered by My School → Classes, so it's no longer a top link.
     ...(isPersonalStaff ? [
-      { id: '/my-schools', label: t('My Schools'), to: '/my-schools' },
-      { id: '/my-classes', label: t('My Classes'), to: '/my-classes' },
+      { id: '/my-schools', label: t('My School'), to: '/my-schools' },
       { id: '/my-students', label: t('My Students'), to: '/my-students' },
     ] : []),
     ...(showMySubjects ? [{ id: '/my-subjects', label: t('My Subjects'), to: '/my-subjects' }] : []),
@@ -75,9 +75,13 @@ export default function Navbar() {
   const isPersonalOnly = !hasPanelRole && (hasRole(roles, 'teacher') || hasRole(roles, 'principal'));
 
   // Browse + personal "My…" destinations always render inline.
+  // Personal-only users (teacher/principal): a lean bar — no Map, and no
+  // general Curriculum when "My Curriculum" is there.
   const browseItems = [
     ...PUBLIC_LINKS
       .filter((l) => !l.cap || can(roles, l.cap))
+      .filter((l) => !(isPersonalOnly && l.to === '/map'))
+      .filter((l) => !(showMyCurriculum && l.to === '/curriculum'))
       .map((l) => ({ id: l.to, label: t(l.key, l.label), to: l.to, kind: 'link' })),
     ...myLinks.map((l) => ({ ...l, kind: 'link' })),
   ];

@@ -12,7 +12,7 @@ export default function CenterCourses() {
   const [reload, setReload] = useState(0);
 
   useEffect(() => {
-    api.get('/schools', { params: { kind: 'education_center', paged: 0 } })
+    api.get('/schools', { params: { kind: 'education_center', paged: 0, scoped: '1' } })
       .then((r) => {
         const list = Array.isArray(r.data) ? r.data : (r.data?.items || []);
         setCenters(list);

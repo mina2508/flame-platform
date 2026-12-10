@@ -2,6 +2,23 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { api } from '../../api/client.js';
 import { useI18n } from '../../lib/i18n.jsx';
+import { useAuth } from '../../lib/auth.jsx';
+import { hasRole } from '../../lib/permissions.js';
+
+// Teachers / principals work in "My School", not the admin hub: send their
+// alert links to the matching My School tab instead.
+const MY_TAB = { missinggrades: 'missing', marks: 'grades', attendance: 'attendance', promotion: 'promotion', classoverview: 'subjects' };
+function personalLink(to) {
+  try {
+    const u = new URL(to, window.location.origin);
+    if (u.pathname !== '/admin') return to;
+    const tab = MY_TAB[u.searchParams.get('tab')]; const school = u.searchParams.get('school');
+    if (!tab || !school) return to;
+    const q = new URLSearchParams({ tab });
+    for (const [k, v] of u.searchParams) if (!['tab', 'school'].includes(k)) q.set(k, v);
+    return `/my-school/${school}?${q.toString()}`;
+  } catch { return to; }
+}
 
 // "Needs attention" panel (requirements §12), shown on the admin home after
 // login. Role-specific, scope-limited items from /api/attention. Hidden when
@@ -14,6 +31,9 @@ const PREVIEW_COUNT = 4;
 export default function NeedsAttention() {
   const navigate = useNavigate();
   const { t, lang } = useI18n();
+  const { user } = useAuth();
+  const roles = user?.roles || [];
+  const personalOnly = !['admin', 'viewer', 'team_member', 'resident', 'priest'].some((r) => hasRole(roles, r));
   const [data, setData] = useState(null);
   const [openIdx, setOpenIdx] = useState(null);
   // Collapse the whole panel (so it never dominates the page) and cap the list.
@@ -42,7 +62,7 @@ export default function NeedsAttention() {
       setOpenIdx(openIdx === i ? null : i);
       return;
     }
-    if (it.to) navigate(it.to);
+    if (it.to) navigate(personalOnly ? personalLink(it.to) : it.to);
   }
 
   return (

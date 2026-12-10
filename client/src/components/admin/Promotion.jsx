@@ -104,14 +104,14 @@ function DecideModal({ student, cls, year, schoolId, onClose, onDone }) {
   );
 }
 
-export default function Promotion() {
+export default function Promotion({ schoolId: fixedSchool = '' } = {}) {
   const { user } = useAuth();
   const isAdmin = hasRole(user?.roles || [], 'admin');
   const qs = new URLSearchParams(window.location.search);
   const [countries, setCountries] = useState([]);
   const [countryId, setCountryId] = useState('');
   const [schools, setSchools] = useState([]);
-  const [schoolId, setSchoolId] = useState(qs.get('school') || '');
+  const [schoolId, setSchoolId] = useState(fixedSchool || qs.get('school') || '');
   const [yearId, setYearId] = useState('');
   const [data, setData] = useState(null);
   const [filter, setFilter] = useState('');
@@ -120,7 +120,8 @@ export default function Promotion() {
 
   useEffect(() => { cachedGet('/countries').then((c) => setCountries(Array.isArray(c) ? c : [])).catch(() => {}); }, []);
   useEffect(() => {
-    const params = { kind: 'school', paged: 0 };
+    if (fixedSchool) return;
+    const params = { kind: 'school', paged: 0, scoped: '1' };
     if (countryId) params.countryId = countryId;
     api.get('/schools', { params }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
@@ -163,8 +164,8 @@ export default function Promotion() {
     <div className="space-y-4">
       <div className="glass-card p-4 fade-up" style={{ borderRadius: 18 }}>
         <div className="flex items-center gap-2 flex-wrap">
-          <CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
-          <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type a school…" emptyLabel="No schools" />
+          {!fixedSchool && (<><CountrySelect countries={countries} value={countryId} onChange={setCountryId} />
+          <FilterPill icon="🏫" label="School" items={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type a school…" emptyLabel="No schools" /></>)}
           {data?.years?.length > 0 && (
             <FilterPill icon="🗓️" label="Year" items={data.years.map((x) => ({ id: x.id, name: `${x.name}${x.promotedAt ? ' · done' : ''}` }))} value={y?.id || ''} onChange={setYearId} emptyLabel="Select…" />
           )}

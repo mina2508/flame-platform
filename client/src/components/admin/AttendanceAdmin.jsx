@@ -87,7 +87,7 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
     const kind = institutionType === 'education_center' ? 'education_center'
       : institutionType === 'school' ? 'school'
       : 'all';
-    api.get('/schools', { params: { kind, paged: 0 } }).then((r) => {
+    api.get('/schools', { params: { kind, paged: 0, scoped: '1' } }).then((r) => {
       const items = Array.isArray(r.data) ? r.data : (r.data?.items || []);
       setSchools(items);
       if (items[0] && !schoolId) setSchoolId(items[0].id);
