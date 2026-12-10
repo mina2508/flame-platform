@@ -145,7 +145,8 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
 - Phone pickers (PR #147): below 640px every input/select/textarea is 16px (iPhone zoomed the whole page into the 14px picker search box, which looked like cut-off cards); `FilterPill` opens as a panel pinned to the top of the screen over a dim backdrop (title + ✕, no auto keyboard) instead of a floating list that the keyboard pushed off-screen.
 - Attendance report (PR #148): the Country / School / Class Grade / Student buttons now ask which one first (chooser: country pill, or 🌍→🏫 SchoolPick, then class, then student) and build the breadcrumb path to it; nothing loads while choosing. Before, they silently added up every country/school/class in scope (breakdown mixed classes of all schools). "All" still loads at once.
 - Fix (PR #149): picking a school in the attendance report chooser went back to "All" — `finish()` read the not-yet-updated `pk.schoolId`; the picked id is now passed in.
-- PRs #22–#149 merged in the 2026-12-07/10 session.
+- `SchoolPick`: admins / viewers / team members always get the 🌍 Country pill first (all countries; an empty one says "No schools in this country"); others only when their schools span several countries (PR #150).
+- PRs #22–#150 merged in the 2026-12-07/10 session.
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
