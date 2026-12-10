@@ -1,6 +1,16 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  "Which country?": "Quel pays ?",
+  "Which school?": "Quelle école ?",
+  "Which class grade?": "Quelle classe ?",
+  "Which student?": "Quel élève ?",
+  "Pick a country…": "Choisir un pays…",
+  "Pick a class…": "Choisir une classe…",
+  "Pick a student…": "Choisir un élève…",
+  "No classes": "Aucune classe",
+  "No students": "Aucun élève",
+  "Type a name…": "Tapez un nom…",
   'No match': 'Aucun résultat',
   'Joined school': "Arrivée à l'école",
   'Student phone (optional)': "Téléphone de l'élève (facultatif)",
