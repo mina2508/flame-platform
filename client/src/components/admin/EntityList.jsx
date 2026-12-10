@@ -131,8 +131,12 @@ export function FilterPill({ icon, label, items = [], value, onChange, allLabel,
   }, [open]);
   // The list is drawn on document.body (portal) so cards below — or a parent
   // with overflow/transform — can never cover or clip it.
+  // Phones: the list opens as a panel pinned to the top of the screen (over a
+  // dim backdrop) so the iOS keyboard can't push its search box off-screen.
+  const phone = typeof window !== 'undefined' && window.innerWidth < 640;
   useLayoutEffect(() => {
     if (!open) return;
+    if (phone) { setPos({ phone: true }); return; }
     const place = () => {
       const r = ref.current?.getBoundingClientRect();
       if (!r) return;
@@ -167,12 +171,23 @@ export function FilterPill({ icon, label, items = [], value, onChange, allLabel,
         <span style={{ fontSize: '.7em', opacity: .7 }}>▾</span>
       </button>
       {open && pos && createPortal(
-        <div ref={pop} style={{ position: 'fixed', zIndex: 2000, top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: pos.width, maxWidth: 'calc(100vw - 16px)', background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.2)', overflow: 'hidden' }}>
+        <>
+        {pos.phone && <div onMouseDown={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 1999, background: 'rgba(16,33,58,0.35)' }} />}
+        <div ref={pop} style={pos.phone
+          ? { position: 'fixed', zIndex: 2000, top: 'calc(env(safe-area-inset-top, 0px) + 10px)', left: 10, right: 10, background: '#fff', border: '1px solid var(--line)', borderRadius: 16, boxShadow: '0 20px 50px rgba(31,45,61,.3)', overflow: 'hidden' }
+          : { position: 'fixed', zIndex: 2000, top: pos.top, bottom: pos.bottom, left: pos.left, minWidth: pos.width, maxWidth: 'calc(100vw - 16px)', background: '#fff', border: '1px solid var(--line)', borderRadius: 14, boxShadow: '0 16px 40px rgba(31,45,61,.2)', overflow: 'hidden' }}>
+          {pos.phone && (
+            <div className="flex items-center justify-between px-4 pt-3 pb-1">
+              <strong className="text-sm text-ink">{`${icon} ${label}`}</strong>
+              <button type="button" onClick={() => setOpen(false)} className="text-sm font-bold" style={{ border: 'none', background: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 6 }}>✕</button>
+            </div>
+          )}
           <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--line)', background: '#faf7f3' }}>
             <span>🔍</span>
-            <input autoFocus value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} className="flex-1 text-sm" style={{ border: 'none', background: 'transparent', outline: 'none' }} />
+            {/* 16px text: smaller makes iPhone zoom the whole page in on focus. */}
+            <input autoFocus={!pos.phone} value={q} onChange={(e) => setQ(e.target.value)} placeholder={searchPlaceholder} className="flex-1" style={{ border: 'none', background: 'transparent', outline: 'none', fontSize: 16 }} />
           </div>
-          <div style={{ maxHeight: 260, overflowY: 'auto', padding: 6 }}>
+          <div style={{ maxHeight: pos.phone ? '45vh' : 260, overflowY: 'auto', padding: 6 }}>
             {allLabel && (
               <button type="button" onClick={() => { onChange(''); setOpen(false); }}
                 className="flex w-full items-center gap-2 text-sm text-left" style={{ border: 'none', background: value ? 'transparent' : '#fff2ec', borderRadius: 9, padding: '9px 11px', cursor: 'pointer', fontWeight: value ? 600 : 800, color: value ? 'var(--ink)' : 'var(--flame-deep)' }}>
@@ -189,6 +204,7 @@ export function FilterPill({ icon, label, items = [], value, onChange, allLabel,
             {!list.length && <div className="text-sm text-center" style={{ color: 'var(--muted)', padding: 16 }}>No match</div>}
           </div>
         </div>
+        </>
       , document.body)}
     </div>
   );
