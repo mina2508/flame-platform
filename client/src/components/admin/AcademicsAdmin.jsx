@@ -809,7 +809,7 @@ function GradeComponents({ classSubjectId, inp, st }) {
   const [open, setOpen] = useState(false);
   const [mode, setMode] = useState('percent');
   const [comps, setComps] = useState([]);
-  const [f, setF] = useState({ name: '', weight: '', maxScore: 100, entryMode: 'average', bestN: 3 });
+  const [f, setF] = useState({ name: '', weight: '', maxScore: 100, entryMode: 'single', bestN: 3 });
   function load() {
     api.get('/grade-components', { params: { classSubjectId } })
       .then((r) => { setMode(r.data?.weightMode || 'percent'); setComps(r.data?.components || []); })
@@ -836,7 +836,7 @@ function GradeComponents({ classSubjectId, inp, st }) {
     }
     try {
       await api.post('/grade-components', { classSubjectId, name: f.name.trim(), weight: Number(f.weight) || 0, maxScore: Number(f.maxScore) || 100, entryMode: f.entryMode, bestN: f.entryMode === 'best' ? Number(f.bestN) || 1 : null, order: comps.length + 1 });
-      setF({ name: '', weight: '', maxScore: 100, entryMode: 'average', bestN: 3 }); load();
+      setF({ name: '', weight: '', maxScore: 100, entryMode: 'single', bestN: 3 }); load();
     } catch (err) { toast.error(err?.response?.data?.error || 'Could not add component.'); }
   }
   async function remove(id) { await api.delete(`/grade-components/${id}`); load(); }
@@ -863,7 +863,11 @@ function GradeComponents({ classSubjectId, inp, st }) {
           </div>
           {comps.map((c) => (
             <div key={c.id} className="flex items-center gap-2 text-xs py-0.5">
-              <span className="flex-1"><strong>{c.name}</strong> · {mode === 'points' ? `${c.weight} pts` : `${c.weight}%`} · /{c.maxScore} · {c.entryMode}{c.entryMode === 'best' ? ` ${c.bestN}` : ''}</span>
+              <span className="flex-1"><strong>{c.name}</strong> · {mode === 'points' ? `${c.weight} pts` : `${c.weight}%`} · /{c.maxScore}</span>
+              <select className="rounded-lg border px-1 py-0.5 text-xs" style={{ borderColor: 'var(--line)' }} value={c.entryMode || 'average'} title="How many values a student gets for this component"
+                onChange={async (e) => { try { await api.patch(`/grade-components/${c.id}`, { entryMode: e.target.value, bestN: e.target.value === 'best' ? (c.bestN || 3) : c.bestN }); load(); } catch (err) { toast.error(err?.response?.data?.error || 'Could not save.'); } }}>
+                {ENTRY_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+              </select>
               <button onClick={() => remove(c.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
             </div>
           ))}
@@ -876,10 +880,8 @@ function GradeComponents({ classSubjectId, inp, st }) {
             <input className={inp} style={{ ...st, width: 120 }} placeholder="e.g. Final Exam" value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} />
             <input type="number" className={inp} style={{ ...st, width: 70 }} placeholder={mode === 'points' ? 'pts' : `≤ ${remaining}%`} max={mode === 'percent' ? remaining : undefined} min="0" value={f.weight} onChange={(e) => setF({ ...f, weight: e.target.value })} />
             <input type="number" className={inp} style={{ ...st, width: 70 }} placeholder="max" value={f.maxScore} onChange={(e) => setF({ ...f, maxScore: e.target.value })} title="Scale each entry is marked on" />
-            <select className={inp} style={st} value={f.entryMode} onChange={(e) => setF({ ...f, entryMode: e.target.value })}>
-              <option value="average">Average all</option>
-              <option value="best">Best N</option>
-              <option value="latest">Latest</option>
+            <select className={inp} style={st} value={f.entryMode} onChange={(e) => setF({ ...f, entryMode: e.target.value })} title="One value per student, or several entries (e.g. quizzes)">
+              {ENTRY_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
             {f.entryMode === 'best' && <input type="number" min="1" className={inp} style={{ ...st, width: 56 }} value={f.bestN} onChange={(e) => setF({ ...f, bestN: e.target.value })} title="How many best entries to average" />}
             <button className="pill-btn pill-btn-primary text-xs">+ Add</button>
@@ -891,6 +893,14 @@ function GradeComponents({ classSubjectId, inp, st }) {
     </div>
   );
 }
+
+// Grade component entry modes: one value (default) or several entries.
+const ENTRY_MODES = [
+  ['single', 'One value'],
+  ['average', 'Several — average'],
+  ['best', 'Several — best N'],
+  ['latest', 'Several — latest counts'],
+];
 
 function scaleLabel(s) {
   if (!s) return '';
