@@ -22,6 +22,8 @@
 import { all, one } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, rolesOf } from './scope.js';
+import { schoolSemesters } from './semesters.js';
+import { missingGrades } from './academics.js';
 
 const hasAny = (roles, list) => roles.some((r) => list.includes(r));
 
@@ -74,6 +76,62 @@ const inClause = (ids) => (ids.length ? ids.map(() => '?').join(',') : "'__none_
 
 export function registerMy(app) {
   // ── My School(s) ──
+  // Home → "Today" overview for people who look after schools (resident,
+  // priest, principal): per school — students, today's attendance progress,
+  // holiday, current semester and grades missing from ended semesters.
+  // ?date=YYYY-MM-DD = the viewer's local today.
+  app.get('/api/my/overview', requireAuth(), async (c) => {
+    const user = c.get('user');
+    const roles = rolesOf(user);
+    if (!hasAny(roles, ['resident', 'priest', 'principal'])) return c.json({ schools: [] });
+    const qd = String(c.req.query('date') || '');
+    const today = /^\d{4}-\d{2}-\d{2}$/.test(qd) ? qd : new Date().toISOString().slice(0, 10);
+    const person = await myPerson(c.env, user);
+    const scope = await resolveScope(c.env, user);
+    let ids;
+    if (hasAny(roles, ['priest', 'resident'])) ids = [...(scope.schoolIds || [])];
+    else ids = person?.schoolId ? [person.schoolId] : [];
+    if (!ids.length) return c.json({ today, schools: [] });
+    const rows = await all(c.env.DB,
+      `SELECT s.id, s.name, s.kind, s.countryId,
+              (SELECT COUNT(*) FROM ClassLevel cl WHERE cl.schoolId = s.id AND cl.active = 1
+                 AND EXISTS (SELECT 1 FROM Student st WHERE st.classId = cl.id)) AS classesWithStudents,
+              (SELECT COUNT(*) FROM Student st JOIN ClassLevel cl ON cl.id = st.classId WHERE cl.schoolId = s.id) AS studentCount,
+              (SELECT COUNT(DISTINCT a.classId) FROM AttendanceSession a WHERE a.schoolId = s.id AND a.sessionDate = ?) AS classesTaken,
+              (SELECT h.label FROM Holiday h WHERE h.countryId = s.countryId AND h.startDate <= ? AND h.endDate >= ? LIMIT 1) AS holiday
+         FROM School s WHERE s.id IN (${inClause(ids)})
+        ORDER BY s.name ASC`, [today, today, today, ...ids]);
+    const out = [];
+    for (const r of rows) {
+      const isCenter = r.kind === 'education_center';
+      let semester = null; let missing = 0; let missingSemesterId = null;
+      if (!isCenter) {
+        const sems = await schoolSemesters(c.env, r.id, today);
+        const cur = sems.find((s) => s.status === 'current');
+        if (cur) {
+          const daysLeft = Math.round((new Date(`${cur.endDate}T00:00:00Z`) - new Date(`${today}T00:00:00Z`)) / 86400000);
+          semester = { id: cur.id, name: `${cur.yearName} · ${cur.name}`, endDate: cur.endDate, daysLeft };
+        }
+        // Grades really missing = semesters that ENDED but aren't finalized.
+        for (const s of sems.filter((x) => x.status === 'ended')) {
+          const m = await missingGrades(c.env, s.id);
+          if (m?.total) { missing += m.total; missingSemesterId = missingSemesterId || s.id; }
+        }
+      }
+      out.push({
+        id: r.id, name: r.name, kind: r.kind || 'school', isCenter,
+        studentCount: r.studentCount || 0,
+        attendance: { taken: r.classesTaken || 0, total: r.classesWithStudents || 0 },
+        holiday: r.holiday || null,
+        semester, missingGrades: missing, missingSemesterId,
+      });
+    }
+    // Schools that need something first: missing grades, then attendance not complete.
+    const need = (s) => (s.missingGrades ? 2 : 0) + (!s.holiday && s.attendance.total && s.attendance.taken < s.attendance.total ? 1 : 0);
+    out.sort((a, b) => need(b) - need(a) || a.name.localeCompare(b.name));
+    return c.json({ today, schools: out });
+  });
+
   app.get('/api/my/schools', requireAuth(), async (c) => {
     const user = c.get('user');
     const roles = rolesOf(user);
