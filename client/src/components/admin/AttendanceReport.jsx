@@ -90,8 +90,10 @@ export default function AttendanceReport({ schoolId: fixedSchool = '', schoolNam
   const schoolById = (id) => pickSchools.find((x) => x.id === id);
   const countryName = (id) => pickCountries.find((x) => x.id === id)?.name || 'Country';
   // Build the breadcrumb path down to the chosen item, then load it.
-  function finish(level, item) {
-    const sch = schoolById(pk.schoolId);
+  // `sid` is passed in: the school just picked isn't in `pk` yet (state updates
+  // land after this call), which sent the report back to "All".
+  function finish(level, item, sid = pk.schoolId) {
+    const sch = schoolById(sid);
     const path = [{ level: 'all', id: null, name: 'All' }];
     if (level === 'country') path.push({ level: 'country', id: item.id, name: item.name });
     else if (sch) {
@@ -222,7 +224,7 @@ export default function AttendanceReport({ schoolId: fixedSchool = '', schoolNam
                   onChange={(v) => { const c = pickCountries.find((x) => x.id === v); if (c) finish('country', c); }} emptyLabel="Pick a country…" searchPlaceholder="Type a country…" />
               ) : (
                 <SchoolPick schools={pickSchools} countries={pickCountries} value={pk.schoolId}
-                  onChange={(v) => { setPk((x) => ({ ...x, schoolId: v })); if (v && choosing === 'school') { const sc = schoolById(v); if (sc) finish('school', sc); } }} emptyLabel="Pick a school…" />
+                  onChange={(v) => { setPk((x) => ({ ...x, schoolId: v })); if (v && choosing === 'school') { const sc = schoolById(v); if (sc) finish('school', sc, v); } }} emptyLabel="Pick a school…" />
               )}
               {['class', 'student'].includes(choosing) && pk.schoolId && (
                 <FilterPill icon="🏷️" label="Class" items={pickClasses} value={pk.classId} emptyLabel={pickClasses.length ? 'Pick a class…' : 'No classes'}
