@@ -535,7 +535,13 @@ export function registerAcademics(app) {
       }
     }
     await update(c.env.DB, 'GradeComponent', c.req.param('id'), b);
-    return c.json(await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [c.req.param('id')]));
+    const gc = await one(c.env.DB, 'SELECT * FROM GradeComponent WHERE id = ?', [c.req.param('id')]);
+    // How the entries are counted changed → refresh every saved subject score that uses them.
+    if (gc && ('entryMode' in b || 'bestN' in b || 'maxScore' in b || 'weight' in b)) {
+      const pairs = await all(c.env.DB, 'SELECT DISTINCT studentId, semesterId FROM MarkItem WHERE componentId = ?', [gc.id]);
+      for (const p of pairs) await recomputeSubjectMark(c.env, gc.classSubjectId, p.studentId, p.semesterId, c.get('user').id);
+    }
+    return c.json(gc);
   });
 
   app.delete('/api/grade-components/:id', requireAuth(), async (c) => {
