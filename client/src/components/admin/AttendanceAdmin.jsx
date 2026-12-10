@@ -291,14 +291,15 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
             <SchoolPick icon={isCenter ? '🎓' : '🏫'} label={isCenter ? 'Center' : 'School'} schools={schools} value={schoolId} onChange={setSchoolId} searchPlaceholder="Type to search…" />
           )}
 
-          <label className="flex flex-col gap-1">
+          {/* Same height for both fields so their labels line up; they share the row on phones. */}
+          <label className="flex flex-col gap-1 flex-1" style={{ minWidth: 150, maxWidth: 260 }}>
             <span className="text-xs font-bold text-ink">Date</span>
-            <DateField value={date} onChange={setDate} max={todayISO()} />
+            <DateField value={date} onChange={setDate} max={todayISO()} style={{ minHeight: 44 }} />
           </label>
 
-          <label className="flex flex-col gap-1">
+          <label className="flex flex-col gap-1 flex-1" style={{ minWidth: 150, maxWidth: 260 }}>
             <span className="text-xs font-bold text-ink">{isCenter ? 'Course / Level' : 'Class Grade'}</span>
-            <select className={inp} style={st} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
+            <select className={`${inp} w-full`} style={{ ...st, minHeight: 44, background: '#fff' }} value={classId} onChange={(e) => setClassId(e.target.value)} disabled={!classes.length}>
               <option value="">{classes.length ? (isCenter ? 'Select course…' : 'Select class grade…') : (isCenter ? 'No courses' : 'No class grades')}</option>
               {classes.map((cl) => <option key={cl.id} value={cl.id}>{cl.name}{isCenter && cl.timeSlot ? ` · ${cl.timeSlot}` : ''}</option>)}
             </select>
@@ -420,14 +421,16 @@ function StudentRow({ student, mark, setMark, inp, st }) {
   const m = mark || { status: 'present' };
   return (
     <div className="p-3 rounded-xl" style={{ background: 'rgba(31,45,61,0.03)' }}>
-      <div className="flex items-center justify-between gap-2 flex-wrap">
-        <span className="text-sm font-bold text-ink">{student.fullName}</span>
-        <div className="flex gap-1 flex-wrap">
+      {/* Phones: name on its own line, the four choices in equal columns below
+          (every row looks the same whatever the name's length). Wider: one line. */}
+      <div className="grid gap-2 sm:flex sm:items-center sm:justify-between">
+        <span className="text-sm font-bold text-ink" style={{ overflowWrap: 'anywhere' }}>{student.fullName}</span>
+        <div className="grid grid-cols-4 gap-1 sm:flex sm:flex-wrap">
           {STATUS_OPTS.map((o) => {
             const on = m.status === o.v;
             return (
               <button key={o.v} type="button" onClick={() => setMark(student.studentId, { status: o.v })}
-                className="px-3 py-1 rounded-full text-xs font-bold"
+                className="px-2 sm:px-3 py-1.5 rounded-full text-xs font-bold text-center"
                 style={{
                   cursor: 'pointer', border: `1px solid ${on ? o.color : 'var(--line)'}`,
                   background: on ? o.color : 'transparent', color: on ? '#fff' : 'var(--ink)',
