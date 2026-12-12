@@ -327,7 +327,7 @@ function FormEditor({ def, schools, scope, onClose, onSaved }) {
                   {photoUrls.map((u, i) => (
                     <div key={i} className="relative">
                       <img src={fileUrl(u)} alt="" className="w-16 h-16 object-cover rounded-lg" />
-                      <button type="button" onClick={() => setPhotoUrls((p) => p.filter((_, j) => j !== i))}
+                      <button aria-label="Remove" type="button" onClick={() => setPhotoUrls((p) => p.filter((_, j) => j !== i))}
                         className="absolute -top-1 -right-1 w-5 h-5 rounded-full text-xs" style={{ background: 'var(--danger)', color: '#fff', border: 'none', cursor: 'pointer' }}>×</button>
                     </div>
                   ))}

@@ -8,6 +8,7 @@ import AccountBadge from './AccountBadge.jsx';
 import Pagination from './Pagination.jsx';
 import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
+import DialogCard from '../ui/DialogCard.jsx';
 
 export default function ServantsAdmin() {
   const [servants, setServants] = useState([]);
@@ -164,7 +165,7 @@ function CountriesDialog({ person, countries, onClose, onSave }) {
   const [ids, setIds] = useState(person.countryIds || (person.priestCountryId ? [person.priestCountryId] : []));
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} className="glass-card p-6 space-y-3" style={{ borderRadius: 20, background: '#fff', maxWidth: 480, width: '100%' }}>
+      <DialogCard onClose={onClose} label={`Countries for ${person.fullName}`} onClick={(e) => e.stopPropagation()} className="glass-card p-6 space-y-3" style={{ borderRadius: 20, background: '#fff', maxWidth: 480, width: '100%' }}>
         <h3 className="font-serif text-ink text-xl">{`Countries for ${person.fullName}`}</h3>
         <p className="text-sm" style={{ color: 'var(--muted)' }}>Pick every country this servant serves. If they have a team-member account, it follows these countries.</p>
         <CountryChips countries={countries} value={ids} onChange={setIds} />
@@ -172,7 +173,7 @@ function CountriesDialog({ person, countries, onClose, onSave }) {
           <button type="button" onClick={onClose} className="pill-btn text-sm">Cancel</button>
           <button type="button" onClick={() => onSave(ids)} className="pill-btn pill-btn-primary text-sm">Save</button>
         </div>
-      </div>
+      </DialogCard>
     </div>, document.body,
   );
 }

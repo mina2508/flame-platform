@@ -371,7 +371,7 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false,
                   <div key={it.id} className="flex items-center gap-2 text-xs">
                     <span className="font-bold" style={{ minWidth: 64 }}>#{idx + 1} · {it.score}/{c.maxScore ?? 100}</span>
                     <span className="flex-1 truncate" style={{ color: 'var(--muted)', fontStyle: it.label ? 'italic' : 'normal' }}>{it.label ? `💬 ${it.label}` : ''}</span>
-                    {!locked && !endedLock && <button onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>}
+                    {!locked && !endedLock && <button aria-label="Remove" onClick={() => removeEntry(c.id, it.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>}
                   </div>
                 ))}
                 {(d?.items || []).length === 0 && <span className="text-xs" style={{ color: 'var(--muted)' }}>No entries yet.</span>}
@@ -408,7 +408,7 @@ function SingleValue({ c, items, locked, lockedReason, endedLock, a, setA, onSav
         {(locked || endedLock) ? <span className="text-xs ml-auto" style={{ color: '#555' }}>{endedLock && !locked ? '🔒 locked — semester ended' : '🔒 read-only'}</span> : (
           <span className="ml-auto flex gap-1.5">
             <button onClick={() => { setA({ score: cur.score ?? '', label: cur.label || '' }); setEditing(true); }} className="pill-btn text-xs">✎ Edit</button>
-            <button onClick={() => onClear(cur.id)} title="Clear this grade" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
+            <button aria-label="Clear this grade" onClick={() => onClear(cur.id)} title="Clear this grade" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
           </span>
         )}
       </div>

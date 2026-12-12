@@ -126,14 +126,14 @@ export default function DateField({ value = '', onChange, min, max, placeholder 
           <div ref={popRef} className="p-3" style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 16, boxShadow: '0 20px 50px rgba(16,33,58,0.22)', ...popStyle }}>
           {/* Header: month nav + month/year selects */}
           <div className="flex items-center gap-2 mb-2">
-            <button type="button" onClick={prevMonth} className="pill-btn" style={{ minHeight: 32, padding: '0 10px' }}>‹</button>
+            <button aria-label="Previous month" type="button" onClick={prevMonth} className="pill-btn" style={{ minHeight: 32, padding: '0 10px' }}>‹</button>
             <select value={viewM} onChange={e => setViewM(Number(e.target.value))} className="flex-1" style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '4px 6px', fontSize: '0.8rem' }}>
               {MONTHS.map((mn, i) => <option key={mn} value={i}>{mn}</option>)}
             </select>
             <select value={viewY} onChange={e => setViewY(Number(e.target.value))} style={{ border: '1px solid var(--line)', borderRadius: 8, padding: '4px 6px', fontSize: '0.8rem' }}>
               {years.map(y => <option key={y} value={y}>{y}</option>)}
             </select>
-            <button type="button" onClick={nextMonth} className="pill-btn" style={{ minHeight: 32, padding: '0 10px' }}>›</button>
+            <button aria-label="Next month" type="button" onClick={nextMonth} className="pill-btn" style={{ minHeight: 32, padding: '0 10px' }}>›</button>
           </div>
 
           {/* Weekday row */}

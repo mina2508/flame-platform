@@ -1,4 +1,4 @@
-import { lazy, Suspense } from 'react';
+import { lazy, Suspense, useEffect } from 'react';
 import { Routes, Route, Navigate, useLocation } from 'react-router-dom';
 import Navbar from './components/Navbar.jsx';
 import GlobalLoader from './components/GlobalLoader.jsx';
@@ -7,6 +7,8 @@ import SyncBadge from './components/SyncBadge.jsx';
 import ErrorBoundary from './components/ErrorBoundary.jsx';
 import Notify from './components/Notify.jsx';
 import { useAuth } from './lib/auth.jsx';
+import { useI18n } from './lib/i18n.jsx';
+import { translateString } from './lib/autoTranslate.js';
 
 // Route-level code splitting: each page loads its own chunk on demand.
 // This keeps the initial bundle small (esp. WorldMap/leaflet and the whole
@@ -35,6 +37,28 @@ const DetailPage = lazy(() => import('./pages/DetailPage.jsx'));
 // The whole app is private. Only /login and /admin/reset are reachable without
 // a session; everything else requires auth. Login is the landing page and we
 // remember the intended URL so the user lands where they wanted after signing in.
+// Page title per route ("Birthdays · FLAME"), so browser tabs, history and
+// screen readers say where you are. Follows the language toggle.
+const ROUTE_TITLES = [
+  [/^\/$/, 'Home'], [/^\/activities/, 'Activities'], [/^\/activity\//, 'Activity'], [/^\/news\/./, 'News'], [/^\/news/, 'News'],
+  [/^\/curriculum/, 'Curriculum'], [/^\/birthdays/, 'Birthdays'], [/^\/map/, 'Map'], [/^\/missions/, 'Missions'],
+  [/^\/mission\//, 'Mission'], [/^\/my-timetable/, 'My Timetable'], [/^\/my-schools/, 'My Schools'], [/^\/my-school\//, 'My School'],
+  [/^\/my-classes/, 'My Classes'], [/^\/my-students/, 'My Students'], [/^\/my-subjects/, 'My Subjects'], [/^\/my-curriculum/, 'My Curriculum'],
+  [/^\/admin\/reset/, 'Reset password'], [/^\/admin/, 'Administration'], [/^\/login/, 'Sign in'],
+  [/^\/person\//, 'Person'], [/^\/student\//, 'Student'], [/^\/school\//, 'School'], [/^\/country\//, 'Country'],
+  [/^\/class\//, 'Class'], [/^\/timetable\//, 'Timetable'],
+];
+function RouteTitle() {
+  const { pathname } = useLocation();
+  const { lang } = useI18n();
+  useEffect(() => {
+    const hit = ROUTE_TITLES.find(([re]) => re.test(pathname));
+    const name = hit ? (lang === 'fr' ? translateString(hit[1]) : hit[1]) : null;
+    document.title = name ? `${name} · FLAME` : 'FLAME Function';
+  }, [pathname, lang]);
+  return null;
+}
+
 function GatedApp() {
   const { user, loading } = useAuth();
   const location = useLocation();
@@ -54,6 +78,7 @@ function GatedApp() {
       <div className="min-h-screen">
         <GlobalLoader />
         <Notify />
+        <RouteTitle />
         <Suspense fallback={<Loader label="Loading…" />}>
           <Routes>
             <Route path="/login" element={<Login />} />
@@ -71,6 +96,7 @@ function GatedApp() {
     <div className="min-h-screen">
       <GlobalLoader />
       <Notify />
+      <RouteTitle />
       <SyncBadge />
       <Navbar />
       <main className="app-main max-w-6xl mx-auto px-4 pt-28 pb-16" style={{ width: 'min(1240px, calc(100% - 28px))' }}>

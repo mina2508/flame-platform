@@ -5,6 +5,7 @@ import { toast, confirmDialog } from '../Notify.jsx';
 import { FilterPill, SchoolPick } from './EntityList.jsx';
 import { useAuth } from '../../lib/auth.jsx';
 import { useSchoolSemesters, SemesterPill, semesterRange } from './SemesterPicker.jsx';
+import DialogCard from '../ui/DialogCard.jsx';
 
 // School Academics admin (SCHOOLS ONLY). Three sections:
 //   1. Subjects catalog (scale + pass + weight + Required-to-pass)
@@ -197,8 +198,8 @@ export function LevelsSection({ defaultOpen = false } = {}) {
               <span key={l.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm bg-white" style={{ borderColor: 'var(--line)' }}>
                 <span style={{ color: 'var(--muted)', fontSize: 11 }}>{l.ordinal}</span>
                 <strong>{l.label || `Level ${l.ordinal}`}</strong>
-                <button onClick={() => rename(l)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }} title="Rename">✎</button>
-                <button onClick={() => remove(l)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Remove">✕</button>
+                <button aria-label="Rename" onClick={() => rename(l)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }} title="Rename">✎</button>
+                <button aria-label="Remove" onClick={() => remove(l)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Remove">✕</button>
               </span>
             ))}
           </div>
@@ -281,8 +282,8 @@ function SubjectsSection({ schoolId }) {
           {subjects.map((s) => (
             <span key={s.id} className="inline-flex items-center gap-1.5 rounded-full border px-3 py-1 text-sm bg-white" style={{ borderColor: 'var(--line)' }}>
               <strong>{s.name}</strong>
-              <button onClick={() => editSubject(s)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }} title="Rename">✎</button>
-              <button onClick={() => remove(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Remove">✕</button>
+              <button aria-label="Rename" onClick={() => editSubject(s)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }} title="Rename">✎</button>
+              <button aria-label="Remove" onClick={() => remove(s.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Remove">✕</button>
             </span>
           ))}
         </div>
@@ -362,7 +363,7 @@ function SemesterRow({ sm, onChanged, isAdmin, schoolId }) {
         pop-up to the card, far below the button the user clicked. */}
     {check && createPortal(
       <div onClick={() => setCheck(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.45)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
-        <div onClick={(e) => e.stopPropagation()} className="glass-card p-6" style={{ borderRadius: 20, background: '#fff', maxWidth: 480, width: '100%' }}>
+        <DialogCard onClose={() => setCheck(null)} label={`Finalize ${sm.name}?`} onClick={(e) => e.stopPropagation()} className="glass-card p-6" style={{ borderRadius: 20, background: '#fff', maxWidth: 480, width: '100%' }}>
           <h3 className="font-serif text-ink text-xl mb-2">Finalize {sm.name}?</h3>
           <div className="rounded-xl px-3 py-2 mb-3 text-sm" style={{ background: '#fff3e0', color: '#9a5a00', border: '1px solid #f1c784' }}>
             <strong>⚠ {check.total} grade(s) are still missing</strong> in {check.classes} class(es).
@@ -375,7 +376,7 @@ function SemesterRow({ sm, onChanged, isAdmin, schoolId }) {
             <button onClick={() => setCheck(null)} className="pill-btn text-sm">Cancel</button>
             {isAdmin && <button onClick={() => doFinalize(true)} className="pill-btn text-sm" style={{ background: 'var(--danger)', color: '#fff', borderColor: 'transparent' }}>Finalize anyway</button>}
           </div>
-        </div>
+        </DialogCard>
       </div>, document.body,
     )}
     <div className="flex items-center gap-2 flex-wrap rounded-lg px-2 py-1.5" style={{ background: status === 'current' ? '#f4fbf6' : 'transparent' }}>
@@ -388,7 +389,7 @@ function SemesterRow({ sm, onChanged, isAdmin, schoolId }) {
       <span className="ml-auto flex items-center gap-2">
         {!locked && (status === 'ended' || status === 'current') && <button onClick={finalize} className="pill-btn text-xs">🔒 Finalize</button>}
         {locked && isAdmin && <button onClick={reopen} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Reopen</button>}
-        {!locked && <button onClick={remove} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>}
+        {!locked && <button aria-label="Remove" onClick={remove} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>}
       </span>
     </div>
     </>
@@ -483,7 +484,7 @@ function YearsSection({ schoolId }) {
                 </span>
                 <span className="flex items-center gap-3">
                   <button onClick={() => addSemester(y)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>+ Semester</button>
-                  <button onClick={() => removeYear(y.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                  <button aria-label="Remove" onClick={() => removeYear(y.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                 </span>
               </div>
               <div className="mt-1">
@@ -710,7 +711,7 @@ function ClassSubjectsSection({ schoolId }) {
                   <input type="checkbox" checked={cs.effective.affectsPromotion} onChange={(e) => override(cs, { affectsPromotion: e.target.checked })} />
                   Required to pass
                 </label>
-                <button onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
+                <button aria-label="Remove" onClick={() => detach(cs.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', width: 24 }}>✕</button>
               </div>
               {/* Per-class SCALE + MAX (Option A: grading decided per class/level). */}
               <div className="flex items-center gap-2 flex-wrap mt-1.5 pl-1">
@@ -871,7 +872,7 @@ function GradeComponents({ classSubjectId, inp, st }) {
                 onChange={async (e) => { try { await api.patch(`/grade-components/${c.id}`, { entryMode: e.target.value, bestN: e.target.value === 'best' ? (c.bestN || 3) : c.bestN }); load(); } catch (err) { toast.error(err?.response?.data?.error || 'Could not save.'); } }}>
                 {ENTRY_MODES.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
               </select>
-              <button onClick={() => remove(c.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
+              <button aria-label="Remove" onClick={() => remove(c.id)} style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
             </div>
           ))}
           {full ? (

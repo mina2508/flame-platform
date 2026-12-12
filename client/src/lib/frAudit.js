@@ -1,6 +1,18 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  'My School': 'Mon école',
+  'My Curriculum': 'Mon programme',
+  'Administration': 'Administration',
+  'Sign in': 'Connexion',
+  'Reset password': 'Réinitialiser le mot de passe',
+  'Person': 'Personne',
+  'Student': 'Élève',
+  'Class': 'Classe',
+  'Country': 'Pays',
+  'Mission': 'Mission',
+  'Timetable': 'Emploi du temps',
+  'Activity': 'Activité',
   'Password must be at least 8 characters': 'Le mot de passe doit comporter au moins 8 caractères',
   'Session ended — please sign in again': 'Session terminée — veuillez vous reconnecter',
   'Too many attempts — please wait a few minutes and try again.': 'Trop de tentatives — patientez quelques minutes puis réessayez.',

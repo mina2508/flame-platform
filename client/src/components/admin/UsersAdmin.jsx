@@ -7,6 +7,7 @@ import { ListHeader, ListToolbar, Notice, EntityCard } from './EntityList.jsx';
 import { toast, confirmDialog } from '../Notify.jsx';
 import { emailError } from '../../lib/validate.js';
 import { useListRefresh } from '../../lib/useListRefresh.js';
+import DialogCard from '../ui/DialogCard.jsx';
 
 // Small 📋 button that copies a value (username / temporary password).
 function CopyBtn({ value, label = 'Copy' }) {
@@ -370,7 +371,7 @@ export default function UsersAdmin() {
                   {u.roles.includes('team_member') && (
                     <button onClick={() => toggleCoordinator(u)} className="text-xs font-bold" style={{ color: u.coordinator ? 'var(--flame-deep)' : 'var(--muted)', border: 'none', background: 'none', cursor: 'pointer' }} title="Coordinator can record team-member attendance">{u.coordinator ? '⭐ Coordinator' : '☆ Make coordinator'}</button>
                   )}
-                  <button onClick={() => remove(u.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                  <button aria-label="Remove" onClick={() => remove(u.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                 </div>}>
                 <div className="px-3 pb-3">
               <div className="flex flex-wrap gap-1.5 mt-2">
@@ -497,7 +498,7 @@ function NewPersonModal({ position, roles = [], schools, countries, initial, def
   // card and opened far down the page.
   return createPortal(
     <div className="fixed inset-0 grid place-items-center p-4" style={{ background: 'rgba(0,0,0,0.35)', zIndex: 1000 }}>
-      <form onSubmit={submit} className="glass-card p-6 w-full max-w-md space-y-3" style={{ borderRadius: 20, maxHeight: '90vh', overflowY: 'auto', background: '#fff' }}>
+      <DialogCard as="form" onClose={onCancel} label={`New ${POSITION_LABEL[position]}`} onSubmit={submit} className="glass-card p-6 w-full max-w-md space-y-3" style={{ borderRadius: 20, maxHeight: '90vh', overflowY: 'auto', background: '#fff' }}>
         <h3 className="font-serif text-ink text-lg">New {POSITION_LABEL[position]}</h3>
         <input className={inp} style={st} placeholder="Full name" value={p.fullName} onChange={(e) => setP({ ...p, fullName: e.target.value })} />
         <input className={inp} style={st} type="email" placeholder="Email (optional)" value={p.email} onChange={(e) => setP({ ...p, email: e.target.value })} />
@@ -550,7 +551,7 @@ function NewPersonModal({ position, roles = [], schools, countries, initial, def
           <button type="button" onClick={onCancel} className="pill-btn text-sm">Cancel</button>
           <button type="submit" className="pill-btn pill-btn-primary text-sm">Use this person</button>
         </div>
-      </form>
+      </DialogCard>
     </div>, document.body,
   );
 }

@@ -184,7 +184,7 @@ export function FilterPill({ icon, label, items = [], value, onChange, allLabel,
           {pos.phone && (
             <div className="flex items-center justify-between px-4 pt-3 pb-1">
               <strong className="text-sm text-ink">{`${icon} ${label}`}</strong>
-              <button type="button" onClick={() => setOpen(false)} className="text-sm font-bold" style={{ border: 'none', background: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 6 }}>✕</button>
+              <button aria-label="Close" type="button" onClick={() => setOpen(false)} className="text-sm font-bold" style={{ border: 'none', background: 'none', color: 'var(--muted)', cursor: 'pointer', padding: 6 }}>✕</button>
             </div>
           )}
           <div className="flex items-center gap-2 px-3 py-2" style={{ borderBottom: '1px solid var(--line)', background: '#faf7f3' }}>

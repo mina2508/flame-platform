@@ -261,7 +261,7 @@ export default function TimetableView({ d }) {
                       {canManage && (
                         <td style={td}>
                           <button onClick={() => startEdit(r)} className="text-xs font-bold mr-2" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-                          <button onClick={() => removeRow(r.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+                          <button aria-label="Remove" onClick={() => removeRow(r.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
                         </td>
                       )}
                     </tr>

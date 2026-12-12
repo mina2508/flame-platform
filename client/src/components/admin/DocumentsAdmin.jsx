@@ -183,7 +183,7 @@ function DocManager({ title, endpoint, maxMB = 12, schools, classes, uploadOnly 
             badges={it.language && <span className="badge badge-info text-xs ml-2">{it.language}</span>}
             warn={asList(it.schools).length === 0} warnLabel="Not assigned"
             meta={<>{asList(it.schools).length} schools · {asList(it.classes).length} classes{it.fileUrl && <> · <a href={fileUrl(it.fileUrl)} target="_blank" rel="noreferrer" style={{ color: 'var(--sky)' }}>📄 PDF</a></>}</>}
-            actions={<button type="button" onClick={() => remove(it.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>}
+            actions={<button aria-label="Remove" type="button" onClick={() => remove(it.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>}
             onManage={() => editId === it.id ? setEditId(null) : startEdit(it)}>
             {editId === it.id && (
               <div className="px-3 pb-3"><div className="p-3 rounded-xl grid gap-3" style={{ background: '#fffaf4', border: '1px solid var(--line)' }}>

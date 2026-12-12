@@ -162,6 +162,12 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - `flame-cloudflare/api/test/`: `d1shim.js` = D1 stand-in on in-memory `node:sqlite` loaded with the baseline schema; `scope.test.js` checks student/people list scoping per role, teacher country scope, contact roles and `txn` rollback. Run `node --test test/*.test.js` in `flame-cloudflare/api` (Node 22+).
   - Client Property 34 test updated (reports are a "Reports" sub-group inside each area now, not a separate area).
   - `.github/workflows/test.yml` runs API syntax check + API tests + client tests on every PR / push to main; `deploy-api.yml` runs it first and won't deploy on failure. When the schema changes, update the baseline (or add a migration) so the tests see the new columns.
+- Audit Phase 4 (same PR #152):
+  - `/api/birthdays` filters the month in SQL (people, students, medical) and skips withdrawn students (`active = 0`); `/api/activities` loads schools in one query instead of one per activity (its `schoolId` filter was also matching activity ids against PersonSchool).
+  - Dialogs: `lib/useDialog.js` + `components/ui/DialogCard.jsx` (role="dialog", aria-modal, focus moved in and trapped, Escape closes only the top dialog, focus returns to the opener). Used by RoleDialogs, EditorModal, Assign principal, New person, Servant countries, Finalize check, Birthday message. `useClickOutside` handles Escape in the capture phase + `preventDefault`, so Escape in a picker inside a dialog closes only the picker. New pop-ups should use `DialogCard`.
+  - 33 icon-only buttons (✕ × ✎ ‹ › ▲ ▼) got `aria-label`s.
+  - Page title per route (`RouteTitle` in `App.jsx`, "Birthdays · FLAME", French when the toggle is FR). `<html lang>` already follows the toggle (`i18n.jsx`).
+  - Not done: removing the `react-i18next` package (i18next itself is used by `i18n.jsx`; dropping the unused package needs a lockfile change, which can't be made safely here without npm).
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".

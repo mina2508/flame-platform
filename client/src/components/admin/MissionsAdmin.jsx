@@ -281,7 +281,7 @@ export default function MissionsAdmin() {
             </>}
             warn={invalidRange} warnLabel="Pending correction"
             meta={`${m.startDate?.slice(0,10) || '?'} \u2192 ${m.endDate?.slice(0,10) || '?'} \u00B7 ${peopleCount} ${peopleCount === 1 ? 'person' : 'people'}${m.countries?.length > 0 ? ` \u00B7 ${m.countries.map(c => `${c.country?.name}${c.startDate ? ` (${c.startDate.slice(0,10)}\u2192${c.endDate?.slice(0,10) || '?'})` : ''}`).join(', ')}` : ''}${m.schools?.length > 0 ? ` \u00B7 ${m.schools.length} schools` : ''}${m.anonymousCount > 0 ? ` + ${m.anonymousCount} anonymous` : ''}${m.medicalTeam?.length > 0 ? ` \u00B7 ${m.medicalTeam.length} medics` : ''}`}
-            actions={<button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete mission">✕</button>}
+            actions={<button aria-label="Delete mission" onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete mission">✕</button>}
             onTitleClick={() => navigate(`/mission/${m.id}`)} detailsHref={`/mission/${m.id}`}
             onManage={() => (editing?.id === m.id ? setEditing(null) : startEdit(m))}>
             <div className="px-3 pb-3">

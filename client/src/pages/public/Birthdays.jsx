@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { useI18n } from '../../lib/i18n.jsx';
 import { api } from '../../api/client.js';
 import Loader from '../../components/Loader.jsx';
+import DialogCard from '../../components/ui/DialogCard.jsx';
 
 const MONTHS = ['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WEEKDAYS = ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
@@ -59,7 +60,7 @@ function BirthdayActions({ b }) {
       </div>
       {compose && createPortal(
         <div onClick={() => setCompose(null)} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
-          <div onClick={(e) => e.stopPropagation()} className="glass-card p-5 space-y-3" style={{ borderRadius: 20, background: '#fff', maxWidth: 460, width: '100%' }}>
+          <DialogCard onClose={() => setCompose(null)} label={compose === 'whatsapp' ? `WhatsApp ${b.name}` : `SMS to ${b.name}`} onClick={(e) => e.stopPropagation()} className="glass-card p-5 space-y-3" style={{ borderRadius: 20, background: '#fff', maxWidth: 460, width: '100%' }}>
             <h3 className="font-serif text-ink text-lg">{compose === 'whatsapp' ? `WhatsApp ${b.name}` : `SMS to ${b.name}`}</h3>
             <p className="text-xs" style={{ color: 'var(--muted)' }}>{`To ${num}${b.forParent ? ` (${b.contactLabel})` : ''}. Edit the message if you like — it opens in ${compose === 'whatsapp' ? 'WhatsApp' : 'your messages app'}, and is only sent when you press send there.`}</p>
             <textarea value={text} onChange={(e) => setText(e.target.value)} rows={5} className="w-full rounded-xl border p-3 text-sm" style={{ borderColor: 'var(--line)', fontSize: 16 }} />
@@ -69,7 +70,7 @@ function BirthdayActions({ b }) {
                 {compose === 'whatsapp' ? 'Open WhatsApp' : 'Open messages'}
               </a>
             </div>
-          </div>
+          </DialogCard>
         </div>, document.body,
       )}
     </div>

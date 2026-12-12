@@ -149,7 +149,7 @@ export default function BeforeJoining({ studentId, studentName }) {
                 <div key={i} className="flex gap-2 items-center">
                   <a href={fileUrl(d.url)} onClick={(e) => openDoc(e, d.url)} target="_blank" rel="noreferrer" className="text-xs font-bold truncate" style={{ color: '#1d5fa8', maxWidth: 220 }}>📎 {d.fileName}</a>
                   <input className={inp} style={st} value={d.label || ''} onChange={(e) => setF({ ...f, documents: f.documents.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} placeholder="What is it? (optional)" />
-                  <button type="button" onClick={() => setF({ ...f, documents: f.documents.filter((_, j) => j !== i) })} className="text-xs font-bold" style={{ color: '#b42318', background: 'none', border: 'none', cursor: 'pointer' }} title="Remove">✕</button>
+                  <button aria-label="Remove" type="button" onClick={() => setF({ ...f, documents: f.documents.filter((_, j) => j !== i) })} className="text-xs font-bold" style={{ color: '#b42318', background: 'none', border: 'none', cursor: 'pointer' }} title="Remove">✕</button>
                 </div>
               ))}
               <label className="pill-btn text-xs justify-self-start" style={{ cursor: uploading ? 'wait' : 'pointer' }}>
