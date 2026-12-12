@@ -12,6 +12,7 @@ import StudentBrowser from '../ui/StudentBrowser.jsx';
 import { usePagedStaff, SearchBox, PagerFooter } from '../ui/StaffBrowser.jsx';
 import { CountrySelect } from './EntityList.jsx';
 import { useListRefresh } from '../../lib/useListRefresh.js';
+import DialogCard from '../ui/DialogCard.jsx';
 
 // Known school log types — mirrors the server's /logs/types/school response.
 // Used as a safety fallback so the "Add Log / Task" dropdown is never empty
@@ -271,7 +272,7 @@ function AssignPrincipalPopup({ school, onClose, onDone }) {
   // transform would otherwise trap position:fixed inside the list card).
   return createPortal(
     <div className="fixed inset-0 z-[2000] flex items-center justify-center p-4" style={{ background: 'rgba(15,23,42,0.45)' }} onClick={onClose}>
-      <form onSubmit={save} onClick={(e) => e.stopPropagation()} className="glass-card p-5 w-full max-w-md space-y-3" style={{ borderRadius: 18, background: '#fff' }}>
+      <DialogCard as="form" onClose={onClose} label={`Assign principal · ${school.name}`} onSubmit={save} onClick={(e) => e.stopPropagation()} className="glass-card p-5 w-full max-w-md space-y-3" style={{ borderRadius: 18, background: '#fff' }}>
         <h3 className="font-serif text-ink text-lg">Assign principal · {school.name}</h3>
         {eligible === null ? (
           <p className="text-sm" style={{ color: 'var(--muted)' }}>Loading…</p>
@@ -299,7 +300,7 @@ function AssignPrincipalPopup({ school, onClose, onDone }) {
             <button type="submit" disabled={busy || !personId} className="pill-btn pill-btn-primary text-sm" style={{ opacity: busy || !personId ? 0.5 : 1 }}>{busy ? 'Saving…' : 'Assign'}</button>
           )}
         </div>
-      </form>
+      </DialogCard>
     </div>,
     document.body,
   );
@@ -535,7 +536,7 @@ function SchoolDetail({ school, isCenter = false }) {
           </span>
           <div className="flex gap-2">
             <button onClick={() => setEditingLog({ id: item.id, logTypeId: schoolLogTypes.find(t => t.label === item.title)?.id || 'task', summary: item.notes || '', logDate: String(item.logDate || '').slice(0, 10), status: item.status, showOnDashboard: item.showOnDashboard !== false })} className="font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>Edit</button>
-            <button onClick={() => deleteLog(item.id)} className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+            <button aria-label="Remove" onClick={() => deleteLog(item.id)} className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
           </div>
         </div>
         {item.notes && <p className="mt-1" style={{ color: 'var(--muted)' }}>{item.notes}</p>}
@@ -674,7 +675,7 @@ function SchoolDetail({ school, isCenter = false }) {
             </div>
             <div className="flex gap-2">
               <button onClick={() => setStudentFor(studentFor === c.id ? null : c.id)} className="text-xs font-bold" style={{ color: 'var(--sky)', border: 'none', background: 'none', cursor: 'pointer' }}>{isCenter ? '+ Learner' : '+ Student'}</button>
-              <button onClick={() => removeClass(c.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+              <button aria-label="Remove" onClick={() => removeClass(c.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
             </div>
           </div>
           {studentFor === c.id && <StudentForm classId={c.id} onDone={load} isCenter={isCenter} />}
@@ -760,7 +761,7 @@ function PeopleRolesList({ schoolId, refreshKey, roles, onRole, onRemove }) {
                   {roles.map((r) => <option key={r} value={r}>{r}</option>)}
                 </select>
               )}
-              <button type="button" onClick={() => onRemove(p)} title="Remove" className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+              <button aria-label="Remove" type="button" onClick={() => onRemove(p)} title="Remove" className="font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
             </div>
           ))}
         </div>

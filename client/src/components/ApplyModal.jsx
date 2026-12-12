@@ -117,7 +117,7 @@ export default function ApplyModal({ open, onClose }) {
                 <p className="eyebrow">FLAME Function</p>
                 <h2 className="font-serif font-bold text-ink text-lg">Apply Now</h2>
               </div>
-              <button onClick={onClose} className="w-9 h-9 rounded-full grid place-items-center text-lg font-bold"
+              <button aria-label="Close" onClick={onClose} className="w-9 h-9 rounded-full grid place-items-center text-lg font-bold"
                 style={{ background: '#f7efe5', color: 'var(--muted)', border: 'none', cursor: 'pointer' }}>✕</button>
             </div>
             <form onSubmit={submit} className="space-y-4">

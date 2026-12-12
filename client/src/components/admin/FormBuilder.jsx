@@ -83,8 +83,8 @@ export default function FormBuilder() {
         {fields.map((f, i) => (
           <div key={f.id} className="flex items-center gap-3 p-3 rounded-xl border bg-white flex-wrap" style={{ borderColor: 'var(--line)', opacity: f.active ? 1 : 0.5 }}>
             <div className="flex flex-col gap-0.5">
-              <button onClick={() => move(f, -1)} disabled={i === 0} className="text-xs" style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--muted)' }}>▲</button>
-              <button onClick={() => move(f, 1)} disabled={i === fields.length - 1} className="text-xs" style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--muted)' }}>▼</button>
+              <button aria-label="Move up" onClick={() => move(f, -1)} disabled={i === 0} className="text-xs" style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--muted)' }}>▲</button>
+              <button aria-label="Move down" onClick={() => move(f, 1)} disabled={i === fields.length - 1} className="text-xs" style={{ border: 'none', background: 'none', cursor: 'pointer', color: 'var(--muted)' }}>▼</button>
             </div>
             <div className="flex-1 min-w-[150px]">
               <strong className="text-ink text-sm">{f.label}</strong>
@@ -100,7 +100,7 @@ export default function FormBuilder() {
             <button onClick={() => toggleActive(f)} className="text-xs font-bold px-2 py-1 rounded-lg" style={{ border: '1px solid var(--line)', background: '#fff', cursor: 'pointer', color: f.active ? 'var(--watch)' : 'var(--good)' }}>
               {f.active ? 'Hide' : 'Show'}
             </button>
-            <button onClick={() => remove(f.id)} className="text-sm font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
+            <button aria-label="Remove" onClick={() => remove(f.id)} className="text-sm font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>✕</button>
           </div>
         ))}
       </div>

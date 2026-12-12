@@ -103,7 +103,7 @@ export default function HolidaysPanel() {
                 {h.startDate}{h.endDate && h.endDate !== h.startDate ? ` → ${h.endDate}` : ''}
                 {h.label ? ` · ${h.label}` : ''}
               </span>
-              <button onClick={() => remove(h)} className="text-xs" title="Delete holiday"
+              <button aria-label="Delete holiday" onClick={() => remove(h)} className="text-xs" title="Delete holiday"
                 style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 900 }}>✕</button>
             </li>
           ))}

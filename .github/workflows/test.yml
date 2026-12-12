@@ -1,0 +1,27 @@
+name: Tests
+
+# Runs on every PR and push to main; deploy-api.yml runs the same tests first
+# and refuses to deploy when they fail.
+on:
+  pull_request:
+  push:
+    branches: [main]
+  workflow_call:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: API syntax check
+        working-directory: flame-cloudflare/api
+        run: for f in src/*.js; do node --check "$f"; done
+      - name: API permission tests (in-memory SQLite with the schema baseline)
+        working-directory: flame-cloudflare/api
+        run: node --test test/*.test.js
+      - name: Client logic tests
+        working-directory: client
+        run: node --test src/lib/clientProps.pbt.test.js

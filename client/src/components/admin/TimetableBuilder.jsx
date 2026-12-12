@@ -304,7 +304,7 @@ export default function TimetableBuilder({ onSaved, schoolId: scopedSchoolId = '
                 );
               })()}
             </label>
-            <button onClick={() => removeRow(i)} className="text-xs" title="Remove row"
+            <button aria-label="Remove row" onClick={() => removeRow(i)} className="text-xs" title="Remove row"
               style={{ color: 'var(--danger)', background: 'none', border: 'none', cursor: 'pointer', fontWeight: 900, paddingBottom: 8 }}>✕</button>
           </div>
         ))}

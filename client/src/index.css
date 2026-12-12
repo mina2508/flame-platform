@@ -438,3 +438,6 @@ tbody tr:hover { background: rgba(52, 169, 214, 0.05); }
 @media (max-width: 640px) {
   .location-picker-map { height: 220px; }
 }
+
+/* Dialog cards take focus when they open (useDialog); no focus ring on the card itself. */
+[role="dialog"]:focus { outline: none; }

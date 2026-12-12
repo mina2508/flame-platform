@@ -3,6 +3,7 @@ import { createPortal } from 'react-dom';
 import { api } from '../../api/client.js';
 import { toast } from '../Notify.jsx';
 import { FilterPill } from './EntityList.jsx';
+import DialogCard from '../ui/DialogCard.jsx';
 
 // Pop-ups for adding / removing ONE role on an existing user (Users admin).
 // Rendered in a portal so they always open in the middle of the screen.
@@ -18,10 +19,10 @@ const chip = (on) => (on
 function Shell({ title, children, onClose }) {
   return createPortal(
     <div onClick={onClose} style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.4)', zIndex: 1000, display: 'grid', placeItems: 'center', padding: 16 }}>
-      <div onClick={(e) => e.stopPropagation()} className="glass-card p-6 space-y-3" style={{ borderRadius: 20, background: '#fff', maxWidth: 520, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
+      <DialogCard onClose={onClose} label={typeof title === 'string' ? title : undefined} onClick={(e) => e.stopPropagation()} className="glass-card p-6 space-y-3" style={{ borderRadius: 20, background: '#fff', maxWidth: 520, width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
         <h3 className="font-serif text-ink text-xl">{title}</h3>
         {children}
-      </div>
+      </DialogCard>
     </div>, document.body,
   );
 }

@@ -154,6 +154,20 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - Rate limiting (`ratelimit.js`, table `RateLimit` in D1): login 30/IP + 10/account per 15 min (cleared on success), forgot 5/IP + 3/account per hour, reset 10/IP per hour, public applications 10/IP per hour → 429.
   - Private student documents: `/api/uploads/file?private=1` stores under `private/` (unreachable by the public `/uploads/:key`); `GET /api/files/private/:name` serves only to users who may see that student; Before joining opens them via an authorized blob fetch. 15 MB upload cap.
   - CORS limited to `flame-platform*.vercel.app`, localhost and `APP_URL`; `errors.js` `errJson` replaces raw database messages; CSP + HSTS headers in `client/vercel.json`.
+- Audit Phase 2 reliability (PR #152):
+  - `txn(db)` in `db.js` (collects statements, `commit()` = one `db.batch`, all-or-nothing). Used by mission create (`logs.js`) and role removal (`roles.js`). Use it for any new multi-step write.
+  - Scheduled jobs: each run writes `Setting` `job:daily` / `job:weekly-email` / `job:monthly-email` = `{ok, at, error}`. The monthly trigger (`0 7 1 * *`) now sends only the monthly digest (it used to resend the weekly one). Admin Needs-attention alerts when a job failed or the nightly job hasn't run for 36 h.
+  - `flame-cloudflare/api/migrations/0000_baseline.sql` = full D1 schema snapshot (tables + indexes, no `_bak_`). Add later schema changes as `0001_*.sql` … in the same folder.
+- Audit Phase 3 tests (same PR #152):
+  - `flame-cloudflare/api/test/`: `d1shim.js` = D1 stand-in on in-memory `node:sqlite` loaded with the baseline schema; `scope.test.js` checks student/people list scoping per role, teacher country scope, contact roles and `txn` rollback. Run `node --test test/*.test.js` in `flame-cloudflare/api` (Node 22+).
+  - Client Property 34 test updated (reports are a "Reports" sub-group inside each area now, not a separate area).
+  - `.github/workflows/test.yml` runs API syntax check + API tests + client tests on every PR / push to main; `deploy-api.yml` runs it first and won't deploy on failure. When the schema changes, update the baseline (or add a migration) so the tests see the new columns.
+- Audit Phase 4 (same PR #152):
+  - `/api/birthdays` filters the month in SQL (people, students, medical) and skips withdrawn students (`active = 0`); `/api/activities` loads schools in one query instead of one per activity (its `schoolId` filter was also matching activity ids against PersonSchool).
+  - Dialogs: `lib/useDialog.js` + `components/ui/DialogCard.jsx` (role="dialog", aria-modal, focus moved in and trapped, Escape closes only the top dialog, focus returns to the opener). Used by RoleDialogs, EditorModal, Assign principal, New person, Servant countries, Finalize check, Birthday message. `useClickOutside` handles Escape in the capture phase + `preventDefault`, so Escape in a picker inside a dialog closes only the picker. New pop-ups should use `DialogCard`.
+  - 33 icon-only buttons (✕ × ✎ ‹ › ▲ ▼) got `aria-label`s.
+  - Page title per route (`RouteTitle` in `App.jsx`, "Birthdays · FLAME", French when the toggle is FR). `<html lang>` already follows the toggle (`i18n.jsx`).
+  - Not done: removing the `react-i18next` package (i18next itself is used by `i18n.jsx`; dropping the unused package needs a lockfile change, which can't be made safely here without npm).
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".

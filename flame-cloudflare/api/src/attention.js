@@ -212,6 +212,19 @@ export function registerAttention(app) {
           WHERE r.kind = 'summer' AND r.status = 'failed' AND e.status = 'summer' GROUP BY r.schoolId`);
       for (const h of sumFail) items.push({ severity: 'warn', text: lang === 'fr' ? `${h.n} élève(s) ont échoué au rattrapage d'été — ${h.schoolName}` : `${h.n} student(s) failed summer make-up at ${h.schoolName} — decide repeat or promote`, to: `/admin?tab=promotion&school=${h.schoolId}` });
     }
+    // Scheduled jobs (admin): a failed or missed nightly run shows here.
+    if (isAdmin) {
+      try {
+        const rows = await all(c.env.DB, "SELECT key, value FROM Setting WHERE key LIKE 'job:%'");
+        for (const r of rows) {
+          const v = JSON.parse(r.value || '{}'); const name = r.key.slice(4);
+          if (v.ok === false) items.unshift({ severity: 'warn', text: `The ${name} scheduled job failed on ${String(v.at || '').slice(0, 10)}: ${v.error || 'unknown error'}`, to: '/admin' });
+        }
+        const daily = rows.find((r) => r.key === 'job:daily');
+        const at = daily ? Date.parse(JSON.parse(daily.value || '{}').at || '') : NaN;
+        if (daily && Date.now() - at > 36 * 3600e3) items.unshift({ severity: 'warn', text: 'The nightly academic job has not run for over 36 hours', to: '/admin' });
+      } catch { /* Setting table unavailable */ }
+    }
     // Recent role removals: subjects left without a teacher, schools without a principal.
     try {
       const countrySet = new Set(schools.map((s) => s.countryId).filter(Boolean));

@@ -125,3 +125,14 @@ export function boolsAll(rows, cols) {
   for (const r of rows) bools(r, cols);
   return rows;
 }
+
+// All-or-nothing writes: collect statements, then run them as ONE D1 batch
+// (a transaction — if any statement fails, none are applied).
+export function txn(db) {
+  const stmts = [];
+  return {
+    run(sql, params = []) { stmts.push(db.prepare(sql).bind(...params)); return this; },
+    get size() { return stmts.length; },
+    async commit() { if (stmts.length) await db.batch(stmts); },
+  };
+}

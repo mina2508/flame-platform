@@ -23,7 +23,7 @@ export default function Modal({ open, onClose, title, subtitle, children, maxWid
 
   const node = (
     <div className="fm-modal-overlay" onMouseDown={(e) => { if (e.target === e.currentTarget) onClose(); }}>
-      <div className="fm-modal-card" style={{ maxWidth }} onMouseDown={(e) => e.stopPropagation()}>
+      <div className="fm-modal-card" role="dialog" aria-modal="true" aria-label={typeof title === 'string' ? title : undefined} style={{ maxWidth }} onMouseDown={(e) => e.stopPropagation()}>
         <div className="fm-modal-head">
           <div style={{ minWidth: 0 }}>
             {subtitle && <p className="eyebrow" style={{ margin: '0 0 4px' }}>{subtitle}</p>}

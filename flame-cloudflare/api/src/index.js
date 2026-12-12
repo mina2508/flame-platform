@@ -634,7 +634,7 @@ app.get('/api/people', async (c) => {
   if (pScope.none) return c.json(q.light === '1' || q.paged === '0' ? [] : { items: [], total: 0, page: 1, perPage: 50 });
   if (pScope.sql) { conds.push(pScope.sql); params.push(...pScope.params); }
   const showPeopleContacts = canSeeContacts(c.get('user'));
-  if (q.schoolId) { conds.push('(schoolId = ? OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?))'); params.push(q.schoolId, q.schoolId); }
+  if (q.schoolId) { conds.push('schoolId = ?'); params.push(q.schoolId); }
   if (q.type) {
     // School roles (Teacher/Principal) may be a person's base `position` OR a
     // role layered on a Resident/Priest via `assignedRole` — match either so a
@@ -1403,14 +1403,15 @@ app.get('/api/activities', requireAuth(), async (c) => {
   const q = c.req.query();
   const user = c.get('user'); const roles = rolesOf(user); const scope = await resolveScope(c.env, user);
   const conds = []; const params = [];
-  if (q.schoolId) { conds.push('(schoolId = ? OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?))'); params.push(q.schoolId, q.schoolId); }
+  if (q.schoolId) { conds.push('schoolId = ?'); params.push(q.schoolId); }
   if (q.q) { conds.push('(lower(title) LIKE ? OR lower(caption) LIKE ? OR lower(summary) LIKE ?)'); const t = `%${String(q.q).toLowerCase()}%`; params.push(t, t, t); }
   const where = conds.length ? ' WHERE ' + conds.join(' AND ') : '';
   // Fetch candidates then filter per viewer's content-visibility scope.
   const all0 = await all(c.env.DB, `SELECT * FROM Activity${where} ORDER BY activityDate DESC`, params);
+  const schoolById = await mapByIn(c.env.DB, 'School', 'id', [...new Set(all0.map((a) => a.schoolId).filter(Boolean))]);
   const visible = [];
   for (const a of all0) {
-    a.school = a.schoolId ? await one(c.env.DB, 'SELECT * FROM School WHERE id = ?', [a.schoolId]) : null;
+    a.school = a.schoolId ? schoolById.get(a.schoolId) || null : null;
     a.imageUrl = a.localPath || a.imageUrl;
     const item = { isPublic: a.public === 1 || a.public === null || a.public === undefined, countryId: a.countryId || null, schoolId: a.schoolId || null, schoolCountryId: a.school?.countryId || null };
     if (canSeeContent(scope, roles, item, null)) visible.push(a);
@@ -1618,8 +1619,12 @@ app.get('/api/birthdays', async (c) => {
   for (const r of await all(c.env.DB, 'SELECT personId, schoolId FROM PersonSchool')) (extraSchools.get(r.personId) || extraSchools.set(r.personId, []).get(r.personId)).push(r.schoolId);
   const parts = (d) => { const x = new Date(d); return { day: x.getUTCDate(), month: x.getUTCMonth() + 1 }; };
 
+  // Month filter in SQL (dates are stored as 'YYYY-MM-DD…'); the JS filter
+  // below stays as a safety net for odd formats.
+  const mm = month ? parseInt(month, 10) : null;
+  const monthSql = (col) => (mm ? ` AND CAST(substr(${col}, 6, 2) AS INTEGER) = ${mm}` : '');
   const out = [];
-  for (const p of await all(c.env.DB, 'SELECT * FROM Person WHERE birthdate IS NOT NULL OR dob IS NOT NULL')) {
+  for (const p of await all(c.env.DB, `SELECT * FROM Person WHERE COALESCE(birthdate, dob) IS NOT NULL${monthSql('COALESCE(birthdate, dob)')}`)) {
     const pCountries = [p.priestCountryId, schoolById.get(p.schoolId)?.countryId, ...(extraCountries.get(p.id) || [])].filter(Boolean);
     const pSchools = [p.schoolId, ...(extraSchools.get(p.id) || [])].filter(Boolean);
     const isLeader = ['Priest', 'Resident'].includes(p.position) || !!p.isPriest;
@@ -1630,8 +1635,9 @@ app.get('/api/birthdays', async (c) => {
     out.push({ id: p.id, name: p.fullName, position: p.position || 'Person', contact: p.contact || null, contactLabel: p.contact ? 'Contact' : null,
       phone: toIntl(p.contact, dialOf.get(pCountries[0])), forParent: false, dob, ...parts(dob), schoolId: p.schoolId, source: 'person' });
   }
-  const classById = await mapByIn(c.env.DB, 'ClassLevel', 'id', (await all(c.env.DB, 'SELECT DISTINCT classId FROM Student WHERE birthday IS NOT NULL')).map((r) => r.classId));
-  for (const s of await all(c.env.DB, 'SELECT * FROM Student WHERE birthday IS NOT NULL')) {
+  const studentRows = await all(c.env.DB, `SELECT * FROM Student WHERE birthday IS NOT NULL AND (active IS NULL OR active = 1)${monthSql('birthday')}`);
+  const classById = await mapByIn(c.env.DB, 'ClassLevel', 'id', [...new Set(studentRows.map((r) => r.classId).filter(Boolean))]);
+  for (const s of studentRows) {
     const cl = s.classId ? classById.get(s.classId) || null : null;
     const sch = cl?.schoolId ? schoolById.get(cl.schoolId) || null : null;
     const ok = everyone || (sch && (countries.has(sch.countryId) || principalSchools.has(sch.id))) || (cl && teacherClasses.has(cl.id));
@@ -1643,13 +1649,13 @@ app.get('/api/birthdays', async (c) => {
       dob: s.birthday, ...parts(s.birthday), schoolId: sch?.id || null, source: 'student' });
   }
   if (everyone) {
-    for (const m of await all(c.env.DB, 'SELECT * FROM MedicalTeamMember WHERE birthdate IS NOT NULL')) {
+    for (const m of await all(c.env.DB, `SELECT * FROM MedicalTeamMember WHERE birthdate IS NOT NULL${monthSql('birthdate')}`)) {
       out.push({ id: m.id, name: m.fullName, position: `Medical Team${m.specialty ? ` - ${m.specialty}` : ''}`, contact: m.contact || null, contactLabel: m.contact ? 'Contact' : null,
         phone: toIntl(m.contact, null), forParent: false, dob: m.birthdate, ...parts(m.birthdate), schoolId: null, source: 'medical' });
     }
   }
   let list = out;
-  if (month) { const mm = parseInt(month, 10); list = list.filter((p) => p.month === mm); }
+  if (mm) list = list.filter((p) => p.month === mm);
   if (q) { const l = q.toLowerCase(); list = list.filter((p) => p.name.toLowerCase().includes(l) || (p.position || '').toLowerCase().includes(l)); }
   return c.json(list.map((p) => ({ ...p, dob: String(p.dob).slice(0, 10) })));
 });
@@ -1869,18 +1875,26 @@ export default {
   fetch: app.fetch,
   async scheduled(event, env, ctx) {
     const { runWeeklyEmails } = await import('./mailer.js');
-    // Cron cadence is configured in wrangler.toml. Monday run → weekly digests;
-    // 1st-of-month run → monthly digests. We run weekly every trigger and
-    // monthly only on day 1 (cheap guard here).
-    // Daily academic job (00:30 UTC): auto-finalize ended semesters that have
-    // every grade, run year-end promotion, close expired summer make-ups.
-    if (event.cron === '30 0 * * *') {
-      ctx.waitUntil(dailyAcademicJob(env));
-      return;
-    }
-    ctx.waitUntil((async () => {
-      await runWeeklyEmails(env, { freq: 'weekly' });
-      if (new Date().getUTCDate() === 1) await runWeeklyEmails(env, { freq: 'monthly' });
-    })());
+    // Each run records its result in Setting (`job:<name>`) so a failure is
+    // visible: admins get a Needs-attention alert (attention.js).
+    const record = async (name, fn) => {
+      const started = new Date().toISOString();
+      try {
+        await fn();
+        await env.DB.prepare('INSERT INTO Setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .bind(`job:${name}`, JSON.stringify({ ok: true, at: started })).run();
+      } catch (e) {
+        console.error(`Scheduled job ${name} failed:`, e?.stack || e);
+        await env.DB.prepare('INSERT INTO Setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .bind(`job:${name}`, JSON.stringify({ ok: false, at: started, error: String(e?.message || e).slice(0, 300) })).run().catch(() => {});
+      }
+    };
+    // 00:30 UTC daily: auto-finalize ended semesters with every grade, year-end
+    // promotion, close expired summer make-ups.
+    if (event.cron === '30 0 * * *') { ctx.waitUntil(record('daily', () => dailyAcademicJob(env))); return; }
+    // Sunday 07:00 → weekly digests; 1st of the month 07:00 → monthly digests.
+    // (The monthly trigger used to send the weekly digest a second time.)
+    if (event.cron === '0 7 1 * *') { ctx.waitUntil(record('monthly-email', () => runWeeklyEmails(env, { freq: 'monthly' }))); return; }
+    ctx.waitUntil(record('weekly-email', () => runWeeklyEmails(env, { freq: 'weekly' })));
   },
 };

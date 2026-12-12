@@ -1,5 +1,5 @@
 // Logs, dashboard summary, and missions — the complex, inter-related routes.
-import { all, one, run, insert, update, del, uuid, nowIso, b, allIn } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso, b, allIn, txn } from './db.js';
 import { requireAuth, requireRole } from './auth.js';
 import { CAN_EDIT_CONTENT, CAN_VIEW_MISSIONS, CAN_MANAGE_MISSIONS } from './permissions.js';
 import { resolveScope, isGlobal, denyWrite } from './scope.js';
@@ -267,27 +267,32 @@ export function registerLogs(app) {
     const invalidRange = new Date(endDate) < new Date(startDate);
     const effectiveStatus = invalidRange ? 'pending' : status;
     const id = uuid();
-    await insert(c.env.DB, 'Mission', { id, title, type, status: effectiveStatus, summary: summary || null, startDate: dt(startDate), endDate: dt(endDate), numPeople: numPeople ? Number(numPeople) : null, invalidRange: invalidRange ? 1 : 0, anonymousCount: Number(anonymousCount) || 0, createdAt: nowIso() });
-    for (const co of countries) await run(c.env.DB, 'INSERT INTO MissionCountry (id, missionId, countryId, startDate, endDate) VALUES (?, ?, ?, ?, ?)', [uuid(), id, co.countryId, dt(co.startDate), dt(co.endDate)]);
-    for (const sid of schoolIds) await run(c.env.DB, 'INSERT OR IGNORE INTO MissionSchool (missionId, schoolId, status) VALUES (?, ?, ?)', [id, sid, status]);
-    for (const pid of personIds) await run(c.env.DB, 'INSERT OR IGNORE INTO MissionPerson (missionId, personId) VALUES (?, ?)', [id, pid]);
-    for (const mid of medicalMemberIds) await run(c.env.DB, 'INSERT OR IGNORE INTO MissionMedical (missionId, memberId) VALUES (?, ?)', [id, mid]);
-    if (status === 'pending') {
-      for (const pid of personIds) await run(c.env.DB, 'UPDATE Person SET available = 0 WHERE id = ?', [pid]);
-      for (const mid of medicalMemberIds) await run(c.env.DB, 'UPDATE MedicalTeamMember SET available = 0 WHERE id = ?', [mid]);
-    }
+    // One transaction: a failure part-way no longer leaves half a mission.
     const map = TYPE_TO_LOGTYPE[type];
+    if (map) await ensureLogType(c.env.DB, map.id, map.label, map.icon);
+    const tx = txn(c.env.DB);
+    tx.run('INSERT INTO Mission (id, title, type, status, summary, startDate, endDate, numPeople, invalidRange, anonymousCount, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [id, title, type, effectiveStatus, summary || null, dt(startDate), dt(endDate), numPeople ? Number(numPeople) : null, invalidRange ? 1 : 0, Number(anonymousCount) || 0, nowIso()]);
+    for (const co of countries) tx.run('INSERT INTO MissionCountry (id, missionId, countryId, startDate, endDate) VALUES (?, ?, ?, ?, ?)', [uuid(), id, co.countryId, dt(co.startDate), dt(co.endDate)]);
+    for (const sid of schoolIds) tx.run('INSERT OR IGNORE INTO MissionSchool (missionId, schoolId, status) VALUES (?, ?, ?)', [id, sid, status]);
+    for (const pid of personIds) tx.run('INSERT OR IGNORE INTO MissionPerson (missionId, personId) VALUES (?, ?)', [id, pid]);
+    for (const mid of medicalMemberIds) tx.run('INSERT OR IGNORE INTO MissionMedical (missionId, memberId) VALUES (?, ?)', [id, mid]);
+    if (status === 'pending') {
+      for (const pid of personIds) tx.run('UPDATE Person SET available = 0 WHERE id = ?', [pid]);
+      for (const mid of medicalMemberIds) tx.run('UPDATE MedicalTeamMember SET available = 0 WHERE id = ?', [mid]);
+    }
     if (map) {
-      await ensureLogType(c.env.DB, map.id, map.label, map.icon);
       const logDate = dt(startDate) || nowIso();
       const responsiblePersonId = personIds[0] || null;
       for (const sid of schoolIds) {
         const logId = uuid();
-        await insert(c.env.DB, 'MissionLog', { id: logId, logTypeId: map.id, schoolId: sid, responsiblePersonId, logDate, status, notes: `mission:${id} | ${title}`, showOnDashboard: 1, createdAt: nowIso() });
-        await run(c.env.DB, 'INSERT INTO TaskRecord (id, missionLogId, question, performed) VALUES (?, ?, ?, ?)', [uuid(), logId, `Status: ${status}`, b(status === 'completed')]);
-        if (summary) await run(c.env.DB, 'INSERT INTO TaskRecord (id, missionLogId, question, performed) VALUES (?, ?, ?, 1)', [uuid(), logId, `Summary: ${summary}`]);
+        tx.run('INSERT INTO MissionLog (id, logTypeId, schoolId, responsiblePersonId, logDate, status, notes, showOnDashboard, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, 1, ?)',
+          [logId, map.id, sid, responsiblePersonId, logDate, status, `mission:${id} | ${title}`, nowIso()]);
+        tx.run('INSERT INTO TaskRecord (id, missionLogId, question, performed) VALUES (?, ?, ?, ?)', [uuid(), logId, `Status: ${status}`, b(status === 'completed')]);
+        if (summary) tx.run('INSERT INTO TaskRecord (id, missionLogId, question, performed) VALUES (?, ?, ?, 1)', [uuid(), logId, `Summary: ${summary}`]);
       }
     }
+    await tx.commit();
     // Req 3.3: never expose durationDays. Req 3.4: expose selected-people count.
     // Req 3.5: when the range is invalid, report that it must be corrected.
     const created = await one(c.env.DB, 'SELECT * FROM Mission WHERE id = ?', [id]);

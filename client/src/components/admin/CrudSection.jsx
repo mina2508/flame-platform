@@ -152,7 +152,7 @@ export default function CrudSection({ title, endpoint, fields, open: openProp, o
                 manageHref={hasDetail ? `${detailBase}/${item.id}` : undefined}
                 onManage={!hasDetail ? () => (editId === item.id ? setEditId(null) : startEdit(item)) : undefined}
                 actions={!hasDetail ? (
-                  <button onClick={() => remove(item.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete">✕</button>
+                  <button aria-label="Delete" onClick={() => remove(item.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete">✕</button>
                 ) : null}>
                 {editId === item.id && (
                   <div className="px-3 pb-3 flex gap-2 flex-wrap items-center">

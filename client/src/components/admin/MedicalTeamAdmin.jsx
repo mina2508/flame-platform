@@ -121,7 +121,7 @@ export default function MedicalTeamAdmin() {
                   : { background: 'rgba(199,53,53,0.12)', color: 'var(--danger)', border: 'none', cursor: 'pointer' }}>
                 {m.available ? '🟢 Available' : '🔴 Unavailable'}
               </button>
-              <button onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete member">✕</button>
+              <button aria-label="Delete member" onClick={() => remove(m.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete member">✕</button>
             </>}
             onManage={() => (editId === m.id ? setEditId(null) : startEdit(m))}>
             {editId === m.id && (

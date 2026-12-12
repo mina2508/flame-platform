@@ -13,6 +13,7 @@ import { buildWhatsAppUrl, toBirthdayRow, NO_SCHOOL_LABEL } from './birthdayRow.
 import { thisWeekRange, thisMonthRange } from './dateRanges.js';
 import { shouldShowOptionalMarker, isRequired } from '../components/ui/fieldMarker.js';
 import { adminAreasFor } from './adminSections.js';
+import { can } from './permissions.js';
 
 // ── tiny seeded PRNG so runs are deterministic ──
 let seed = 1234567;
@@ -97,21 +98,24 @@ test('Property 33: shouldShowOptionalMarker === !isRequired', () => {
   }
 });
 
-// ── Property 34: Reports area visible iff at least one report entry is
-//    permitted, hidden entirely otherwise (Req 17.3/17.4) ──
+// ── Property 34: reports live inside each area as a "Reports" sub-group.
+//    A "Reports" group appears iff it has >=1 permitted report section, and
+//    the school grade/attendance reports show iff the role may view reports
+//    (viewAttendance or seeReports) (Req 17.3/17.4) ──
 test('Property 34: reports area appears iff >=1 report permission passes', () => {
-  // admin passes viewAttendance + seeReports -> at least one entry -> area shows.
-  const adminAreas = adminAreasFor(['admin']).areas;
-  const adminHasReports = adminAreas.some((a) => a.id === 'reports');
-  assert.equal(adminHasReports, true);
-
-  // A role with no report-view permissions -> reports area hidden entirely.
-  const viewerAreas = adminAreasFor(['viewer']).areas;
-  const viewerHasReports = viewerAreas.some((a) => a.id === 'reports' && a.sections.length);
-  // viewer may or may not have a report cap depending on permissions.js; assert
-  // the invariant: the area is present IFF it has >=1 section.
-  for (const a of viewerAreas) {
-    if (a.id === 'reports') assert.ok(a.sections.length >= 1, 'reports area present only with sections');
+  const ALL = ['admin', 'viewer', 'team_member', 'resident', 'priest', 'principal', 'teacher', 'content_editor', 'reviewer', 'form_manager'];
+  const reportIds = (roles) => adminAreasFor(roles).areas
+    .flatMap((a) => a.groups.filter((g) => g.name === 'Reports').flatMap((g) => g.sections.map((s) => s.id)));
+  for (let i = 0; i < 200; i++) {
+    const roles = ALL.filter(() => rnd() < 0.3);
+    const { areas } = adminAreasFor(roles);
+    for (const a of areas) {
+      for (const g of a.groups) assert.ok(g.sections.length >= 1, 'no empty sub-groups');
+    }
+    const canReports = can(roles, 'viewAttendance') || can(roles, 'seeReports');
+    assert.equal(reportIds(roles).includes('gradereport'), canReports, `gradereport for ${roles}`);
+    assert.equal(reportIds(roles).includes('attreport'), canReports, `attreport for ${roles}`);
   }
-  assert.equal(typeof viewerHasReports, 'boolean');
+  assert.ok(reportIds(['admin']).includes('gradereport'));
+  assert.equal(reportIds([]).length, 0);
 });

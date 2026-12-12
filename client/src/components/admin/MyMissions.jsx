@@ -157,7 +157,7 @@ function MyLog({ mission, onChange }) {
                 {attachments.map((a, i) => (
                   <span key={i} className="pill-btn text-xs" style={{ minHeight: 30 }}>
                     📎 <a href={fileUrl(a.url)} target="_blank" rel="noreferrer" style={{ color: 'var(--ink)' }}>{a.fileName || 'file'}</a>
-                    {canEdit && <button type="button" onClick={() => setAttachments((p) => p.filter((_, j) => j !== i))} className="ml-1" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>×</button>}
+                    {canEdit && <button aria-label="Remove" type="button" onClick={() => setAttachments((p) => p.filter((_, j) => j !== i))} className="ml-1" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }}>×</button>}
                   </span>
                 ))}
               </div>

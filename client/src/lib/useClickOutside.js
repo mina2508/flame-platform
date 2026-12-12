@@ -35,17 +35,20 @@ export function useClickOutside(active, onClose, refs) {
       if (!isInside(e.target)) onCloseRef.current?.();
     };
     const onKey = (e) => {
-      if (e.key === 'Escape') onCloseRef.current?.();
+      // preventDefault tells an enclosing dialog (useDialog) that this Escape
+      // only closed the popup.
+      if (e.key === 'Escape') { e.preventDefault(); onCloseRef.current?.(); }
     };
 
-    // mousedown + touchstart cover desktop and touch; keydown covers Escape.
+    // mousedown + touchstart cover desktop and touch; keydown covers Escape
+    // (capture phase, so it runs before a dialog's own Escape handler).
     document.addEventListener('mousedown', onPointer);
     document.addEventListener('touchstart', onPointer);
-    document.addEventListener('keydown', onKey);
+    document.addEventListener('keydown', onKey, true);
     return () => {
       document.removeEventListener('mousedown', onPointer);
       document.removeEventListener('touchstart', onPointer);
-      document.removeEventListener('keydown', onKey);
+      document.removeEventListener('keydown', onKey, true);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [active]);

@@ -101,7 +101,7 @@ export default function MorningAssemblyAdmin() {
             title={`☀ ${schoolName(a.schoolId)}`}
             meta={a.date?.slice(0, 10)}
             chips={SECTIONS.filter(s => a[s.key] || a[`${s.key}File`]).map(s => `${s.label}${a[`${s.key}File`] ? ' 📎' : ''}`)}
-            actions={<button onClick={() => remove(a.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete entry">✕</button>} />
+            actions={<button aria-label="Delete entry" onClick={() => remove(a.id)} className="text-xs font-bold" style={{ color: 'var(--danger)', border: 'none', background: 'none', cursor: 'pointer' }} title="Delete entry">✕</button>} />
         ))}
         {items.length > 0 && shown.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No entries match your search.</p>}
         {items.length === 0 && <p className="text-xs" style={{ color: 'var(--muted)' }}>No morning assembly entries yet.</p>}
