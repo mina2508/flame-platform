@@ -49,7 +49,7 @@ export default function Login() {
         np: 'Nouveau mot de passe', np2: 'Confirmer le mot de passe', saveCont: 'Enregistrer et continuer', saving: 'Enregistrement…',
         resetTitle: 'Réinitialiser le mot de passe', sendLink: 'Envoyer le lien', sending: 'Envoi…',
         resetSent: "Si un compte avec e-mail existe pour cet identifiant, un lien a été envoyé. Les utilisateurs sans e-mail doivent demander à un administrateur.",
-        back: '← Retour à la connexion', short: 'Le mot de passe doit comporter au moins 6 caractères', mism: 'Les mots de passe ne correspondent pas',
+        back: '← Retour à la connexion', short: 'Le mot de passe doit comporter au moins 8 caractères', mism: 'Les mots de passe ne correspondent pas',
         heroTag: 'Service copte de Saint-Paul', heroText: 'Un foyer numérique unifié pour les missions scolaires, le suivi, les valeurs, les soins médicaux, les activités et des rapports clairs.' }
     : { title: 'Welcome back', sub: 'Sign in to access the FLAME platform.',
         idph: 'Username or email', pwph: 'Password', show: 'Show', hide: 'Hide',
@@ -61,7 +61,7 @@ export default function Login() {
         np: 'New password', np2: 'Confirm new password', saveCont: 'Save & continue', saving: 'Saving…',
         resetTitle: 'Reset password', sendLink: 'Send reset link', sending: 'Sending…',
         resetSent: 'If an account with an email exists for that login, a reset link has been sent. Users without an email should ask an admin to reset their password.',
-        back: '← Back to login', short: 'Password must be at least 6 characters', mism: 'Passwords do not match',
+        back: '← Back to login', short: 'Password must be at least 8 characters', mism: 'Passwords do not match',
         heroTag: 'St. Paul Coptic Service', heroText: 'A unified digital home for school missions, follow-up, values, medical care, activities, and clear reporting for decision makers.' };
 
   async function submit(e) {
@@ -86,7 +86,7 @@ export default function Login() {
 
   async function doChange(e) {
     e.preventDefault(); setError('');
-    if (newPass.length < 6) return setError(T.short);
+    if (newPass.length < 8) return setError(T.short);
     if (newPass !== newPass2) return setError(T.mism);
     setBusy(true);
     try { await changePassword(password || curPass, newPass); navigate(from, { replace: true }); }

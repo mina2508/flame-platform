@@ -53,16 +53,18 @@ export async function verifyJwt(token, secret) {
 // Hono middleware: require a valid Bearer token; sets c.set('user', payload).
 export function requireAuth() {
   return async (c, next) => {
+    // The global /api/* middleware already verified the token and loaded the
+    // user's CURRENT roles from the database — keep that user.
+    if (c.get('user')) return next();
     const header = c.req.header('authorization');
     if (!header?.startsWith('Bearer ')) return c.json({ error: 'Not authenticated' }, 401);
-    try {
-      if (!c.env.JWT_SECRET) return c.json({ error: 'Server misconfigured' }, 500);
-      const user = await verifyJwt(header.slice(7), c.env.JWT_SECRET);
-      c.set('user', user);
-      await next();
-    } catch {
-      return c.json({ error: 'Invalid token' }, 401);
-    }
+    if (!c.env.JWT_SECRET) return c.json({ error: 'Server misconfigured' }, 500);
+    let user;
+    try { user = await verifyJwt(header.slice(7), c.env.JWT_SECRET); }
+    catch { return c.json({ error: 'Invalid token' }, 401); }
+    c.set('user', user);
+    // Errors thrown by the route itself are not "invalid token" errors.
+    return next();
   };
 }
 

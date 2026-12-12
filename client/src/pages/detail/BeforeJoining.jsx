@@ -1,5 +1,19 @@
 import { useEffect, useState } from 'react';
 import { api, fileUrl } from '../../api/client.js';
+
+// Student documents are private (/api/files/private/…): fetch them with the
+// sign-in token and open the result; older public files open as plain links.
+async function openDoc(e, url) {
+  if (!String(url || '').startsWith('/api/files/')) return; // public file: let the link work
+  e.preventDefault();
+  const win = window.open('', '_blank');
+  try {
+    const { data } = await api.get(url.replace(/^\/api/, ''), { responseType: 'blob' });
+    const obj = URL.createObjectURL(data);
+    if (win) win.location.href = obj; else window.location.href = obj;
+    setTimeout(() => URL.revokeObjectURL(obj), 60000);
+  } catch { if (win) win.close(); toast.error('You do not have access to this document.'); }
+}
 import { toast } from '../../components/Notify.jsx';
 
 // Student page → "Before joining" (all OPTIONAL): previous school, ONE total
@@ -36,7 +50,7 @@ export default function BeforeJoining({ studentId, studentName }) {
     for (const x of [...files]) fd.append('file', x);
     setUploading(true);
     try {
-      const { data: r } = await api.post('/uploads/file', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
+      const { data: r } = await api.post('/uploads/file?private=1', fd, { headers: { 'Content-Type': 'multipart/form-data' } });
       setF((p) => ({ ...p, documents: [...p.documents, ...(r.files || []).map((d) => ({ ...d, label: '' }))] }));
     } catch (e) { toast.error(e?.response?.data?.error || 'Upload failed.'); } finally { setUploading(false); }
   }
@@ -74,7 +88,7 @@ export default function BeforeJoining({ studentId, studentName }) {
             <div>
               <p className="text-xs font-bold mb-1" style={{ color: 'var(--muted)' }}>Documents</p>
               <div className="flex flex-wrap gap-1.5">
-                {b.documents.map((d, i) => <a key={i} href={fileUrl(d.url)} target="_blank" rel="noreferrer" className="badge" style={{ background: '#eef4fb', color: '#1d5fa8' }}>📎 {d.label || d.fileName}</a>)}
+                {b.documents.map((d, i) => <a key={i} href={fileUrl(d.url)} onClick={(e) => openDoc(e, d.url)} target="_blank" rel="noreferrer" className="badge" style={{ background: '#eef4fb', color: '#1d5fa8' }}>📎 {d.label || d.fileName}</a>)}
               </div>
             </div>
           )}
@@ -133,7 +147,7 @@ export default function BeforeJoining({ studentId, studentName }) {
             <div className="grid gap-1.5">
               {f.documents.map((d, i) => (
                 <div key={i} className="flex gap-2 items-center">
-                  <a href={fileUrl(d.url)} target="_blank" rel="noreferrer" className="text-xs font-bold truncate" style={{ color: '#1d5fa8', maxWidth: 220 }}>📎 {d.fileName}</a>
+                  <a href={fileUrl(d.url)} onClick={(e) => openDoc(e, d.url)} target="_blank" rel="noreferrer" className="text-xs font-bold truncate" style={{ color: '#1d5fa8', maxWidth: 220 }}>📎 {d.fileName}</a>
                   <input className={inp} style={st} value={d.label || ''} onChange={(e) => setF({ ...f, documents: f.documents.map((x, j) => (j === i ? { ...x, label: e.target.value } : x)) })} placeholder="What is it? (optional)" />
                   <button type="button" onClick={() => setF({ ...f, documents: f.documents.filter((_, j) => j !== i) })} className="text-xs font-bold" style={{ color: '#b42318', background: 'none', border: 'none', cursor: 'pointer' }} title="Remove">✕</button>
                 </div>

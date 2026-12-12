@@ -4,6 +4,7 @@
 import { all, one, run, insert, update, del, uuid, nowIso } from './db.js';
 import { requireAuth, requireRole } from './auth.js';
 import { CAN_EDIT_CONTENT } from './permissions.js';
+import { rolesOf, studentListScope } from './scope.js';
 
 // Anyone who can fill a form may upload its photos (incl. flagged teachers).
 const CAN_UPLOAD_PHOTO = ['admin', 'resident', 'priest', 'team_member', 'teacher', 'principal', 'content_editor'];
@@ -26,14 +27,16 @@ function sniffType(bytes, fallback) {
 const EXT_FOR = { 'image/png': '.png', 'image/jpeg': '.jpg', 'image/gif': '.gif', 'image/webp': '.webp', 'application/pdf': '.pdf', 'image/svg+xml': '.svg' };
 
 // Store a File (from multipart form-data) in R2; return the public path.
-async function putFile(env, file) {
+async function putFile(env, file, { priv = false } = {}) {
   const buf = new Uint8Array(await file.arrayBuffer());
   const type = sniffType(buf, file.type);
-  const nameExt = (file.name && file.name.includes('.')) ? file.name.slice(file.name.lastIndexOf('.')) : '';
+  const nameExt = (file.name && file.name.includes('.')) ? file.name.slice(file.name.lastIndexOf('.')).replace(/[^.\w]/g, '').slice(0, 10) : '';
   const ext = EXT_FOR[type] || nameExt;
-  const key = `${uuid()}${ext}`;
+  // Private files live under "private/": the public /uploads/:key route only
+  // matches one path segment, so they can't be fetched without signing in.
+  const key = `${priv ? 'private/' : ''}${uuid()}${ext}`;
   await env.BUCKET.put(key, buf, { httpMetadata: { contentType: type } });
-  return `/uploads/${key}`;
+  return priv ? `/api/files/${key}` : `/uploads/${key}`;
 }
 
 // Fetch an external image URL and store it in R2; returns the /uploads path
@@ -76,16 +79,45 @@ export function registerUploads(app) {
   ];
   const isAllowedDoc = (type) => ALLOWED_DOC.some((t) => (t.endsWith('/') ? String(type || '').startsWith(t) : type === t));
   app.post('/api/uploads/file', requireAuth(), async (c) => {
+    const priv = c.req.query('private') === '1';
     const form = await c.req.formData();
     const files = form.getAll('file').filter((f) => f && typeof f.stream === 'function');
     if (!files.length) return c.json({ error: 'No file provided' }, 400);
     const out = [];
     for (const f of files) {
       if (!isAllowedDoc(f.type)) return c.json({ error: `Unsupported file type: ${f.type || 'unknown'}. Use PDF, Word, or an image.` }, 415);
-      const url = await putFile(c.env, f);
+      if (f.size > 15 * 1024 * 1024) return c.json({ error: 'File too large (max 15 MB).' }, 413);
+      const url = await putFile(c.env, f, { priv });
       out.push({ url, fileName: f.name || 'file', mimeType: f.type || 'application/octet-stream' });
     }
     return c.json({ files: out }, 201);
+  });
+
+  // ── Private files (student documents): only for users who may see the
+  // student the file belongs to (security audit 2026-12-12). ──
+  app.get('/api/files/private/:name', requireAuth(), async (c) => {
+    const key = `private/${c.req.param('name')}`;
+    const url = `/api/files/${key}`;
+    const owner = await one(c.env.DB, 'SELECT studentId FROM StudentBackground WHERE documents LIKE ? LIMIT 1', [`%${url}%`]);
+    const user = c.get('user');
+    let allowed = rolesOf(user).includes('admin');
+    if (!allowed && owner) {
+      const sc = await studentListScope(c.env, user);
+      if (sc.all) allowed = true;
+      else if (sc.sql) allowed = !!(await one(c.env.DB, `SELECT 1 AS ok FROM Student s LEFT JOIN ClassLevel cl ON cl.id = s.classId WHERE s.id = ? AND ${sc.sql}`, [owner.studentId, ...sc.params]));
+    }
+    // A file uploaded but not yet saved on a student: only roles that edit Before joining may preview it.
+    if (!allowed && !owner) allowed = rolesOf(user).some((r) => ['admin', 'resident', 'priest', 'principal'].includes(r));
+    if (!allowed) return c.json({ error: 'Not found' }, 404);
+    const obj = await c.env.BUCKET.get(key);
+    if (!obj) return c.json({ error: 'Not found' }, 404);
+    const buf = new Uint8Array(await obj.arrayBuffer());
+    const headers = new Headers();
+    headers.set('Content-Type', sniffType(buf, obj.httpMetadata?.contentType));
+    headers.set('X-Content-Type-Options', 'nosniff');
+    headers.set('Cache-Control', 'private, no-store');
+    headers.set('Content-Security-Policy', "default-src 'none'; img-src 'self' data:; style-src 'unsafe-inline'; sandbox");
+    return new Response(buf, { headers });
   });
 
   // ── One-time migration: pull external image URLs into R2 (admin only) ──

@@ -2,6 +2,8 @@
 import { hashPassword, verifyPassword } from './pw.js';
 import { all, one, run, insert, update, del, uuid, nowIso, b } from './db.js';
 import { signJwt, requireAuth, requireRole } from './auth.js';
+import { hit, clear, clientIp, TOO_MANY } from './ratelimit.js';
+import { errJson } from './errors.js';
 import { CAN_MANAGE_USERS } from './permissions.js';
 import { resolveScope } from './scope.js';
 import { validatePhoneForPerson } from './phone.js';
@@ -45,11 +47,19 @@ const realEmail = (e) => (e && !e.endsWith('@flame.local') ? e : null);
 
 // Generate a short human-friendly temporary password.
 function tempPassword() {
+  // Cryptographically random (was Math.random).
   const a = 'ABCDEFGHJKMNPQRSTUVWXYZ', n = '23456789';
+  const r = crypto.getRandomValues(new Uint32Array(7));
   let p = 'Flame-';
-  for (let i = 0; i < 4; i++) p += a[Math.floor(Math.random() * a.length)];
-  for (let i = 0; i < 3; i++) p += n[Math.floor(Math.random() * n.length)];
+  for (let i = 0; i < 4; i++) p += a[r[i] % a.length];
+  for (let i = 4; i < 7; i++) p += n[r[i] % n.length];
   return p;
+}
+const MIN_PASSWORD = 8;
+// Reset tokens are stored as SHA-256 hashes, never in plain text.
+async function sha256Hex(text) {
+  const buf = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(String(text)));
+  return [...new Uint8Array(buf)].map((x) => x.toString(16).padStart(2, '0')).join('');
 }
 
 async function userByLogin(env, login) {
@@ -88,6 +98,9 @@ export function registerAccounts(app) {
     const body = (await c.req.json()) || {};
     const login = body.email || body.username || body.login;
     if (typeof login !== 'string' || !login || login.length > 200) return c.json({ error: 'Invalid credentials' }, 401);
+    // Rate limits: 30 attempts per IP and 10 per account per 15 minutes.
+    const loginKey = `login:${login.trim().toLowerCase()}`;
+    if (!(await hit(c.env, `ip:${clientIp(c)}`, 30, 900)) || !(await hit(c.env, loginKey, 10, 900))) return c.json(TOO_MANY, 429);
     const password = body.password;
     const user = await userByLogin(c.env, login);
     if (!user) return c.json({ error: 'Invalid credentials' }, 401);
@@ -95,6 +108,7 @@ export function registerAccounts(app) {
     const v = await verifyPassword(password, user.passwordHash);
     if (!v.ok) return c.json({ error: 'Invalid credentials' }, 401);
     if (user.active === 0) return c.json({ error: 'Account deactivated' }, 403);
+    await clear(c.env, loginKey); // a successful sign-in resets the account counter
     // Lazy migration: a legacy bcrypt hash that just verified is transparently
     // re-hashed to PBKDF2 so the next login skips the CPU-heavy bcrypt path.
     if (v.legacy) {
@@ -117,20 +131,25 @@ export function registerAccounts(app) {
     const { currentPassword, newPassword } = await c.req.json();
     const u = await one(c.env.DB, 'SELECT * FROM User WHERE id = ?', [c.get('user').id]);
     if (!u || !(await verifyPassword(currentPassword, u.passwordHash)).ok) return c.json({ error: 'Current password is incorrect' }, 400);
-    if (!newPassword || newPassword.length < 6) return c.json({ error: 'New password too short' }, 400);
-    await run(c.env.DB, 'UPDATE User SET passwordHash = ?, mustChangePassword = 0 WHERE id = ?', [await hashPassword(newPassword), u.id]);
-    return c.json({ ok: true });
+    if (!newPassword || newPassword.length < MIN_PASSWORD) return c.json({ error: `New password must be at least ${MIN_PASSWORD} characters` }, 400);
+    // passwordChangedAt ends every other session; this one gets a fresh token.
+    await run(c.env.DB, 'UPDATE User SET passwordHash = ?, mustChangePassword = 0, passwordChangedAt = ? WHERE id = ?', [await hashPassword(newPassword), nowIso(), u.id]);
+    const roles = String(u.role || '').split(',').map((r) => r.trim()).filter(Boolean);
+    const token = await signJwt({ id: u.id, roles, name: u.name }, c.env.JWT_SECRET);
+    return c.json({ ok: true, token });
   });
 
   // ── Forgot password: issue a reset token (email delivery wired in v2) ──
   app.post('/api/auth/forgot', async (c) => {
     const { login } = await c.req.json();
+    // 5 reset requests per IP and 3 per account per hour.
+    if (!(await hit(c.env, `forgot-ip:${clientIp(c)}`, 5, 3600)) || !(await hit(c.env, `forgot:${String(login || '').trim().toLowerCase()}`, 3, 3600))) return c.json(TOO_MANY, 429);
     const u = await userByLogin(c.env, login);
     // Always return ok (don't reveal whether the account exists).
     if (u && u.email && !u.email.endsWith('@flame.local')) {
       const token = uuid();
       const expiresAt = new Date(Date.now() + 3600e3).toISOString().slice(0, 19).replace('T', ' ');
-      await insert(c.env.DB, 'PasswordReset', { id: uuid(), userId: u.id, token, expiresAt, used: 0, createdAt: nowIso() });
+      await insert(c.env.DB, 'PasswordReset', { id: uuid(), userId: u.id, token: await sha256Hex(token), expiresAt, used: 0, createdAt: nowIso() });
       if (emailEnabled(c.env)) {
         const resetUrl = `${appUrl(c.env)}/admin/reset?token=${token}`;
         const tpl = resetEmail({ name: u.name, resetUrl });
@@ -143,10 +162,12 @@ export function registerAccounts(app) {
   // ── Reset with token ──
   app.post('/api/auth/reset', async (c) => {
     const { token, newPassword } = await c.req.json();
-    const pr = await one(c.env.DB, 'SELECT * FROM PasswordReset WHERE token = ? AND used = 0', [token]);
-    if (!pr || new Date(pr.expiresAt) < new Date()) return c.json({ error: 'Invalid or expired token' }, 400);
-    if (!newPassword || newPassword.length < 6) return c.json({ error: 'New password too short' }, 400);
-    await run(c.env.DB, 'UPDATE User SET passwordHash = ?, mustChangePassword = 0 WHERE id = ?', [await hashPassword(newPassword), pr.userId]);
+    if (!(await hit(c.env, `reset-ip:${clientIp(c)}`, 10, 3600))) return c.json(TOO_MANY, 429);
+    if (!token) return c.json({ error: 'Invalid or expired token' }, 400);
+    const pr = await one(c.env.DB, 'SELECT * FROM PasswordReset WHERE token = ? AND used = 0', [await sha256Hex(token)]);
+    if (!pr || new Date(String(pr.expiresAt).replace(' ', 'T') + 'Z') < new Date()) return c.json({ error: 'Invalid or expired token' }, 400);
+    if (!newPassword || newPassword.length < MIN_PASSWORD) return c.json({ error: `New password must be at least ${MIN_PASSWORD} characters` }, 400);
+    await run(c.env.DB, 'UPDATE User SET passwordHash = ?, mustChangePassword = 0, passwordChangedAt = ? WHERE id = ?', [await hashPassword(newPassword), nowIso(), pr.userId]);
     await run(c.env.DB, 'UPDATE PasswordReset SET used = 1 WHERE id = ?', [pr.id]);
     return c.json({ ok: true });
   });
@@ -251,7 +272,7 @@ export function registerAccounts(app) {
         if (!ph.ok) return c.json({ error: ph.error }, 400);
         if (ph.value !== undefined) pbody.contact = ph.value;
         try { await insert(c.env.DB, 'Person', pbody); }
-        catch (e) { return c.json({ error: 'Create person failed: ' + e.message }, 500); }
+        catch (e) { return errJson(c, e); }
         // Teacher form flags (requirements §4.7), if provided with the new person.
         if (pos === 'Teacher' && Array.isArray(person.teacherFlags)) {
           const valid = ['morning_assembly', 'values', 'activities'];
@@ -290,7 +311,7 @@ export function registerAccounts(app) {
         personId: personId || null,
         active: 1, mustChangePassword: password ? 0 : 1, createdAt: nowIso(),
       });
-    } catch (e) { return c.json({ error: 'Create failed: ' + e.message }, 500); }
+    } catch (e) { return errJson(c, e); }
 
     // Scope: for a person-linked role (teacher/priest/resident/principal/team
     // member) the account's scope is DERIVED from the person's own school /
@@ -380,7 +401,8 @@ export function registerAccounts(app) {
   app.post('/api/users/:id/reset-password', requireAuth(), requireRole(...CAN_MANAGE_USERS), async (c) => {
     const id = c.req.param('id');
     const tmp = tempPassword();
-    await run(c.env.DB, 'UPDATE User SET passwordHash = ?, mustChangePassword = 1 WHERE id = ?', [await hashPassword(tmp), id]);
+    // Resetting also signs the account out everywhere.
+    await run(c.env.DB, 'UPDATE User SET passwordHash = ?, mustChangePassword = 1, passwordChangedAt = ? WHERE id = ?', [await hashPassword(tmp), nowIso(), id]);
     return c.json({ ok: true, tempPassword: tmp });
   });
 
