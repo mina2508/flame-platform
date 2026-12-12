@@ -11,7 +11,7 @@
 //   principal removed → school alert until it has a principal again.
 // Removing the last role deactivates the account.
 // ─────────────────────────────────────────────────────────────────────────
-import { all, one, run, insert, update, uuid, nowIso } from './db.js';
+import { all, one, run, insert, update, uuid, nowIso, txn } from './db.js';
 import { requireAuth, requireRole } from './auth.js';
 import { CAN_MANAGE_USERS } from './permissions.js';
 
@@ -208,36 +208,33 @@ export function registerRoles(app) {
     if (role === 'admin' && id === c.get('user').id) return c.json({ error: "You can't remove your own admin role." }, 400);
     const { plan, person, rest } = await removalPlan(c.env, u, role);
     let details = null;
+    // Every change below happens together or not at all (one D1 transaction).
+    const tx = txn(c.env.DB);
+    const now = nowIso();
 
     if (role === 'teacher' && person) {
       const t = plan.teaching;
       details = { subjects: t.subjects.map((s) => ({ classSubjectId: s.classSubjectId, subject: s.subject, className: s.className, schoolId: s.schoolId })), courses: t.courses.length, periods: t.periods };
-      await run(c.env.DB, 'DELETE FROM ClassSubjectTeacher WHERE teacherId = ?', [person.id]);
-      await run(c.env.DB, 'DELETE FROM ClassTeacher WHERE teacherId = ?', [person.id]);
-      await run(c.env.DB, 'UPDATE ClassLevel SET teacherId = NULL WHERE teacherId = ?', [person.id]);
-      await run(c.env.DB, 'UPDATE TimetableRow SET teacherId = NULL, teacherName = NULL WHERE teacherId = ? AND timetableId IN (SELECT id FROM Timetable WHERE active = 1)', [person.id]);
-      await update(c.env.DB, 'Person', person.id, { teacherLeftAt: nowIso() });
+      tx.run('DELETE FROM ClassSubjectTeacher WHERE teacherId = ?', [person.id]);
+      tx.run('DELETE FROM ClassTeacher WHERE teacherId = ?', [person.id]);
+      tx.run('UPDATE ClassLevel SET teacherId = NULL WHERE teacherId = ?', [person.id]);
+      tx.run('UPDATE TimetableRow SET teacherId = NULL, teacherName = NULL WHERE teacherId = ? AND timetableId IN (SELECT id FROM Timetable WHERE active = 1)', [person.id]);
+      tx.run('UPDATE Person SET teacherLeftAt = ? WHERE id = ?', [now, person.id]);
     }
     if (role === 'principal' && person) {
-      const pu = { principalLeftAt: nowIso() };
-      if (person.assignedRole === 'Principal') pu.assignedRole = null;
-      if (person.position === 'Principal') pu.position = rest.includes('teacher') ? 'Teacher' : null;
-      await update(c.env.DB, 'Person', person.id, pu);
+      const assigned = person.assignedRole === 'Principal' ? null : person.assignedRole;
+      const position = person.position === 'Principal' ? (rest.includes('teacher') ? 'Teacher' : null) : person.position;
+      tx.run('UPDATE Person SET principalLeftAt = ?, assignedRole = ?, position = ? WHERE id = ?', [now, assigned, position, person.id]);
     }
     if (COUNTRY_ROLES.includes(role) && !rest.some((r) => COUNTRY_ROLES.includes(r))) {
       // Keep only the country of their own school (teachers/principals see country news).
       const keep = person?.schoolId ? (await one(c.env.DB, 'SELECT countryId FROM School WHERE id = ?', [person.schoolId]))?.countryId : null;
-      await run(c.env.DB, 'DELETE FROM UserCountry WHERE userId = ? AND countryId != ?', [id, keep || '__none__']);
+      tx.run('DELETE FROM UserCountry WHERE userId = ? AND countryId != ?', [id, keep || '__none__']);
     }
-    const data = { role: rest.join(',') };
-    if (role === 'team_member') data.coordinator = 0;
-    if (!rest.length) data.active = 0;
-    await update(c.env.DB, 'User', id, data);
-    await insert(c.env.DB, 'RoleChange', {
-      id: uuid(), userId: id, personId: person?.id || null, name: person?.fullName || u.name, role, action: 'removed',
-      schoolIds: JSON.stringify(plan.schoolIds), countryIds: JSON.stringify(plan.countryIds), details: details ? JSON.stringify(details) : null,
-      byUserId: c.get('user').id, createdAt: nowIso(),
-    });
+    tx.run(`UPDATE User SET role = ?${role === 'team_member' ? ', coordinator = 0' : ''}${!rest.length ? ', active = 0' : ''} WHERE id = ?`, [rest.join(','), id]);
+    tx.run('INSERT INTO RoleChange (id, userId, personId, name, role, action, schoolIds, countryIds, details, byUserId, createdAt) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+      [uuid(), id, person?.id || null, person?.fullName || u.name, role, 'removed', JSON.stringify(plan.schoolIds), JSON.stringify(plan.countryIds), details ? JSON.stringify(details) : null, c.get('user').id, now]);
+    await tx.commit();
     return c.json({ ok: true, roles: rest, deactivated: !rest.length });
   });
 }

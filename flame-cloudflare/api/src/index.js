@@ -1869,18 +1869,26 @@ export default {
   fetch: app.fetch,
   async scheduled(event, env, ctx) {
     const { runWeeklyEmails } = await import('./mailer.js');
-    // Cron cadence is configured in wrangler.toml. Monday run → weekly digests;
-    // 1st-of-month run → monthly digests. We run weekly every trigger and
-    // monthly only on day 1 (cheap guard here).
-    // Daily academic job (00:30 UTC): auto-finalize ended semesters that have
-    // every grade, run year-end promotion, close expired summer make-ups.
-    if (event.cron === '30 0 * * *') {
-      ctx.waitUntil(dailyAcademicJob(env));
-      return;
-    }
-    ctx.waitUntil((async () => {
-      await runWeeklyEmails(env, { freq: 'weekly' });
-      if (new Date().getUTCDate() === 1) await runWeeklyEmails(env, { freq: 'monthly' });
-    })());
+    // Each run records its result in Setting (`job:<name>`) so a failure is
+    // visible: admins get a Needs-attention alert (attention.js).
+    const record = async (name, fn) => {
+      const started = new Date().toISOString();
+      try {
+        await fn();
+        await env.DB.prepare('INSERT INTO Setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .bind(`job:${name}`, JSON.stringify({ ok: true, at: started })).run();
+      } catch (e) {
+        console.error(`Scheduled job ${name} failed:`, e?.stack || e);
+        await env.DB.prepare('INSERT INTO Setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+          .bind(`job:${name}`, JSON.stringify({ ok: false, at: started, error: String(e?.message || e).slice(0, 300) })).run().catch(() => {});
+      }
+    };
+    // 00:30 UTC daily: auto-finalize ended semesters with every grade, year-end
+    // promotion, close expired summer make-ups.
+    if (event.cron === '30 0 * * *') { ctx.waitUntil(record('daily', () => dailyAcademicJob(env))); return; }
+    // Sunday 07:00 → weekly digests; 1st of the month 07:00 → monthly digests.
+    // (The monthly trigger used to send the weekly digest a second time.)
+    if (event.cron === '0 7 1 * *') { ctx.waitUntil(record('monthly-email', () => runWeeklyEmails(env, { freq: 'monthly' }))); return; }
+    ctx.waitUntil(record('weekly-email', () => runWeeklyEmails(env, { freq: 'weekly' })));
   },
 };

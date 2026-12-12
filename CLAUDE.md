@@ -154,6 +154,10 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - Rate limiting (`ratelimit.js`, table `RateLimit` in D1): login 30/IP + 10/account per 15 min (cleared on success), forgot 5/IP + 3/account per hour, reset 10/IP per hour, public applications 10/IP per hour → 429.
   - Private student documents: `/api/uploads/file?private=1` stores under `private/` (unreachable by the public `/uploads/:key`); `GET /api/files/private/:name` serves only to users who may see that student; Before joining opens them via an authorized blob fetch. 15 MB upload cap.
   - CORS limited to `flame-platform*.vercel.app`, localhost and `APP_URL`; `errors.js` `errJson` replaces raw database messages; CSP + HSTS headers in `client/vercel.json`.
+- Audit Phase 2 reliability (PR #152):
+  - `txn(db)` in `db.js` (collects statements, `commit()` = one `db.batch`, all-or-nothing). Used by mission create (`logs.js`) and role removal (`roles.js`). Use it for any new multi-step write.
+  - Scheduled jobs: each run writes `Setting` `job:daily` / `job:weekly-email` / `job:monthly-email` = `{ok, at, error}`. The monthly trigger (`0 7 1 * *`) now sends only the monthly digest (it used to resend the weekly one). Admin Needs-attention alerts when a job failed or the nightly job hasn't run for 36 h.
+  - `flame-cloudflare/api/migrations/0000_baseline.sql` = full D1 schema snapshot (tables + indexes, no `_bak_`). Add later schema changes as `0001_*.sql` … in the same folder.
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
