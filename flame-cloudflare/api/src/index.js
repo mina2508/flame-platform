@@ -24,10 +24,12 @@ import { registerAcademics } from './academics.js';
 import { registerPromotions } from './promotions.js';
 import { registerMy } from './my.js';
 import { registerPromotionV2, dailyAcademicJob } from './promotion.js';
-import { resolveScope, rolesOf, canSeeContent, canSchool, denyWrite, schoolOf } from './scope.js';
+import { resolveScope, rolesOf, canSeeContent, canSchool, denyWrite, schoolOf, studentListScope, peopleListScope, classListScope, canSeeContacts } from './scope.js';
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE, STAFF_ALL_WHERE } from './staff.js';
 import { validatePhoneForPerson, toIntl, DEFAULT_DIAL } from './phone.js';
 import { validateCurriculumUrl } from './curriculum.js';
+import { hit, clientIp, TOO_MANY } from './ratelimit.js';
+import { errJson } from './errors.js';
 import { CAN_POST_NEWS } from './permissions.js';
 
 const app = new Hono();
@@ -39,7 +41,21 @@ app.onError((err, c) => {
   console.error('Unhandled error:', err?.stack || err);
   return c.json({ error: 'Internal Server Error' }, 500);
 });
-app.use('*', cors());
+// Only the FLAME web app may call the API from a browser (security audit):
+// production + Vercel preview builds of this project, local dev, and APP_URL.
+app.use('*', async (c, next) => cors({
+  origin: (origin) => {
+    if (!origin) return origin;
+    if (/^https:\/\/flame-platform[a-z0-9-]*\.vercel\.app$/.test(origin)) return origin;
+    if (/^http:\/\/(localhost|127\.0\.0\.1)(:\d+)?$/.test(origin)) return origin;
+    const app = String(c.env.APP_URL || '').replace(/\/$/, '');
+    if (app && origin === app) return origin;
+    return null;
+  },
+  allowHeaders: ['Content-Type', 'Authorization'],
+  allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+  maxAge: 86400,
+})(c, next));
 
 // ─────────────────────────────────────────────────────────────────────────
 // Global auth gate (spec: login-gated-platform). Every /api/* route requires a
@@ -73,8 +89,16 @@ app.use('/api/*', async (c, next) => {
   catch { return c.json({ error: 'Invalid token' }, 401); }
   // A deactivated or deleted account must lose access immediately, not when its
   // 7-day token expires. One primary-key read per request.
-  const row = await c.env.DB.prepare('SELECT active FROM User WHERE id = ?').bind(user.id).first();
+  const row = await c.env.DB.prepare('SELECT active, role, passwordChangedAt FROM User WHERE id = ?').bind(user.id).first();
   if (!row || row.active === 0) return c.json({ error: 'Account not available' }, 401);
+  // A password change/reset ends every session started before it.
+  if (row.passwordChangedAt && user.iat && user.iat < Math.floor(Date.parse(String(row.passwordChangedAt).replace(' ', 'T') + 'Z') / 1000)) {
+    return c.json({ error: 'Session ended — please sign in again' }, 401);
+  }
+  // Roles come from the database on every request, not from the token, so a
+  // role added or removed in Users applies immediately (security audit).
+  user.roles = String(row.role || '').split(',').map((r) => r.trim()).filter(Boolean);
+  user.role = row.role || '';
   c.set('user', user);
   return next();
 });
@@ -471,7 +495,7 @@ app.post('/api/schools/:id/principal', requireAuth(), requireRole(...CAN_EDIT_CO
     }
 
     return c.json({ error: 'Provide an existing personId or newPerson details' }, 400);
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
 // Eligible priests for a school (requirements §11.4). Returns country-scoped
 // priests that are NOT yet linked to this school. A priest is country-scoped
@@ -551,7 +575,7 @@ app.post('/api/schools/:id/priest', requireAuth(), requireRole(...CAN_EDIT_CONTE
     }
 
     return c.json({ error: 'Provide an existing personId or newPerson details' }, 400);
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
 app.post('/api/schools', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   const body = await c.req.json(); const id = body.id || uuid();
@@ -605,6 +629,11 @@ app.get('/api/people', async (c) => {
   if (!canPeople) return c.json([]);
   const q = c.req.query();
   const conds = []; const params = [];
+  // Only people within this user's area (security audit 2026-12-12).
+  const pScope = await peopleListScope(c.env, c.get('user'));
+  if (pScope.none) return c.json(q.light === '1' || q.paged === '0' ? [] : { items: [], total: 0, page: 1, perPage: 50 });
+  if (pScope.sql) { conds.push(pScope.sql); params.push(...pScope.params); }
+  const showPeopleContacts = canSeeContacts(c.get('user'));
   if (q.schoolId) { conds.push('(schoolId = ? OR id IN (SELECT personId FROM PersonSchool WHERE schoolId = ?))'); params.push(q.schoolId, q.schoolId); }
   if (q.type) {
     // School roles (Teacher/Principal) may be a person's base `position` OR a
@@ -648,6 +677,7 @@ app.get('/api/people', async (c) => {
         r.hasAccount = !!acct;
       }
     }
+    if (!showPeopleContacts) for (const r of out) r.email = null;
     return c.json(out);
   }
   // Server-side pagination is the DEFAULT for the admin people list
@@ -706,6 +736,7 @@ app.get('/api/people', async (c) => {
     p.accountActive = acct ? acct.active !== 0 : false;
     p.accountActivated = acct ? !acct.mustChangePassword : false;
     p.accountStatus = !acct ? 'none' : (acct.mustChangePassword ? 'pending' : 'active');
+    if (!showPeopleContacts) { p.contact = null; p.email = null; }
   }
   return c.json(pg ? { items: people, total: pg.total, page: pg.page, perPage: pg.perPage } : people);
 });
@@ -818,7 +849,7 @@ app.post('/api/people', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (
     const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
     saved.teacherFlags = await getTeacherFlags(c.env, id);
     return c.json(saved, 201);
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
 app.patch('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const ex = await one(c.env.DB, 'SELECT schoolId, priestCountryId FROM Person WHERE id = ?', [c.req.param('id')]); if (ex) { const deny = await denyWrite(c, { schoolId: ex.schoolId, countryId: ex.priestCountryId }); if (deny) return deny; } const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.schoolId) { const deny = await denyWrite(c, { schoolId: nb.schoolId }); if (deny) return deny; } }
@@ -863,7 +894,7 @@ app.patch('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), as
     const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
     saved.teacherFlags = await getTeacherFlags(c.env, id);
     return c.json(saved);
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
 // Un-assign a layered school role (Teacher/Principal) from a Resident/Priest,
 // reverting them to their pure base identity. Only clears the ASSIGNED role —
@@ -934,6 +965,13 @@ app.post('/api/admin/backfill-people-schools', requireAuth(), requireRole('admin
 // ───────────────────────── Students ─────────────────────────
 app.get('/api/students', async (c) => {
   const q = c.req.query(); const conds = []; const params = [];
+  // Only the students this user may see (security audit 2026-12-12): teacher →
+  // classes they teach, principal → their school, resident/priest/team member →
+  // their countries, admin → all, viewer → none.
+  const stScope = await studentListScope(c.env, c.get('user'));
+  if (stScope.none) return c.json(q.paged !== '0' ? { items: [], total: 0, page: 1, perPage: 50 } : []);
+  if (stScope.sql) { conds.push(stScope.sql); params.push(...stScope.params); }
+  const showStudentContacts = canSeeContacts(c.get('user'));
   if (q.classId) { conds.push('s.classId = ?'); params.push(q.classId); }
   if (q.schoolId) { conds.push('cl.schoolId = ?'); params.push(q.schoolId); }
   if (q.countryId) { conds.push('sc.countryId = ?'); params.push(q.countryId); }
@@ -981,9 +1019,11 @@ app.get('/api/students', async (c) => {
       };
     }
     return {
-      id: r.id, fullName: r.fullName, birthday: r.birthday, phone: r.phone,
-      fatherName: r.fatherName, fatherContact: r.fatherContact, motherName: r.motherName,
-      motherContact: r.motherContact, classId: r.classId, createdAt: r.createdAt, classLevel,
+      id: r.id, fullName: r.fullName, birthday: r.birthday,
+      // Phone numbers only for roles allowed to see contacts.
+      phone: showStudentContacts ? r.phone : null,
+      fatherName: r.fatherName, fatherContact: showStudentContacts ? r.fatherContact : null, motherName: r.motherName,
+      motherContact: showStudentContacts ? r.motherContact : null, classId: r.classId, createdAt: r.createdAt, classLevel,
       enrolledDate: r.enrolledDate || (r.createdAt ? String(r.createdAt).slice(0, 10) : null),
     };
   });
@@ -1011,7 +1051,7 @@ app.post('/api/students', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async
     const body = coerceStudent(await c.req.json()); const id = body.id || uuid();
     await insert(c.env.DB, 'Student', { id, createdAt: nowIso(), ...body });
     return c.json(await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [id]), 201);
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
 app.patch('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const sid = await schoolOf(c.env, 'student', c.req.param('id')); if (sid) { const deny = await denyWrite(c, { schoolId: sid }); if (deny) return deny; } const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.classId) { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', nb.classId) }); if (deny) return deny; } }
@@ -1021,7 +1061,7 @@ app.patch('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), 
     if (o.birthday) { if (new Date(o.birthday).getTime() > Date.now()) { const e = new Error('Birthday cannot be in the future'); e.status = 400; throw e; } o.birthday = dt(o.birthday); }
     await update(c.env.DB, 'Student', id, o);
     return c.json(await one(c.env.DB, 'SELECT * FROM Student WHERE id = ?', [id]));
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
 app.delete('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const sid = await schoolOf(c.env, 'student', c.req.param('id')); if (sid) { const deny = await denyWrite(c, { schoolId: sid }); if (deny) return deny; } }
@@ -1032,11 +1072,29 @@ app.delete('/api/students/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT),
 });
 
 // ───────────────────────── Reference CRUD (countries/classes/medical/misc) ─────────────────────────
-function crud(path, table, { order = 'name', boolCols = [], before, searchCols } = {}) {
+// readRoles: who may read (default: any signed-in user); writeRoles: who may
+// create/edit/delete (default CAN_EDIT_CONTENT); scoped: rows carry schoolId and
+// are limited to the user's schools for reads and writes.
+function crud(path, table, { order = 'name', boolCols = [], before, searchCols, readRoles, writeRoles = CAN_EDIT_CONTENT, scoped = false } = {}) {
+  const canRead = (c) => !readRoles || rolesOf(c.get('user')).some((r) => readRoles.includes(r));
+  const writeGuard = async (c, id) => {
+    if (!scoped || !id) return null;
+    const row = await one(c.env.DB, `SELECT schoolId FROM ${table} WHERE id = ?`, [id]);
+    return row ? denyWrite(c, { schoolId: row.schoolId }) : null;
+  };
   // Columns searched by ?q= (defaults to the sort column, usually `name`).
   const sCols = searchCols || [order === 'order' ? 'name' : order];
   app.get(`/api/${path}`, async (c) => {
+    if (!canRead(c)) return c.json([]);
     const q = c.req.query(); const conds = []; const params = [];
+    if (scoped) {
+      const sc = await classListScope(c.env, c.get('user'));
+      if (!sc.all) {
+        const ids = [...sc.schoolIds];
+        if (!ids.length) return c.json(wantsPaging(q) ? { items: [], total: 0, page: 1, perPage: 20 } : []);
+        conds.push(`schoolId IN (${ids.map(() => '?').join(',')})`); params.push(...ids);
+      }
+    }
     for (const k of ['schoolId', 'classId', 'countryId']) if (q[k] !== undefined) { conds.push(`${k} = ?`); params.push(q[k]); }
     if (q.type !== undefined) { conds.push('position = ?'); params.push(q.type); }
     if (q.available !== undefined) { conds.push('available = ?'); params.push(b(q.available === 'true')); }
@@ -1059,30 +1117,37 @@ function crud(path, table, { order = 'name', boolCols = [], before, searchCols }
     return c.json(pg ? { items: rows, total: pg.total, page: pg.page, perPage: pg.perPage } : rows);
   });
   app.get(`/api/${path}/:id`, async (c) => {
+    if (!canRead(c)) return c.json({ error: 'Forbidden' }, 403);
     const item = await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [c.req.param('id')]);
     if (!item) return c.json({ error: 'Not found' }, 404);
+    if (scoped && !canSchool(await resolveScope(c.env, c.get('user')), item.schoolId)) return c.json({ error: 'Not found' }, 404);
     return c.json(bools(item, boolCols));
   });
-  app.post(`/api/${path}`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  app.post(`/api/${path}`, requireAuth(), requireRole(...writeRoles), async (c) => {
     try {
       let body = await c.req.json(); if (before) body = before(body);
+      if (scoped) { const d = await denyWrite(c, { schoolId: body.schoolId || null }); if (d) return d; }
       const id = body.id || uuid();
       for (const bc of boolCols) if (body[bc] !== undefined) body[bc] = b(body[bc]);
       await insert(c.env.DB, table, { id, createdAt: nowIso(), ...body });
       return c.json(bools(await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [id]), boolCols), 201);
-    } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+    } catch (e) { return errJson(c, e); }
   });
-  app.patch(`/api/${path}/:id`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
+  app.patch(`/api/${path}/:id`, requireAuth(), requireRole(...writeRoles), async (c) => {
     try {
       const id = c.req.param('id'); let body = await c.req.json(); if (before) body = before(body);
+      { const d = await writeGuard(c, id); if (d) return d; }
       for (const bc of boolCols) if (body[bc] !== undefined) body[bc] = b(body[bc]);
       await update(c.env.DB, table, id, body);
       return c.json(bools(await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [id]), boolCols));
-    } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+    } catch (e) { return errJson(c, e); }
   });
-  app.delete(`/api/${path}/:id`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => { await del(c.env.DB, table, c.req.param('id')); return c.body(null, 204); });
+  app.delete(`/api/${path}/:id`, requireAuth(), requireRole(...writeRoles), async (c) => {
+    { const d = await writeGuard(c, c.req.param('id')); if (d) return d; }
+    await del(c.env.DB, table, c.req.param('id')); return c.body(null, 204);
+  });
 }
-crud('countries', 'Country', { order: 'name', boolCols: ['active'] });
+crud('countries', 'Country', { order: 'name', boolCols: ['active'], writeRoles: ['admin'] });
 
 // ── Residence removal (requirements §10.1/§10.2) ────────────────────────────
 // The Residence concept is fully removed from the platform. The legacy
@@ -1210,7 +1275,7 @@ app.post('/api/classes', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async 
     const curDone = await writeLinks(c.env, id, body.schoolId);
     if (!curDone && body.curriculumId) await syncCourseCurriculum(c.env, id, body.schoolId, null, body.curriculumId);
     return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']), 201);
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
 app.patch('/api/classes/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const deny = await denyWrite(c, { schoolId: await schoolOf(c.env, 'class', c.req.param('id')) }); if (deny) return deny; const nb = await c.req.raw.clone().json().catch(() => ({})); if (nb.schoolId) { const d2 = await denyWrite(c, { schoolId: nb.schoolId }); if (d2) return d2; } }
@@ -1230,9 +1295,9 @@ app.patch('/api/classes/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), a
     const curDone = await writeLinks(c.env, id, existing.schoolId);
     if (!curDone && body.curriculumId !== undefined) await syncCourseCurriculum(c.env, id, existing.schoolId, existing.curriculumId || null, body.curriculumId || null);
     return c.json(bools(await one(c.env.DB, 'SELECT * FROM ClassLevel WHERE id = ?', [id]), ['active']));
-  } catch (e) { return c.json({ error: e.message }, e.status || 500); }
+  } catch (e) { return errJson(c, e); }
 });
-crud('classes', 'ClassLevel', { order: 'order', boolCols: ['active'] });
+crud('classes', 'ClassLevel', { order: 'order', boolCols: ['active'], scoped: true });
 
 // ── Eligible timetable teachers for a school (attendance spec) ──
 // Who may be the teacher of a timetable period at this school:
@@ -1312,8 +1377,8 @@ app.delete('/api/classes/:id/teachers/:teacherId', requireAuth(), requireRole(..
   await run(c.env.DB, 'DELETE FROM ClassTeacher WHERE classId = ? AND teacherId = ?', [c.req.param('id'), c.req.param('teacherId')]);
   return c.body(null, 204);
 });
-crud('medical-team', 'MedicalTeamMember', { order: 'fullName', boolCols: ['available'], searchCols: ['fullName', 'specialty'] });
-crud('misc', 'MiscEntry', { order: 'category' });
+crud('medical-team', 'MedicalTeamMember', { order: 'fullName', boolCols: ['available'], searchCols: ['fullName', 'specialty'], readRoles: ['admin', 'content_editor', 'team_member', 'resident', 'priest'] });
+crud('misc', 'MiscEntry', { order: 'category', writeRoles: ['admin'] });
 
 // ───────────────────────── Log types ─────────────────────────
 app.get('/api/log-types', async (c) => { c.header('Cache-Control', 'private, max-age=60'); return c.json(await all(c.env.DB, 'SELECT * FROM LogType')); });
@@ -1659,6 +1724,8 @@ app.patch('/api/form-fields/:id', requireAuth(), requireRole(...CAN_MANAGE_FORM)
 app.delete('/api/form-fields/:id', requireAuth(), requireRole(...CAN_MANAGE_FORM), async (c) => { await del(c.env.DB, 'FormField', c.req.param('id')); return c.body(null, 204); });
 
 app.post('/api/applications', async (c) => {
+  // Public form: 10 submissions per IP per hour (security audit).
+  if (!(await hit(c.env, `apply-ip:${clientIp(c)}`, 10, 3600))) return c.json(TOO_MANY, 429);
   const { values } = await c.req.json(); const id = uuid();
   await insert(c.env.DB, 'Application', { id, values: JSON.stringify(values || {}), submittedAt: nowIso() });
   return c.json({ id, message: 'Application submitted successfully!' }, 201);

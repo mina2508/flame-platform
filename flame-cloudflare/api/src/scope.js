@@ -136,3 +136,94 @@ export async function schoolOf(env, kind, id) {
   const r = await one(env.DB, q, [id]);
   return r?.s || null;
 }
+
+// ── List scoping for personal data (security audit 2026-12-12) ──
+// Roles that may see phone numbers / emails of people and parents.
+export const CONTACT_ROLES = ['admin', 'content_editor', 'team_member', 'resident', 'priest'];
+export const canSeeContacts = (user) => rolesOf(user).some((r) => CONTACT_ROLES.includes(r));
+
+const ph = (n) => Array.from({ length: n }, () => '?').join(',');
+
+// Classes a person teaches: subject, course or homeroom.
+async function taughtClasses(env, personId) {
+  if (!personId) return [];
+  const rows = await all(env.DB,
+    `SELECT cs.classId AS id FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId WHERE cst.teacherId = ?1
+     UNION SELECT classId FROM ClassTeacher WHERE teacherId = ?1
+     UNION SELECT id FROM ClassLevel WHERE teacherId = ?1`, [personId]);
+  return rows.map((r) => r.id).filter(Boolean);
+}
+async function personIdOfUser(env, user) {
+  return (await one(env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]))?.personId || null;
+}
+
+// Which students a user may list:
+//   admin / content editor → all; resident, priest, team member → their
+//   countries' schools; principal → their school(s); teacher → the classes they
+//   teach; viewer (or nothing else) → none. Roles add up.
+// Returns { all:true } | { none:true } | { sql, params } for a Student `s` /
+// ClassLevel `cl` join.
+export async function studentListScope(env, user) {
+  const roles = rolesOf(user);
+  if (roles.some((r) => ['admin', 'content_editor'].includes(r))) return { all: true };
+  const schoolLevel = roles.some((r) => ['resident', 'priest', 'team_member', 'principal'].includes(r));
+  const teacher = roles.includes('teacher');
+  if (!schoolLevel && !teacher) return { none: true };
+  const parts = []; const params = [];
+  if (schoolLevel) {
+    const sc = await resolveScope(env, { ...user, roles: roles.filter((r) => r !== 'viewer') });
+    if (sc.all) return { all: true };
+    const ids = [...(sc.schoolIds || [])];
+    if (ids.length) { parts.push(`cl.schoolId IN (${ph(ids.length)})`); params.push(...ids); }
+  }
+  if (teacher) {
+    const cls = await taughtClasses(env, await personIdOfUser(env, user));
+    if (cls.length) { parts.push(`s.classId IN (${ph(cls.length)})`); params.push(...cls); }
+  }
+  if (!parts.length) return { none: true };
+  return { sql: `(${parts.join(' OR ')})`, params };
+}
+
+// Which people (staff records) a user may list:
+//   admin / content editor → all; resident, priest, team member → people of
+//   their countries (school, priest country, extra countries) and schools;
+//   principal / teacher → people at their school(s) plus the priests and
+//   residents of those schools' countries; always themselves.
+// Returns { all:true } | { none:true } | { sql, params } for the Person table.
+export async function peopleListScope(env, user) {
+  const roles = rolesOf(user);
+  if (roles.some((r) => ['admin', 'content_editor'].includes(r))) return { all: true };
+  const countryLevel = roles.some((r) => ['resident', 'priest', 'team_member'].includes(r));
+  const schoolLevel = roles.some((r) => ['principal', 'teacher'].includes(r));
+  if (!countryLevel && !schoolLevel) return { none: true };
+  const sc = await resolveScope(env, { ...user, roles: roles.filter((r) => r !== 'viewer') });
+  if (sc.all) return { all: true };
+  const schools = [...(sc.schoolIds || [])];
+  const countries = countryLevel ? [...(sc.countryIds || [])] : [];
+  const leaderCountries = schools.length
+    ? (await all(env.DB, `SELECT DISTINCT countryId FROM School WHERE id IN (${ph(schools.length)}) AND countryId IS NOT NULL`, schools)).map((r) => r.countryId)
+    : [];
+  const parts = []; const params = [];
+  if (schools.length) {
+    parts.push(`schoolId IN (${ph(schools.length)})`); params.push(...schools);
+    parts.push(`id IN (SELECT personId FROM PersonSchool WHERE schoolId IN (${ph(schools.length)}))`); params.push(...schools);
+    parts.push(`id IN (SELECT cst.teacherId FROM ClassSubjectTeacher cst JOIN ClassSubject cs ON cs.id = cst.classSubjectId JOIN ClassLevel cl ON cl.id = cs.classId WHERE cl.schoolId IN (${ph(schools.length)}))`); params.push(...schools);
+  }
+  if (countries.length) {
+    parts.push(`priestCountryId IN (${ph(countries.length)})`); params.push(...countries);
+    parts.push(`id IN (SELECT personId FROM PersonCountry WHERE countryId IN (${ph(countries.length)}))`); params.push(...countries);
+  }
+  if (leaderCountries.length) {
+    parts.push(`((position IN ('Priest','Resident') OR isPriest = 1) AND priestCountryId IN (${ph(leaderCountries.length)}))`); params.push(...leaderCountries);
+  }
+  const me = await personIdOfUser(env, user);
+  if (me) { parts.push('id = ?'); params.push(me); }
+  if (!parts.length) return { none: true };
+  return { sql: `(${parts.join(' OR ')})`, params };
+}
+
+// Which schools a user may see classes of ({ all } or a Set).
+export async function classListScope(env, user) {
+  const sc = await resolveScope(env, user);
+  return sc.all ? { all: true } : { schoolIds: sc.schoolIds || new Set() };
+}

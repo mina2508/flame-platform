@@ -21,7 +21,7 @@ export default function ResetPassword() {
   async function submit(e) {
     e.preventDefault(); setError('');
     if (!token) return setError('This reset link is missing its token. Please use the link from your email again.');
-    if (newPass.length < 6) return setError('Password must be at least 6 characters');
+    if (newPass.length < 8) return setError('Password must be at least 8 characters');
     if (newPass !== newPass2) return setError('Passwords do not match');
     setBusy(true);
     try {

@@ -34,6 +34,8 @@ export function AuthProvider({ children }) {
   // First-login / self-service password change.
   async function changePassword(currentPassword, newPassword) {
     const { data } = await api.post('/auth/change-password', { currentPassword, newPassword });
+    // The server ends older sessions on a password change and returns a fresh token.
+    if (data?.token) localStorage.setItem('flame_token', data.token);
     // After a successful change the user is no longer forced to change it.
     setUser((u) => (u ? { ...u, mustChangePassword: false } : (pending ? { ...pending, mustChangePassword: false } : u)));
     setPending(null);

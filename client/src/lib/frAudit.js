@@ -1,6 +1,9 @@
 // Auto-generated French dictionary (batch 3) — covers strings added/found in the full-app audit.
 // Keys with {} are patterns: each {} captures dynamic text and is re-inserted, in order, at the {} of the French value.
 export const FR_AUDIT = {
+  'Password must be at least 8 characters': 'Le mot de passe doit comporter au moins 8 caractères',
+  'Session ended — please sign in again': 'Session terminée — veuillez vous reconnecter',
+  'Too many attempts — please wait a few minutes and try again.': 'Trop de tentatives — patientez quelques minutes puis réessayez.',
   'No schools in this country': 'Aucune école dans ce pays',
   "Which country?": "Quel pays ?",
   "Which school?": "Quelle école ?",
@@ -1397,4 +1400,5 @@ export const FR_AUDIT_PATTERNS = [
   ["SMS to {}", "SMS à {}"],
   ["To {}. Edit the message if you like — it opens in WhatsApp, and is only sent when you press send there.", "À {}. Modifiez le message si besoin — il s'ouvre dans WhatsApp et n'est envoyé que lorsque vous appuyez sur Envoyer."],
   ["To {}. Edit the message if you like — it opens in your messages app, and is only sent when you press send there.", "À {}. Modifiez le message si besoin — il s'ouvre dans vos messages et n'est envoyé que lorsque vous appuyez sur Envoyer."],
+  ["New password must be at least {} characters", "Le nouveau mot de passe doit comporter au moins {} caractères"],
 ];
