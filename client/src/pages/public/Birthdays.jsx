@@ -89,7 +89,7 @@ export default function Birthdays() {
   useEffect(() => {
     let active = true;
     setLoading(true);
-    api.get('/birthdays', { params: { month } })
+    api.get('/birthdays', { params: { month }, latest: 'birthdays' })
       .then((r) => { if (active) setItems(r.data); })
       .catch(() => { if (active) setItems([]); })
       .finally(() => { if (active) setLoading(false); });

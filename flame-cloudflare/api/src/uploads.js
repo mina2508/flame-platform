@@ -45,7 +45,7 @@ async function fetchToR2(env, url) {
   if (!url || typeof url !== 'string') return null;
   if (url.startsWith('/uploads/')) return url; // already migrated
   try {
-    const res = await fetch(url, { redirect: 'follow' });
+    const res = await fetch(url, { redirect: 'follow', signal: AbortSignal.timeout(15000) });
     if (!res.ok) return null;
     const ct = res.headers.get('content-type') || 'image/jpeg';
     if (!ct.startsWith('image/')) return null;

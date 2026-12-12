@@ -132,6 +132,19 @@ export function txn(db) {
   const stmts = [];
   return {
     run(sql, params = []) { stmts.push(db.prepare(sql).bind(...params)); return this; },
+    // Same column whitelist as insert()/update(), queued into the batch.
+    async insert(table, rawData) {
+      const data = await onlyColumns(db, table, rawData);
+      const cols = Object.keys(data);
+      if (!cols.length) throw new Error('No valid columns to insert');
+      stmts.push(db.prepare(`INSERT INTO ${table} (${cols.map(q).join(', ')}) VALUES (${cols.map(() => '?').join(', ')})`).bind(...cols.map((c) => data[c])));
+      return data;
+    },
+    async update(table, id, rawData) {
+      const data = await onlyColumns(db, table, rawData, { allowId: false });
+      const cols = Object.keys(data);
+      if (cols.length) stmts.push(db.prepare(`UPDATE ${table} SET ${cols.map((c) => `${q(c)} = ?`).join(', ')} WHERE id = ?`).bind(...cols.map((c) => data[c]), id));
+    },
     get size() { return stmts.length; },
     async commit() { if (stmts.length) await db.batch(stmts); },
   };

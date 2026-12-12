@@ -6,7 +6,7 @@
 // (FormAnswer) and optional photos (FormPhoto). Checklist questions and option
 // lists live in admin-editable tables (FormQuestion, ValueOption).
 // ─────────────────────────────────────────────────────────────────────────
-import { all, one, run, insert, update, del, uuid, nowIso } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso, txn } from './db.js';
 import { requireAuth, requireRole } from './auth.js';
 import {
   FORM_SUBMITTERS, TEACHER_FLAG_FORMS, FORM_EDITORS, CAN_MANAGE_LISTS,
@@ -252,20 +252,24 @@ export function registerForms(app) {
     }
 
     // Morning assembly: first submission wins. If one exists, return it read-only.
-    if (formType === 'morning_assembly') {
+    // (A unique index uq_fs_assembly_day also enforces this for two submissions
+    // arriving at the same moment — the loser gets the same 409 below.)
+    const alreadyLogged = async () => {
       const existing = await existingAssembly(c.env.DB, body.schoolId, body.sessionDate);
-      if (existing) {
-        const who = existing.loggedById ? await one(c.env.DB, 'SELECT name FROM User WHERE id = ?', [existing.loggedById]) : null;
-        return c.json({
-          error: 'already_logged',
-          message: `Already logged by ${who?.name || 'someone'} at ${String(existing.createdAt).slice(11, 16)}`,
-          submission: await hydrate(c.env.DB, existing, rolesOf(user)),
-        }, 409);
-      }
-    }
+      if (!existing) return null;
+      const who = existing.loggedById ? await one(c.env.DB, 'SELECT name FROM User WHERE id = ?', [existing.loggedById]) : null;
+      return c.json({
+        error: 'already_logged',
+        message: `Already logged by ${who?.name || 'someone'} at ${String(existing.createdAt).slice(11, 16)}`,
+        submission: await hydrate(c.env.DB, existing, rolesOf(user)),
+      }, 409);
+    };
+    if (formType === 'morning_assembly') { const r409 = await alreadyLogged(); if (r409) return r409; }
 
     const id = uuid();
-    await insert(c.env.DB, 'FormSubmission', {
+    // Submission + answers + photos in ONE batch (all-or-nothing).
+    const t = txn(c.env.DB);
+    await t.insert('FormSubmission', {
       id, formType, schoolId: body.schoolId,
       classId: body.classId || null,
       teacherId: body.teacherId || null,
@@ -283,23 +287,28 @@ export function registerForms(app) {
     // Checklist answers (Yes/No per question) for checklist forms.
     if (Array.isArray(body.answers)) {
       for (const a of body.answers) {
-        await insert(c.env.DB, 'FormAnswer', {
-          id: uuid(), submissionId: id, questionId: a.questionId || '',
-          questionLabel: a.questionLabel || null, answer: String(a.answer ?? ''), createdAt: nowIso(),
-        });
+        t.run('INSERT INTO FormAnswer (id, submissionId, questionId, questionLabel, answer, createdAt) VALUES (?, ?, ?, ?, ?, ?)',
+          [uuid(), id, a.questionId || '', a.questionLabel || null, String(a.answer ?? ''), nowIso()]);
       }
     }
     // Photos (R2 keys already uploaded via /api/uploads or the photo route).
     if (Array.isArray(body.photoUrls)) {
       for (const url of body.photoUrls) {
-        if (url) await insert(c.env.DB, 'FormPhoto', { id: uuid(), submissionId: id, fileUrl: url, createdAt: nowIso() });
+        if (url) t.run('INSERT INTO FormPhoto (id, submissionId, fileUrl, createdAt) VALUES (?, ?, ?, ?)', [uuid(), id, url, nowIso()]);
       }
+    }
+    try { await t.commit(); } catch (e) {
+      if (formType === 'morning_assembly' && /UNIQUE/i.test(String(e?.message))) { const r409 = await alreadyLogged(); if (r409) return r409; }
+      throw e;
     }
 
     // Requirements §11: Activity / Values / Formation create a news DRAFT
-    // (AI-written, template fallback). Never auto-published. Non-blocking.
+    // (AI-written, template fallback). Never auto-published. Runs AFTER the
+    // response (waitUntil) so a slow AI call never delays saving the form.
     if (['activity', 'values', 'formation'].includes(formType)) {
-      try { const { createNewsDraftFromSubmission } = await import('./ai.js'); await createNewsDraftFromSubmission(c.env, id); } catch {}
+      const job = import('./ai.js').then(({ createNewsDraftFromSubmission }) => createNewsDraftFromSubmission(c.env, id))
+        .catch((e) => console.error(JSON.stringify({ msg: 'news draft failed', submissionId: id, error: String(e?.message || e) })));
+      try { c.executionCtx.waitUntil(job); } catch { await job; }
     }
 
     const r = await one(c.env.DB, 'SELECT * FROM FormSubmission WHERE id = ?', [id]);
@@ -325,15 +334,17 @@ export function registerForms(app) {
     }
     if (body.numAttended !== undefined) data.numAttended = body.numAttended === '' || body.numAttended == null ? null : Number(body.numAttended);
     if (body.sessionDate !== undefined) data.sessionDate = dt(body.sessionDate);
-    if (Object.keys(data).length) await update(c.env.DB, 'FormSubmission', id, data);
+    const t = txn(c.env.DB);
+    if (Object.keys(data).length) await t.update('FormSubmission', id, data);
     if (Array.isArray(body.answers)) {
-      await run(c.env.DB, 'DELETE FROM FormAnswer WHERE submissionId = ?', [id]);
-      for (const a of body.answers) await insert(c.env.DB, 'FormAnswer', { id: uuid(), submissionId: id, questionId: a.questionId || '', questionLabel: a.questionLabel || null, answer: String(a.answer ?? ''), createdAt: nowIso() });
+      t.run('DELETE FROM FormAnswer WHERE submissionId = ?', [id]);
+      for (const a of body.answers) t.run('INSERT INTO FormAnswer (id, submissionId, questionId, questionLabel, answer, createdAt) VALUES (?, ?, ?, ?, ?, ?)', [uuid(), id, a.questionId || '', a.questionLabel || null, String(a.answer ?? ''), nowIso()]);
     }
     if (Array.isArray(body.photoUrls)) {
-      await run(c.env.DB, 'DELETE FROM FormPhoto WHERE submissionId = ?', [id]);
-      for (const url of body.photoUrls) if (url) await insert(c.env.DB, 'FormPhoto', { id: uuid(), submissionId: id, fileUrl: url, createdAt: nowIso() });
+      t.run('DELETE FROM FormPhoto WHERE submissionId = ?', [id]);
+      for (const url of body.photoUrls) if (url) t.run('INSERT INTO FormPhoto (id, submissionId, fileUrl, createdAt) VALUES (?, ?, ?, ?)', [uuid(), id, url, nowIso()]);
     }
+    await t.commit();
     const out = await one(c.env.DB, 'SELECT * FROM FormSubmission WHERE id = ?', [id]);
     return c.json(await hydrate(c.env.DB, out, roles));
   });
@@ -349,9 +360,7 @@ export function registerForms(app) {
         !roles.some((x) => ['resident', 'priest', 'team_member'].includes(x)) && r.loggedById !== user.id) {
       return c.json({ error: 'You can only remove your own submissions' }, 403);
     }
-    await run(c.env.DB, 'DELETE FROM FormAnswer WHERE submissionId = ?', [id]);
-    await run(c.env.DB, 'DELETE FROM FormPhoto WHERE submissionId = ?', [id]);
-    await del(c.env.DB, 'FormSubmission', id);
+    await txn(c.env.DB).run('DELETE FROM FormAnswer WHERE submissionId = ?', [id]).run('DELETE FROM FormPhoto WHERE submissionId = ?', [id]).run('DELETE FROM FormSubmission WHERE id = ?', [id]).commit();
     return c.body(null, 204);
   });
 }

@@ -1,6 +1,7 @@
 import { createContext, useContext, useState, useEffect } from 'react';
 import { api } from '../api/client.js';
 import { applyDefaultLanguage } from './i18n.jsx';
+import { toast } from '../components/Notify.jsx';
 
 const AuthContext = createContext(null);
 
@@ -16,8 +17,27 @@ export function AuthProvider({ children }) {
     if (!token) { setLoading(false); return; }
     api.get('/auth/me')
       .then((r) => { if (r.data?.mustChangePassword) setPending(r.data); else setUser(r.data); if (r.data?.defaultLanguage) applyDefaultLanguage(r.data.defaultLanguage); })
-      .catch(() => localStorage.removeItem('flame_token'))
+      // Only a real "not signed in" (401) drops the token. A network blip or a
+      // server error used to sign people out (e.g. opening the app offline).
+      .catch((e) => {
+        if (e?.response?.status === 401) { localStorage.removeItem('flame_token'); return; }
+        // (after the sign-in screen, which hosts the toasts, has mounted)
+        setTimeout(() => toast.error('Could not reach the server — reload the page to try again.'), 400);
+      })
       .finally(() => setLoading(false));
+  }, []);
+
+  // Session ended while using the app (password changed elsewhere, account
+  // disabled, token expired): sign out once with a clear message.
+  useEffect(() => {
+    const h = (e) => {
+      if (!localStorage.getItem('flame_token')) return;
+      localStorage.removeItem('flame_token');
+      setUser(null); setPending(null);
+      toast.error(e.detail?.message && /session|sign in|account/i.test(e.detail.message) ? e.detail.message : 'Your session has ended — please sign in again.');
+    };
+    window.addEventListener('flame-session-ended', h);
+    return () => window.removeEventListener('flame-session-ended', h);
   }, []);
 
   // login accepts a username OR an email (server matches either).

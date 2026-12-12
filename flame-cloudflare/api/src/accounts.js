@@ -1,8 +1,8 @@
 // Login, accounts, user management with 7-role scope (requirements §4).
 import { hashPassword, verifyPassword } from './pw.js';
-import { all, one, run, insert, update, del, uuid, nowIso, b } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso, b, txn } from './db.js';
 import { signJwt, requireAuth, requireRole } from './auth.js';
-import { hit, clear, clientIp, TOO_MANY } from './ratelimit.js';
+import { hit, clear, clientIp, TOO_MANY, tooMany } from './ratelimit.js';
 import { errJson } from './errors.js';
 import { CAN_MANAGE_USERS } from './permissions.js';
 import { resolveScope } from './scope.js';
@@ -100,7 +100,7 @@ export function registerAccounts(app) {
     if (typeof login !== 'string' || !login || login.length > 200) return c.json({ error: 'Invalid credentials' }, 401);
     // Rate limits: 30 attempts per IP and 10 per account per 15 minutes.
     const loginKey = `login:${login.trim().toLowerCase()}`;
-    if (!(await hit(c.env, `ip:${clientIp(c)}`, 30, 900)) || !(await hit(c.env, loginKey, 10, 900))) return c.json(TOO_MANY, 429);
+    if (!(await hit(c.env, `ip:${clientIp(c)}`, 30, 900)) || !(await hit(c.env, loginKey, 10, 900))) return tooMany(c, 900);
     const password = body.password;
     const user = await userByLogin(c.env, login);
     if (!user) return c.json({ error: 'Invalid credentials' }, 401);
@@ -143,7 +143,7 @@ export function registerAccounts(app) {
   app.post('/api/auth/forgot', async (c) => {
     const { login } = await c.req.json();
     // 5 reset requests per IP and 3 per account per hour.
-    if (!(await hit(c.env, `forgot-ip:${clientIp(c)}`, 5, 3600)) || !(await hit(c.env, `forgot:${String(login || '').trim().toLowerCase()}`, 3, 3600))) return c.json(TOO_MANY, 429);
+    if (!(await hit(c.env, `forgot-ip:${clientIp(c)}`, 5, 3600)) || !(await hit(c.env, `forgot:${String(login || '').trim().toLowerCase()}`, 3, 3600))) return tooMany(c, 3600);
     const u = await userByLogin(c.env, login);
     // Always return ok (don't reveal whether the account exists).
     if (u && u.email && !u.email.endsWith('@flame.local')) {
@@ -162,7 +162,7 @@ export function registerAccounts(app) {
   // ── Reset with token ──
   app.post('/api/auth/reset', async (c) => {
     const { token, newPassword } = await c.req.json();
-    if (!(await hit(c.env, `reset-ip:${clientIp(c)}`, 10, 3600))) return c.json(TOO_MANY, 429);
+    if (!(await hit(c.env, `reset-ip:${clientIp(c)}`, 10, 3600))) return tooMany(c, 3600);
     if (!token) return c.json({ error: 'Invalid or expired token' }, 400);
     const pr = await one(c.env.DB, 'SELECT * FROM PasswordReset WHERE token = ? AND used = 0', [await sha256Hex(token)]);
     if (!pr || new Date(String(pr.expiresAt).replace(' ', 'T') + 'Z') < new Date()) return c.json({ error: 'Invalid or expired token' }, 400);
@@ -224,6 +224,10 @@ export function registerAccounts(app) {
     const body = await c.req.json();
     const { name, email, username, phone, roles = ['viewer'], password, schoolIds = [], countryIds = [], sendWelcomeEmail = false } = body;
     let { personId = null, person = null } = body;
+    // The new person (if any), the account and its scope rows are written in
+    // ONE batch at the end, so a failure (e.g. a duplicate email from a
+    // concurrent request) can't leave an orphan person without an account.
+    const t = txn(c.env.DB);
 
     // Duplicate checks: username on User; email on BOTH User and Person.
     if (username && await one(c.env.DB, 'SELECT id FROM User WHERE lower(username) = ?', [norm(username)])) return c.json({ error: 'Username already in use' }, 409);
@@ -271,14 +275,13 @@ export function registerAccounts(app) {
         const ph = await validatePhoneForPerson(c.env, pbody, pbody.contact);
         if (!ph.ok) return c.json({ error: ph.error }, 400);
         if (ph.value !== undefined) pbody.contact = ph.value;
-        try { await insert(c.env.DB, 'Person', pbody); }
-        catch (e) { return errJson(c, e); }
+        await t.insert('Person', pbody);
         // Teacher form flags (requirements §4.7), if provided with the new person.
         if (pos === 'Teacher' && Array.isArray(person.teacherFlags)) {
           const valid = ['morning_assembly', 'values', 'activities'];
           for (const fl of person.teacherFlags.filter((x) => valid.includes(x))) {
             // TeacherFlag has a composite PK (personId, flag) — no `id` column.
-            await run(c.env.DB, 'INSERT OR IGNORE INTO TeacherFlag (personId, flag) VALUES (?, ?)', [pid, fl]);
+            t.run('INSERT OR IGNORE INTO TeacherFlag (personId, flag) VALUES (?, ?)', [pid, fl]);
           }
         }
         linkedPerson = pbody; personId = pid;
@@ -300,8 +303,8 @@ export function registerAccounts(app) {
     const id = uuid();
     const tmp = password || tempPassword();
     const tmpHash = await hashPassword(tmp);
-    try {
-      await insert(c.env.DB, 'User', {
+    {
+      await t.insert('User', {
         id, name: name || linkedPerson?.fullName || '',
         // email column is NOT NULL UNIQUE in the original schema; username-only
         // users get a synthetic unique placeholder so the constraint is satisfied.
@@ -311,7 +314,7 @@ export function registerAccounts(app) {
         personId: personId || null,
         active: 1, mustChangePassword: password ? 0 : 1, createdAt: nowIso(),
       });
-    } catch (e) { return errJson(c, e); }
+    }
 
     // Scope: for a person-linked role (teacher/priest/resident/principal/team
     // member) the account's scope is DERIVED from the person's own school /
@@ -332,8 +335,9 @@ export function registerAccounts(app) {
       }
       if (countryId) derivedCountryIds.add(countryId);
     }
-    for (const sid of derivedSchoolIds) await run(c.env.DB, 'INSERT OR IGNORE INTO UserSchool (userId, schoolId) VALUES (?, ?)', [id, sid]);
-    for (const cid of derivedCountryIds) await run(c.env.DB, 'INSERT OR IGNORE INTO UserCountry (userId, countryId) VALUES (?, ?)', [id, cid]);
+    for (const sid of derivedSchoolIds) t.run('INSERT OR IGNORE INTO UserSchool (userId, schoolId) VALUES (?, ?)', [id, sid]);
+    for (const cid of derivedCountryIds) t.run('INSERT OR IGNORE INTO UserCountry (userId, countryId) VALUES (?, ?)', [id, cid]);
+    try { await t.commit(); } catch (e) { return errJson(c, e); }
 
     // Requirements §4.3: optionally email the temp password (admin's choice via
     // the "Send welcome email" checkbox). Falls back to showing it on screen.
@@ -383,16 +387,19 @@ export function registerAccounts(app) {
     if (body.subscriptionsBlocked !== undefined) data.subscriptionsBlocked = b(body.subscriptionsBlocked);
     // role-based-views Req 9.5: admin sets/clears the Coordinator flag (team-member attendance).
     if (body.coordinator !== undefined) data.coordinator = b(body.coordinator);
-    if (body.password) { data.passwordHash = await hashPassword(body.password); data.mustChangePassword = 0; }
-    if (Object.keys(data).length) await update(c.env.DB, 'User', id, data);
+    if (body.password) { data.passwordHash = await hashPassword(body.password); data.mustChangePassword = 0; data.passwordChangedAt = nowIso(); }
+    // One batch: the account and its schools/countries change together.
+    const t = txn(c.env.DB);
+    if (Object.keys(data).length) await t.update('User', id, data);
     if (Array.isArray(body.schoolIds)) {
-      await run(c.env.DB, 'DELETE FROM UserSchool WHERE userId = ?', [id]);
-      for (const sid of body.schoolIds) await run(c.env.DB, 'INSERT OR IGNORE INTO UserSchool (userId, schoolId) VALUES (?, ?)', [id, sid]);
+      t.run('DELETE FROM UserSchool WHERE userId = ?', [id]);
+      for (const sid of body.schoolIds) t.run('INSERT OR IGNORE INTO UserSchool (userId, schoolId) VALUES (?, ?)', [id, sid]);
     }
     if (Array.isArray(body.countryIds)) {
-      await run(c.env.DB, 'DELETE FROM UserCountry WHERE userId = ?', [id]);
-      for (const cid of body.countryIds) await run(c.env.DB, 'INSERT OR IGNORE INTO UserCountry (userId, countryId) VALUES (?, ?)', [id, cid]);
+      t.run('DELETE FROM UserCountry WHERE userId = ?', [id]);
+      for (const cid of body.countryIds) t.run('INSERT OR IGNORE INTO UserCountry (userId, countryId) VALUES (?, ?)', [id, cid]);
     }
+    await t.commit();
     const u = await one(c.env.DB, 'SELECT * FROM User WHERE id = ?', [id]);
     return c.json({ id: u.id, name: u.name, email: u.email, username: u.username, roles: toArr(u.role), active: u.active !== 0, emailVerified: !!u.emailVerified, subscriptionsBlocked: !!u.subscriptionsBlocked, coordinator: !!u.coordinator });
   });
@@ -408,9 +415,7 @@ export function registerAccounts(app) {
 
   app.delete('/api/users/:id', requireAuth(), requireRole(...CAN_MANAGE_USERS), async (c) => {
     const id = c.req.param('id');
-    await run(c.env.DB, 'DELETE FROM UserSchool WHERE userId = ?', [id]);
-    await run(c.env.DB, 'DELETE FROM UserCountry WHERE userId = ?', [id]);
-    await del(c.env.DB, 'User', id);
+    await txn(c.env.DB).run('DELETE FROM UserSchool WHERE userId = ?', [id]).run('DELETE FROM UserCountry WHERE userId = ?', [id]).run('DELETE FROM User WHERE id = ?', [id]).commit();
     return c.body(null, 204);
   });
 

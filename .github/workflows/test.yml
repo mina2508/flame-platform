@@ -19,9 +19,15 @@ jobs:
       - name: API syntax check
         working-directory: flame-cloudflare/api
         run: for f in src/*.js; do node --check "$f"; done
-      - name: API permission tests (in-memory SQLite with the schema baseline)
+      - name: Install API packages (hono, bcryptjs) for the end-to-end app tests
+        working-directory: flame-cloudflare/api
+        run: npm install --omit=dev --no-audit --no-fund
+      - name: API tests (real Worker app + in-memory SQLite with the schema and migrations)
         working-directory: flame-cloudflare/api
         run: node --test test/*.test.js
-      - name: Client logic tests
+      - name: Install client packages (axios) for the request-layer tests
         working-directory: client
-        run: node --test src/lib/clientProps.pbt.test.js
+        run: npm ci --no-audit --no-fund
+      - name: Client tests (logic + request layer against a real local HTTP server)
+        working-directory: client
+        run: node --test src/lib/clientProps.pbt.test.js src/api/client.test.js

@@ -25,3 +25,10 @@ export async function clear(env, key) {
 
 export const clientIp = (c) => c.req.header('cf-connecting-ip') || c.req.header('x-forwarded-for')?.split(',')[0]?.trim() || 'unknown';
 export const TOO_MANY = { error: 'Too many attempts — please wait a few minutes and try again.' };
+
+// 429 with a Retry-After header (seconds). `windowSec` is the limiter window,
+// an upper bound on how long the caller has to wait.
+export function tooMany(c, windowSec) {
+  c.header('Retry-After', String(windowSec));
+  return c.json(TOO_MANY, 429);
+}

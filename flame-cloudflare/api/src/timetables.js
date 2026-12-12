@@ -8,7 +8,7 @@
 // Scope-checked: you may only manage/read timetables for schools in your scope.
 // Upload is open to the same roles that may edit content within their schools.
 // ─────────────────────────────────────────────────────────────────────────
-import { all, one, run, insert, del, uuid, nowIso } from './db.js';
+import { all, one, run, insert, del, uuid, nowIso, txn } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf } from './scope.js';
 import { CAN_EDIT_CONTENT, CAN_FILL_VISITATION } from './permissions.js';
@@ -222,6 +222,10 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
   let saved = 0, updated = 0;
   const byClass = new Map();
   const touched = [];
+  // Every write below is queued and committed as ONE batch at the end, so a
+  // failure part-way (or a timeout) can't leave a half-saved timetable.
+  const t = txn(env.DB);
+  const pendingSlot = new Map(); // slot key -> row id created earlier in this batch
 
   async function timetableForClass(classId) {
     if (byClass.has(classId)) return byClass.get(classId);
@@ -232,8 +236,7 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
     if (!tt) {
       const prev = await one(env.DB, 'SELECT MAX(version) AS v FROM Timetable WHERE schoolId = ? AND classId = ?', [schoolId, classId]);
       const id = uuid();
-      await insert(env.DB, 'Timetable', { id, schoolId, classId, schoolYearId: schoolYearId || null, version: (prev?.v || 0) + 1, active: 1, kind: kind || null, semesterId: semesterId || null, createdAt: now });
-      tt = await one(env.DB, 'SELECT * FROM Timetable WHERE id = ?', [id]);
+      tt = await t.insert('Timetable', { id, schoolId, classId, schoolYearId: schoolYearId || null, version: (prev?.v || 0) + 1, active: 1, kind: kind || null, semesterId: semesterId || null, createdAt: now });
     }
     byClass.set(classId, tt);
     return tt;
@@ -271,6 +274,15 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
 
   for (const r of placed) {
     const tt = await timetableForClass(r.classId);
+    // A second row for a slot already written in this batch updates that row.
+    const slotKey = r.period == null ? null : `${tt.id}|${r.day}|${r.period}|${kind === 'education_center' ? (r.teacherId || '') : ''}`;
+    if (slotKey && pendingSlot.has(slotKey)) {
+      const pid = pendingSlot.get(slotKey);
+      t.run('UPDATE TimetableRow SET className = ?, subject = ?, teacherId = ?, teacherName = ?, startTime = ?, endTime = ?, addedAt = ? WHERE id = ?',
+        [r.className, r.subject, r.teacherId || null, r.teacherName || null, r.startTime || null, r.endTime || null, now, pid]);
+      updated++; touched.push({ id: pid, classId: r.classId });
+      continue;
+    }
     // Schools: one lesson per (day, period). Centers: one per (day, period,
     // teacher), so a second teacher at the same time adds a parallel session.
     const existing = (r.period == null) ? null
@@ -278,24 +290,27 @@ async function upsertRows(env, schoolId, schoolYearId, rows, { confirm = false, 
         ? await one(env.DB, 'SELECT * FROM TimetableRow WHERE timetableId = ? AND day = ? AND period = ? AND (teacherId = ? OR teacherId IS NULL) ORDER BY teacherId IS NULL ASC LIMIT 1', [tt.id, r.day, r.period, r.teacherId])
         : await one(env.DB, 'SELECT * FROM TimetableRow WHERE timetableId = ? AND day = ? AND period = ?', [tt.id, r.day, r.period]);
     if (existing) {
-      await archiveRow(env, { ...existing, schoolId }, 'overwrite', userId);
-      await run(env.DB,
+      await archiveRow(env, { ...existing, schoolId }, 'overwrite', userId, t);
+      t.run(
         'UPDATE TimetableRow SET className = ?, subject = ?, teacherId = ?, teacherName = ?, startTime = ?, endTime = ?, addedAt = ? WHERE id = ?',
         [r.className, r.subject, r.teacherId || null, r.teacherName || null, r.startTime || null, r.endTime || null, now, existing.id]);
+      if (slotKey) pendingSlot.set(slotKey, existing.id);
       updated++; touched.push({ id: existing.id, classId: r.classId });
     } else {
       if (confirm && r.period != null && r.teacherId) {
         const found = await findSlotConflicts(env, schoolId, r.day, r.period, r.teacherId, r.classId, null, semesterId);
         for (const cf of found.filter((x) => x.type === 'teacher')) {
           const crow = await one(env.DB, 'SELECT * FROM TimetableRow WHERE id = ?', [cf.rowId]);
-          if (crow) await archiveRow(env, { ...crow, schoolId }, 'teacher_conflict', userId);
+          if (crow) await archiveRow(env, { ...crow, schoolId }, 'teacher_conflict', userId, t);
         }
       }
       const rid = uuid();
-      await insert(env.DB, 'TimetableRow', { id: rid, timetableId: tt.id, classId: r.classId, className: r.className, day: r.day, period: r.period, startTime: r.startTime || null, endTime: r.endTime || null, subject: r.subject, teacherId: r.teacherId || null, teacherName: r.teacherName || null, addedAt: now });
+      await t.insert('TimetableRow', { id: rid, timetableId: tt.id, classId: r.classId, className: r.className, day: r.day, period: r.period, startTime: r.startTime || null, endTime: r.endTime || null, subject: r.subject, teacherId: r.teacherId || null, teacherName: r.teacherName || null, addedAt: now });
+      if (slotKey) pendingSlot.set(slotKey, rid);
       saved++; touched.push({ id: rid, classId: r.classId });
     }
   }
+  await t.commit();
   const timetableIds = [...new Set([...byClass.values()].map((t) => t.id))];
   const first = byClass.size ? [...byClass.values()][0] : null;
   return { saved, updated, touched, timetableIds, first };
@@ -347,9 +362,9 @@ function conflictMessage(conflicts) {
 }
 
 // Archive a live row into TimetableRowHistory before it is overwritten/replaced.
-async function archiveRow(env, row, reason, userId) {
+async function archiveRow(env, row, reason, userId, tx = null) {
   if (!row) return;
-  await insert(env.DB, 'TimetableRowHistory', {
+  await (tx ? tx.insert.bind(tx) : (table, data) => insert(env.DB, table, data))('TimetableRowHistory', {
     id: uuid(), timetableId: row.timetableId, rowId: row.id, schoolId: row.schoolId || null,
     classId: row.classId || null, className: row.className || null,
     day: row.day, period: row.period, subject: row.subject || null,
@@ -789,8 +804,7 @@ export function registerTimetables(app) {
     const tt = await one(c.env.DB, 'SELECT * FROM Timetable WHERE id = ?', [id]);
     if (!tt) return c.body(null, 204);
     if (!canSchool(scope, tt.schoolId)) return c.json({ error: 'Outside your scope' }, 403);
-    await run(c.env.DB, 'DELETE FROM TimetableRow WHERE timetableId = ?', [id]);
-    await del(c.env.DB, 'Timetable', id);
+    await txn(c.env.DB).run('DELETE FROM TimetableRow WHERE timetableId = ?', [id]).run('DELETE FROM Timetable WHERE id = ?', [id]).commit();
     return c.body(null, 204);
   });
 

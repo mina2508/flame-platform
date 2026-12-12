@@ -47,6 +47,7 @@ export default function AttendanceReport({ schoolId: fixedSchool = '', schoolNam
     setLoading(true);
     try {
       const { data } = await api.get('/attendance/report', {
+        latest: 'attreport-data',
         params: { level: current.level, id: current.id || undefined, from, to, semesterId: semesterId || undefined },
       });
       setData(data);
@@ -77,12 +78,12 @@ export default function AttendanceReport({ schoolId: fixedSchool = '', schoolNam
   useEffect(() => {
     setPickClasses([]); setPk((x) => ({ ...x, classId: '' }));
     if (!pk.schoolId || !['class', 'student'].includes(choosing)) return;
-    api.get(`/classes?schoolId=${pk.schoolId}`).then((r) => setPickClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
+    api.get(`/classes?schoolId=${pk.schoolId}`, { latest: 'attreport-classes' }).then((r) => setPickClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => {});
   }, [pk.schoolId, choosing]);
   useEffect(() => {
     setPickStudents([]);
     if (!pk.classId || choosing !== 'student') return;
-    api.get(`/schools/${pk.schoolId}/students`, { params: { classId: pk.classId, limit: 500 } })
+    api.get(`/schools/${pk.schoolId}/students`, { latest: 'attreport-students', params: { classId: pk.classId, limit: 500 } })
       .then((r) => setPickStudents((r.data?.items || r.data || []).map((x) => ({ id: x.id, name: x.fullName }))))
       .catch(() => {});
   }, [pk.classId, choosing]); // eslint-disable-line react-hooks/exhaustive-deps

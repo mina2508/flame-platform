@@ -85,11 +85,13 @@ export function registerAttention(app) {
     const roles = rolesOf(user);
     // Language: country default for scoped users; for admins (no country) honor
     // the client's X-Lang header (the UI sends its current language).
-    let lang = await userLang(c.env, user);
+    // Language and scope are independent lookups: fetch them together.
+    let [lang, schools] = await Promise.all([userLang(c.env, user), scopedSchoolRows(c.env, user)]);
     if (!lang) { const h = (c.req.header('x-lang') || '').toLowerCase(); lang = h === 'fr' ? 'fr' : 'en'; }
     const L = T[lang] || T.en;
-    const items = [];
-    const schools = await scopedSchoolRows(c.env, user);
+    // Each check below is independent: they run in PARALLEL (was one after the
+    // other) and their alerts are joined in the original order at the end.
+    const section = (fn) => (async () => { const out = []; await fn(out); return out; })();
     const weeksN = 2; // "last N weeks" — default 2 (requirements §14 open question)
 
     const isAdmin = roles.includes('admin');
@@ -99,7 +101,7 @@ export function registerAttention(app) {
     const isTeacher = roles.includes('teacher');
 
     // Morning assembly not logged today (resident/priest/team/admin).
-    if (isResidentPriest || isTeam || isAdmin) {
+    const sAssembly = section(async (items) => { if (isResidentPriest || isTeam || isAdmin) {
       const missing = [];
       // ONE grouped query for all schools (was one query per school).
       const logged = await schoolIdsWith(c.env, "formType='morning_assembly' AND substr(sessionDate,1,10) = ?", [todayStr()]);
@@ -124,19 +126,19 @@ export function registerAttention(app) {
       } else {
         for (const s of missing) items.push({ severity: 'warn', text: L.missedSchool(s.name), to: `/school/${s.id}` });
       }
-    }
+    } });
 
     // No values or formation session in the last N weeks (resident/priest/team).
-    if (isResidentPriest || isTeam) {
+    const sValues = section(async (items) => { if (isResidentPriest || isTeam) {
       const since = weeksAgoStr(weeksN);
       const has = await schoolIdsWith(c.env, "formType IN ('values','formation') AND substr(sessionDate,1,10) >= ?", [since]);
       for (const s of schools) {
         if (!has.has(s.id)) items.push({ severity: 'info', text: L.noValues(weeksN, s.name), to: `/school/${s.id}` });
       }
-    }
+    } });
 
     // Principal: classes not visited today (own school).
-    if (isPrincipal && !isAdmin) {
+    const sVisits = section(async (items) => { if (isPrincipal && !isAdmin) {
       // Two queries total: all classes of the principal's schools + the set visited today.
       const ids = schools.map((s) => s.id);
       const classes = ids.length ? await all(c.env.DB, `SELECT id, name, schoolId FROM ClassLevel WHERE schoolId IN (${ids.map(() => '?').join(',')})`, ids) : [];
@@ -151,26 +153,26 @@ export function registerAttention(app) {
         const shown = names.length > 4 ? `${names.slice(0, 4).join(', ')} +${names.length - 4}` : names.join(', ');
         items.push({ severity: 'info', text: names.length === 1 ? L.notVisited(names[0], byId[sid].name) : L.notVisitedN(names.length, shown, byId[sid].name), to: `/school/${sid}` });
       }
-    }
+    } });
 
     // Teacher: flagged forms not logged today.
-    if (isTeacher && !isResidentPriest && !isTeam && !isAdmin) {
+    const sFlags = section(async (items) => { if (isTeacher && !isResidentPriest && !isTeam && !isAdmin) {
       const u = await one(c.env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
       const flags = u?.personId ? (await all(c.env.DB, 'SELECT flag FROM TeacherFlag WHERE personId = ?', [u.personId])).map((f) => f.flag) : [];
       const map = { morning_assembly: 'morning_assembly', values: 'values', activities: 'activity' };
-      for (const flag of flags) {
-        const ft = map[flag]; if (!ft) continue;
-        const r = await one(c.env.DB,
-          'SELECT COUNT(*) AS n FROM FormSubmission WHERE formType = ? AND loggedById = ? AND substr(sessionDate,1,10) = ?',
-          [ft, user.id, todayStr()]);
+      const counts = await Promise.all(flags.map((flag) => (map[flag] ? one(c.env.DB,
+        'SELECT COUNT(*) AS n FROM FormSubmission WHERE formType = ? AND loggedById = ? AND substr(sessionDate,1,10) = ?',
+        [map[flag], user.id, todayStr()]) : null)));
+      flags.forEach((flag, i) => {
+        const r = counts[i]; if (!r) return;
         if (r.n === 0) { const fl = flag.replace('_', ' '); const flTxt = lang === 'fr' ? (FR_FLAG[fl] || fl) : fl; items.push({ severity: 'info', text: L.flagNotLogged(flTxt), to: '/admin?tab=logforms' }); }
-      }
-    }
+      });
+    } });
 
     // Semesters whose end date passed but that couldn't auto-finalize because
     // grades are missing (admin, country resident/priest, the school's
     // principal, and each teacher for their own subjects).
-    if (isAdmin || isResidentPriest || isPrincipal || isTeacher) {
+    const sGrades = section(async (items) => { if (isAdmin || isResidentPriest || isPrincipal || isTeacher) {
       const schoolIds = new Set(schools.map((s) => s.id));
       const today = new Date().toISOString().slice(0, 10);
       const ended = await all(c.env.DB,
@@ -181,9 +183,10 @@ export function registerAttention(app) {
         const u = await one(c.env.DB, 'SELECT personId FROM User WHERE id = ?', [user.id]);
         myPid = u?.personId || '__none__';
       }
-      for (const sm of ended) {
-        if (!isAdmin && !schoolIds.has(sm.schoolId) && !myPid) continue;
-        const miss = await missingGrades(c.env, sm.id);
+      const relevant = ended.filter((sm) => isAdmin || schoolIds.has(sm.schoolId) || myPid);
+      const misses = await Promise.all(relevant.map((sm) => missingGrades(c.env, sm.id)));
+      for (const [i, sm] of relevant.entries()) {
+        const miss = misses[i];
         if (!miss || miss.total === 0) continue;
         let n = miss.total;
         if (myPid) n = miss.classes.flatMap((cl) => cl.subjects).filter((su) => su.teacherId === myPid).reduce((a, su) => a + su.students.length, 0);
@@ -200,9 +203,9 @@ export function registerAttention(app) {
           to: `/admin?tab=missinggrades&school=${sm.schoolId}&semester=${sm.id}`,
         });
       }
-    }
+    } });
     // Admin: held students waiting for a promotion decision, and failed summer make-ups.
-    if (isAdmin) {
+    const sPromotion = section(async (items) => { if (isAdmin) {
       const held = await all(c.env.DB,
         `SELECT y.schoolId, s.name AS schoolName, COUNT(*) AS n FROM Enrollment e JOIN SchoolYear y ON y.id = e.schoolYearId JOIN School s ON s.id = y.schoolId
           WHERE e.status = 'failed' GROUP BY y.schoolId`);
@@ -211,9 +214,9 @@ export function registerAttention(app) {
         `SELECT r.schoolId, s.name AS schoolName, COUNT(DISTINCT r.studentId) AS n FROM Remediation r JOIN School s ON s.id = r.schoolId JOIN Enrollment e ON e.studentId = r.studentId AND e.schoolYearId = r.schoolYearId
           WHERE r.kind = 'summer' AND r.status = 'failed' AND e.status = 'summer' GROUP BY r.schoolId`);
       for (const h of sumFail) items.push({ severity: 'warn', text: lang === 'fr' ? `${h.n} élève(s) ont échoué au rattrapage d'été — ${h.schoolName}` : `${h.n} student(s) failed summer make-up at ${h.schoolName} — decide repeat or promote`, to: `/admin?tab=promotion&school=${h.schoolId}` });
-    }
+    } });
     // Scheduled jobs (admin): a failed or missed nightly run shows here.
-    if (isAdmin) {
+    const sJobs = section(async (items) => { if (isAdmin) {
       try {
         const rows = await all(c.env.DB, "SELECT key, value FROM Setting WHERE key LIKE 'job:%'");
         for (const r of rows) {
@@ -224,13 +227,17 @@ export function registerAttention(app) {
         const at = daily ? Date.parse(JSON.parse(daily.value || '{}').at || '') : NaN;
         if (daily && Date.now() - at > 36 * 3600e3) items.unshift({ severity: 'warn', text: 'The nightly academic job has not run for over 36 hours', to: '/admin' });
       } catch { /* Setting table unavailable */ }
-    }
+    } });
     // Recent role removals: subjects left without a teacher, schools without a principal.
-    try {
-      const countrySet = new Set(schools.map((s) => s.countryId).filter(Boolean));
-      const rc = await roleChangeAlerts(c.env, { isAdmin, isPrincipal, isResidentPriest, schoolSet: new Set(schools.map((s) => s.id)), countrySet, adminLink: (tab, sid) => `/admin?tab=${tab}&school=${sid}` });
-      items.unshift(...rc);
-    } catch (e) { /* RoleChange table missing on an old DB: no alerts */ }
+    const sRoles = section(async (items) => {
+      try {
+        const countrySet = new Set(schools.map((s) => s.countryId).filter(Boolean));
+        items.push(...await roleChangeAlerts(c.env, { isAdmin, isPrincipal, isResidentPriest, schoolSet: new Set(schools.map((s) => s.id)), countrySet, adminLink: (tab, sid) => `/admin?tab=${tab}&school=${sid}` }));
+      } catch (e) { /* RoleChange table missing on an old DB: no alerts */ }
+    });
+    const [aRoles, aJobs, ...rest] = await Promise.all([sRoles, sJobs, sAssembly, sValues, sVisits, sFlags, sGrades, sPromotion]);
+    // Same order as before: role alerts, job alerts, then the checks in order.
+    const items = [...aRoles, ...aJobs, ...rest.flat()];
     return c.json({ count: items.length, items: items.slice(0, 30) });
   });
 }

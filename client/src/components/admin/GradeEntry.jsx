@@ -42,8 +42,8 @@ export default function MarkEntry({ institutionType = 'school', schoolId: fixedS
   useEffect(() => {
     setClasses([]); setClassId(''); setYears([]); setSemesterId('');
     if (!schoolId) return;
-    api.get(`/classes?schoolId=${schoolId}`).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
-    api.get('/school-years', { params: { schoolId } }).then((r) => setYears(r.data || [])).catch(() => setYears([]));
+    api.get(`/classes?schoolId=${schoolId}`, { latest: 'grades-classes' }).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
+    api.get('/school-years', { latest: 'grades-years', params: { schoolId } }).then((r) => setYears(r.data || [])).catch(() => setYears([]));
   }, [schoolId]);
 
   const semesters = useMemo(() => years.flatMap((y) => (y.semesters || []).map((s) => ({ ...s, yearName: y.name }))), [years]);
@@ -80,7 +80,7 @@ export default function MarkEntry({ institutionType = 'school', schoolId: fixedS
   async function loadRoster() {
     setLoading(true); setRoster(null);
     try {
-      const { data } = await api.get('/marks/roster', { params: { classId, semesterId } });
+      const { data } = await api.get('/marks/roster', { params: { classId, semesterId }, latest: 'grades-roster' });
       setRoster(data);
       const seed = {};
       for (const s of (data.students || [])) for (const m of s.marks) {
@@ -289,7 +289,7 @@ function BreakdownModal({ student, subject, semesterId, onClose, locked = false,
 
   async function loadComp(componentId) {
     try {
-      const { data } = await api.get('/component-marks/roster', { params: { componentId, semesterId } });
+      const { data } = await api.get('/component-marks/roster', { params: { componentId, semesterId }, latest: 'grades-comp-roster' });
       const row = (data.students || []).find((x) => x.studentId === student.studentId);
       setData((m) => ({ ...m, [componentId]: { component: data.component, items: row?.items || [], computedPct: row?.computedPct } }));
     } catch { /* ignore */ }

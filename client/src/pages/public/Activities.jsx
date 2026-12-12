@@ -43,7 +43,7 @@ export default function Activities() {
   // error at the start so a stale failure never flashes over a successful load.
   function load(pageNum, term, append) {
     if (append) setLoadingMore(true); else { setLoading(true); setError(null); }
-    api.get('/activities', { params: { page: pageNum, perPage: PER_PAGE, q: term || undefined } })
+    api.get('/activities', { params: { page: pageNum, perPage: PER_PAGE, q: term || undefined }, latest: 'activities' })
       .then((r) => {
         const data = r.data || {};
         const newItems = data.items || [];

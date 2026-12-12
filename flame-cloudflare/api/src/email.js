@@ -21,6 +21,26 @@ function parseFrom(raw) {
   return { name: 'FLAME', email: s || 'flamefunction@gmail.com' };
 }
 
+// One outbound call with a timeout, retried once on 429 / 5xx / network error
+// (after Retry-After or ~1 s). Email providers are slow or rate-limited at
+// times; without a timeout one hung call held the whole request open.
+async function postWithRetry(url, init, { timeoutMs = 10000, retries = 1 } = {}) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      const res = await fetch(url, { ...init, signal: AbortSignal.timeout(timeoutMs) });
+      if ((res.status === 429 || res.status >= 500) && attempt < retries) {
+        const ra = Number(res.headers.get('retry-after'));
+        await new Promise((r) => setTimeout(r, Math.min(Number.isFinite(ra) && ra > 0 ? ra * 1000 : 1000, 5000)));
+        continue;
+      }
+      return res;
+    } catch (e) {
+      if (attempt >= retries) throw e;
+      await new Promise((r) => setTimeout(r, 800 + Math.random() * 400));
+    }
+  }
+}
+
 export async function sendEmail(env, { to, subject, html, text }) {
   if (!to) return { sent: false, reason: 'no_recipient' };
 
@@ -28,7 +48,7 @@ export async function sendEmail(env, { to, subject, html, text }) {
   if (env.BREVO_API_KEY) {
     const sender = parseFrom(env.EMAIL_FROM);
     try {
-      const res = await fetch('https://api.brevo.com/v3/smtp/email', {
+      const res = await postWithRetry('https://api.brevo.com/v3/smtp/email', {
         method: 'POST',
         headers: { 'api-key': env.BREVO_API_KEY, 'Content-Type': 'application/json', 'accept': 'application/json' },
         body: JSON.stringify({
@@ -53,7 +73,7 @@ export async function sendEmail(env, { to, subject, html, text }) {
   if (env.RESEND_API_KEY) {
     const from = env.EMAIL_FROM || 'FLAME <onboarding@resend.dev>';
     try {
-      const res = await fetch('https://api.resend.com/emails', {
+      const res = await postWithRetry('https://api.resend.com/emails', {
         method: 'POST',
         headers: { 'Authorization': `Bearer ${env.RESEND_API_KEY}`, 'Content-Type': 'application/json' },
         body: JSON.stringify({ from, to: [to], subject, html, text }),

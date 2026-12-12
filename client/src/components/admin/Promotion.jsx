@@ -132,7 +132,7 @@ export default function Promotion({ schoolId: fixedSchool = '' } = {}) {
 
   function load() {
     if (!schoolId) { setData(null); return; }
-    api.get('/promotion/overview', { params: { schoolId, schoolYearId: yearId || undefined } })
+    api.get('/promotion/overview', { params: { schoolId, schoolYearId: yearId || undefined }, latest: 'promotion-overview' })
       .then((r) => { setData(r.data); if (!yearId && r.data?.year) setYearId(r.data.year.id); })
       .catch((e) => { setData(null); toast.error(e?.response?.data?.error || 'Could not load promotion.'); });
   }

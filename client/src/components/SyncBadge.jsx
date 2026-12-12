@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
-import { count, flush, onChange } from '../lib/offlineQueue.js';
+import { count, flush, onChange, onDropped } from '../lib/offlineQueue.js';
+import { toast } from './Notify.jsx';
 
 // "Waiting to upload" badge (requirements §10). Shows how many offline form
 // submissions are queued in IndexedDB and lets the user trigger a sync. Hidden
@@ -12,16 +13,27 @@ export default function SyncBadge() {
   useEffect(() => {
     count().then(setN).catch(() => {});
     const off = onChange(setN);
+    // Forms queued in an earlier visit are sent when the app opens, and every
+    // minute while some are waiting (each item keeps its own back-off).
+    flush().catch(() => {});
+    const tick = setInterval(() => { count().then((k) => { if (k) flush().catch(() => {}); }).catch(() => {}); }, 60000);
+    const offDrop = onDropped(({ status, reason }) => {
+      toast.error(`A saved offline form could not be uploaded${reason ? `: ${reason}` : status ? ` (error ${status})` : ''}. Please fill it in again.`, { duration: 9000 });
+    });
     const on = () => setOnline(true);
     const offl = () => setOnline(false);
     window.addEventListener('online', on);
     window.addEventListener('offline', offl);
-    return () => { off(); window.removeEventListener('online', on); window.removeEventListener('offline', offl); };
+    return () => { off(); offDrop(); clearInterval(tick); window.removeEventListener('online', on); window.removeEventListener('offline', offl); };
   }, []);
 
   async function sync() {
     setBusy(true);
-    try { await flush(); } finally { setBusy(false); }
+    try {
+      const r = await flush({ force: true });
+      if (r.sent) toast.success(`${r.sent} form${r.sent > 1 ? 's' : ''} uploaded`);
+      else if (r.failed) toast.error('Could not upload yet — will retry automatically.');
+    } finally { setBusy(false); }
   }
 
   if (n === 0) return null;

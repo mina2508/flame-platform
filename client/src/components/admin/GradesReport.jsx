@@ -47,8 +47,8 @@ export default function GradesReport({ institutionType = 'school', schoolId: fix
   useEffect(() => {
     setClasses([]); setClassId(''); setYears([]); setYearId(''); setSemesterId(''); setData(null);
     if (!schoolId) return;
-    api.get(`/classes?schoolId=${schoolId}`).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
-    api.get('/school-years', { params: { schoolId } }).then((r) => setYears(r.data || [])).catch(() => setYears([]));
+    api.get(`/classes?schoolId=${schoolId}`, { latest: 'gradereport-classes' }).then((r) => setClasses(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setClasses([]));
+    api.get('/school-years', { latest: 'gradereport-years', params: { schoolId } }).then((r) => setYears(r.data || [])).catch(() => setYears([]));
   }, [schoolId]);
 
   const semesters = useMemo(() => {
@@ -62,7 +62,7 @@ export default function GradesReport({ institutionType = 'school', schoolId: fix
     try {
       const params = { classId, schoolYearId };
       if (semesterId) params.semesterId = semesterId;
-      const { data } = await api.get('/reports/grades', { params });
+      const { data } = await api.get('/reports/grades', { params, latest: 'gradereport-data' });
       setData(data);
     } catch (e) { toast.error(e.response?.data?.error || 'Could not build report.'); }
     finally { setLoading(false); }

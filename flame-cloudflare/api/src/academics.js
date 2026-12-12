@@ -6,7 +6,7 @@
 //     accumulative % → promotion engine (fails on a promotion-stopper block it).
 //   SchoolYear + Semester organise the marks.
 // ─────────────────────────────────────────────────────────────────────────
-import { all, one, run, insert, update, del, uuid, nowIso } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso, txn } from './db.js';
 import { requireAuth } from './auth.js';
 import { resolveScope, canSchool, rolesOf, denyWrite, schoolOf } from './scope.js';
 import { schoolSemesters, validateSemesterDates, statusOf, CS_IN_SEM, defaultSemesterForSchool } from './semesters.js';
@@ -460,12 +460,15 @@ export function registerAcademics(app) {
     if (!b.classSubjectId || !b.teacherId) return c.json({ error: 'classSubjectId and teacherId required' }, 400);
     { const tp = await one(c.env.DB, 'SELECT fullName, teacherLeftAt FROM Person WHERE id = ?', [b.teacherId]); if (tp?.teacherLeftAt) return c.json({ error: `${tp.fullName} is no longer a teacher.` }, 422); }
     // Schools: exactly ONE teacher per subject in a class — assigning replaces.
+    // Remove-others + insert run as ONE batch, so two people assigning different
+    // teachers at the same moment still end with exactly one teacher.
     const exists = await one(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [b.classSubjectId, b.teacherId]);
-    await run(c.env.DB, 'DELETE FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId != ?', [b.classSubjectId, b.teacherId]);
-    if (exists) return c.json(exists, 200);
-    const id = uuid();
-    await insert(c.env.DB, 'ClassSubjectTeacher', { id, classSubjectId: b.classSubjectId, teacherId: b.teacherId, createdAt: nowIso() });
-    return c.json(await one(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE id = ?', [id]), 201);
+    await txn(c.env.DB)
+      .run('DELETE FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId != ?', [b.classSubjectId, b.teacherId])
+      .run('INSERT OR IGNORE INTO ClassSubjectTeacher (id, classSubjectId, teacherId, createdAt) VALUES (?, ?, ?, ?)', [uuid(), b.classSubjectId, b.teacherId, nowIso()])
+      .commit();
+    const row = await one(c.env.DB, 'SELECT * FROM ClassSubjectTeacher WHERE classSubjectId = ? AND teacherId = ?', [b.classSubjectId, b.teacherId]);
+    return c.json(row, exists ? 200 : 201);
   });
 
   app.delete('/api/class-subject-teachers/:id', requireAuth(), async (c) => {
@@ -1145,9 +1148,12 @@ function registerComponentMarks(app) {
       if (!Number.isFinite(sc) || sc < 0 || sc > max) return c.json({ error: `Score must be between 0 and ${max}.` }, 422);
     }
     // One-value component: saving replaces whatever was there.
-    if (comp.entryMode === 'single') await run(c.env.DB, 'DELETE FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ?', [b.componentId, b.studentId, b.semesterId]);
+    // (delete + insert in one batch: a double-click can't leave two values)
     const id = uuid();
-    await insert(c.env.DB, 'MarkItem', { id, componentId: b.componentId, studentId: b.studentId, semesterId: b.semesterId, label: b.label || null, score: (b.score === '' || b.score == null) ? null : Number(b.score), enteredById: user.id, enteredAt: nowIso(), createdAt: nowIso() });
+    const t = txn(c.env.DB);
+    if (comp.entryMode === 'single') t.run('DELETE FROM MarkItem WHERE componentId = ? AND studentId = ? AND semesterId = ?', [b.componentId, b.studentId, b.semesterId]);
+    await t.insert('MarkItem', { id, componentId: b.componentId, studentId: b.studentId, semesterId: b.semesterId, label: b.label || null, score: (b.score === '' || b.score == null) ? null : Number(b.score), enteredById: user.id, enteredAt: nowIso(), createdAt: nowIso() });
+    await t.commit();
     await recomputeSubjectMark(c.env, comp.classSubjectId, b.studentId, b.semesterId, user.id);
     return c.json(await one(c.env.DB, 'SELECT * FROM MarkItem WHERE id = ?', [id]), 201);
   });
