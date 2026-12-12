@@ -168,9 +168,10 @@ Owner: Mina (GitHub `mina2508`, Cairo time). Prefers short, direct replies and w
   - 33 icon-only buttons (✕ × ✎ ‹ › ▲ ▼) got `aria-label`s.
   - Page title per route (`RouteTitle` in `App.jsx`, "Birthdays · FLAME", French when the toggle is FR). `<html lang>` already follows the toggle (`i18n.jsx`).
   - Not done: removing the `react-i18next` package (i18next itself is used by `i18n.jsx`; dropping the unused package needs a lockfile change, which can't be made safely here without npm).
+- 2026-12-12: dropped the six `_bak_20261207_*` backup tables from D1 (Mina's yes). TEST school + test accounts kept on purpose.
 
 ## State as of 2026-12-10
 - Live data after the wipe was re-entered by Mina: countries Egypt (+20), Ghana (+233), ElFayoum (+333 — looks wrong), Egyptian Culture Center (English and French courses), teachers Mina and bebo, priest FR.Father1, Resident1 (Cairo), learners Learner1/Learner2, Egypt holiday 2026-12-08 "Eid 1".
-- Test data: 🧪 TEST School (Egypt) + accounts test.teacher.a/b, test.principal, test.resident, test.priest, test.viewer, test.team exist for role testing — delete them once Mina confirms.
-- Needs Mina: rotate the admin password and the JWT secret (Cloudflare → flame-api → Settings → Variables; rotating signs everyone out once); confirm dropping the `_bak_20261207_*` tables.
+- Test data: 🧪 TEST School (Egypt) + accounts test.teacher.a/b, test.principal, test.resident, test.priest, test.viewer, test.team exist for role testing — Mina wants them KEPT (2026-12-12); don't delete.
+- Needs Mina: rotate the admin password and the JWT secret (Cloudflare → flame-api → Settings → Variables; rotating signs everyone out once).
 - Open items: morning-assembly upload has no school scope check yet; principals can't manage subjects/teachers/components (ask Mina); holidays in dashboard counts; admin password rotation (old one is in git history); editing a learner's course teacher after creation; ElFayoum phone code; leftover "fake grade" level; the Algeria school's 2026/2027 semesters have no dates yet (set them in Academics to switch semester enforcement on); main JS bundle ~500 KB (could be split for slow connections); existing students all have joining date 2026-12-08 (createdAt) — set real dates on the student page to pull them into 2025/2026 history.
