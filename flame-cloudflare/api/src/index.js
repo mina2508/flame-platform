@@ -52,7 +52,10 @@ app.use('*', async (c, next) => cors({
     if (app && origin === app) return origin;
     return null;
   },
-  allowHeaders: ['Content-Type', 'Authorization'],
+  // Every custom header the web app sends must be listed, or the browser's
+  // preflight blocks the call (X-Lang on /attention was blocked this way).
+  allowHeaders: ['Content-Type', 'Authorization', 'X-Lang', 'Idempotency-Key'],
+  exposeHeaders: ['Retry-After', 'Idempotent-Replayed', 'X-Request-Id'],
   allowMethods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
   maxAge: 86400,
 })(c, next));
