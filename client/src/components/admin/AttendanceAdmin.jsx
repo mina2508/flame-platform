@@ -111,7 +111,7 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
     setClasses([]); setClassId('');
     if (!schoolId) return;
     // A teacher only sees the classes they teach.
-    Promise.all([api.get(`/classes?schoolId=${schoolId}`), api.get('/attendance/my-classes', { __noLoader: true }).catch(() => ({ data: { all: true } }))])
+    Promise.all([api.get(`/classes?schoolId=${schoolId}`, { latest: 'att-classes' }), api.get('/attendance/my-classes', { __noLoader: true }).catch(() => ({ data: { all: true } }))])
       .then(([r, m]) => {
         const list = Array.isArray(r.data) ? r.data : (r.data?.items || []);
         const ids = m.data?.all ? null : new Set(m.data?.classIds || []);
@@ -172,7 +172,7 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
     if (!classId || !period || !date) return;
     setLoadingRoster(true); setRoster(null);
     try {
-      const { data } = await api.get('/attendance/roster', { params: { classId, period, date } });
+      const { data } = await api.get('/attendance/roster', { params: { classId, period, date }, latest: 'att-roster' });
       setRoster(data);
       seedMarks(data);
     } catch (e) {
@@ -195,7 +195,7 @@ export default function AttendanceAdmin({ schoolId: scopedSchoolId = '', institu
     if (!classId || !date) return;
     setLoadingRoster(true); setRoster(null);
     try {
-      const { data } = await api.get('/attendance/roster', { params: { classId, date } });
+      const { data } = await api.get('/attendance/roster', { params: { classId, date }, latest: 'att-roster' });
       setRoster(data);
       seedMarks(data);
     } catch (e) {
@@ -692,6 +692,7 @@ export function CenterAttendance({ schoolId }) {
     setLoadingRoster(true); setRoster(null);
     try {
       const { data } = await api.get('/attendance/roster', {
+        latest: 'center-att-roster',
         params: { classId, date, session: sessionNo },
       });
       setRoster(data);

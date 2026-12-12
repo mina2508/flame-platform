@@ -41,7 +41,7 @@ export default function ServantAttendanceReport() {
     try {
       const ids = await loadServants();
       setServantIds(ids);
-      const { data } = await api.get('/team-attendance', { params: { from, to } });
+      const { data } = await api.get('/team-attendance', { params: { from, to }, latest: 'servant-att' });
       // Keep only servant rows (the team store may also hold other members).
       setRows((data.records || []).filter((r) => ids.has(r.personId)));
     } catch (e) {

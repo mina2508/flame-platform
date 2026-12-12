@@ -95,7 +95,7 @@ export default function Dashboard() {
       if (filterType) params.typeId = filterType;
       if (filterStatus) params.status = filterStatus;
       const [d, s] = await Promise.allSettled([
-        api.get('/dashboard/summary', { params }),
+        api.get('/dashboard/summary', { params, latest: 'dashboard-summary' }),
         api.get('/schools', { params: { scoped: 1 } }),
       ]);
       if (d.status === 'fulfilled') setData(d.value.data);

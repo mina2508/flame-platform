@@ -86,8 +86,7 @@ export function registerMy(app) {
     if (!hasAny(roles, ['resident', 'priest', 'principal', 'team_member'])) return c.json({ schools: [] });
     const qd = String(c.req.query('date') || '');
     const today = /^\d{4}-\d{2}-\d{2}$/.test(qd) ? qd : new Date().toISOString().slice(0, 10);
-    const person = await myPerson(c.env, user);
-    const scope = await resolveScope(c.env, user);
+    const [person, scope] = await Promise.all([myPerson(c.env, user), resolveScope(c.env, user)]);
     let ids;
     if (hasAny(roles, ['priest', 'resident', 'team_member'])) ids = [...(scope.schoolIds || [])];
     else ids = person?.schoolId ? [person.schoolId] : [];
@@ -101,8 +100,8 @@ export function registerMy(app) {
               (SELECT h.label FROM Holiday h WHERE h.countryId = s.countryId AND h.startDate <= ? AND h.endDate >= ? LIMIT 1) AS holiday
          FROM School s WHERE s.id IN (${inClause(ids)})
         ORDER BY s.name ASC`, [today, today, today, ...ids]);
-    const out = [];
-    for (const r of rows) {
+    // Schools are independent: build them in parallel (was one after another).
+    const out = await Promise.all(rows.map(async (r) => {
       const isCenter = r.kind === 'education_center';
       let semester = null; let missing = 0; let missingSemesterId = null;
       if (!isCenter) {
@@ -113,19 +112,18 @@ export function registerMy(app) {
           semester = { id: cur.id, name: `${cur.yearName} · ${cur.name}`, endDate: cur.endDate, daysLeft };
         }
         // Grades really missing = semesters that ENDED but aren't finalized.
-        for (const s of sems.filter((x) => x.status === 'ended')) {
-          const m = await missingGrades(c.env, s.id);
-          if (m?.total) { missing += m.total; missingSemesterId = missingSemesterId || s.id; }
-        }
+        const ended = sems.filter((x) => x.status === 'ended');
+        const ms = await Promise.all(ended.map((s) => missingGrades(c.env, s.id)));
+        ended.forEach((s, i) => { const m = ms[i]; if (m?.total) { missing += m.total; missingSemesterId = missingSemesterId || s.id; } });
       }
-      out.push({
+      return {
         id: r.id, name: r.name, kind: r.kind || 'school', isCenter,
         studentCount: r.studentCount || 0,
         attendance: { taken: r.classesTaken || 0, total: r.classesWithStudents || 0 },
         holiday: r.holiday || null,
         semester, missingGrades: missing, missingSemesterId,
-      });
-    }
+      };
+    }));
     // Schools that need something first: missing grades, then attendance not complete.
     const need = (s) => (s.missingGrades ? 2 : 0) + (!s.holiday && s.attendance.total && s.attendance.taken < s.attendance.total ? 1 : 0);
     out.sort((a, b) => need(b) - need(a) || a.name.localeCompare(b.name));

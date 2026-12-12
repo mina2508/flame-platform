@@ -118,8 +118,7 @@ export function registerLogs(app) {
   app.delete('/api/logs/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
     { const l = await one(c.env.DB, 'SELECT schoolId FROM MissionLog WHERE id = ?', [c.req.param('id')]); if (l?.schoolId) { const deny = await denyWrite(c, { schoolId: l.schoolId }); if (deny) return deny; } }
     const id = c.req.param('id');
-    await run(c.env.DB, 'DELETE FROM TaskRecord WHERE missionLogId = ?', [id]);
-    await del(c.env.DB, 'MissionLog', id);
+    await txn(c.env.DB).run('DELETE FROM TaskRecord WHERE missionLogId = ?', [id]).run('DELETE FROM MissionLog WHERE id = ?', [id]).commit();
     return c.body(null, 204);
   });
 
@@ -365,18 +364,20 @@ export function registerLogs(app) {
 
   app.delete('/api/missions/:id', requireAuth(), requireRole(...CAN_MANAGE_MISSIONS), async (c) => {
     const id = c.req.param('id');
-    const logs = await all(c.env.DB, 'SELECT id FROM MissionLog WHERE notes LIKE ?', [`%mission:${id}%`]);
-    for (const l of logs) await run(c.env.DB, 'DELETE FROM TaskRecord WHERE missionLogId = ?', [l.id]);
-    await run(c.env.DB, 'DELETE FROM MissionLog WHERE notes LIKE ?', [`%mission:${id}%`]);
-    const pids = await all(c.env.DB, 'SELECT personId FROM MissionPerson WHERE missionId = ?', [id]);
-    for (const p of pids) await run(c.env.DB, 'UPDATE Person SET available = 1 WHERE id = ?', [p.personId]);
-    const mids = await all(c.env.DB, 'SELECT memberId FROM MissionMedical WHERE missionId = ?', [id]);
-    for (const m of mids) await run(c.env.DB, 'UPDATE MedicalTeamMember SET available = 1 WHERE id = ?', [m.memberId]);
-    await run(c.env.DB, 'DELETE FROM MissionCountry WHERE missionId = ?', [id]);
-    await run(c.env.DB, 'DELETE FROM MissionSchool WHERE missionId = ?', [id]);
-    await run(c.env.DB, 'DELETE FROM MissionPerson WHERE missionId = ?', [id]);
-    await run(c.env.DB, 'DELETE FROM MissionMedical WHERE missionId = ?', [id]);
-    await del(c.env.DB, 'Mission', id);
+    // Everything in ONE batch (was ~10+N separate writes): a failure part-way
+    // can no longer leave a half-deleted mission or people stuck "unavailable".
+    const like = `%mission:${id}%`;
+    await txn(c.env.DB)
+      .run('DELETE FROM TaskRecord WHERE missionLogId IN (SELECT id FROM MissionLog WHERE notes LIKE ?)', [like])
+      .run('DELETE FROM MissionLog WHERE notes LIKE ?', [like])
+      .run('UPDATE Person SET available = 1 WHERE id IN (SELECT personId FROM MissionPerson WHERE missionId = ?)', [id])
+      .run('UPDATE MedicalTeamMember SET available = 1 WHERE id IN (SELECT memberId FROM MissionMedical WHERE missionId = ?)', [id])
+      .run('DELETE FROM MissionCountry WHERE missionId = ?', [id])
+      .run('DELETE FROM MissionSchool WHERE missionId = ?', [id])
+      .run('DELETE FROM MissionPerson WHERE missionId = ?', [id])
+      .run('DELETE FROM MissionMedical WHERE missionId = ?', [id])
+      .run('DELETE FROM Mission WHERE id = ?', [id])
+      .commit();
     return c.body(null, 204);
   });
 
@@ -528,16 +529,18 @@ export function registerLogs(app) {
     const body = await c.req.json();
     const data = { updatedAt: nowIso() };
     if (body.summary !== undefined) data.summary = body.summary || null;
-    await update(c.env.DB, 'MissionParticipantLog', logId, data);
+    const t = txn(c.env.DB);
+    await t.update('MissionParticipantLog', logId, data);
     if (Array.isArray(body.attachments)) {
-      await run(c.env.DB, 'DELETE FROM MissionLogAttachment WHERE logId = ?', [logId]);
+      t.run('DELETE FROM MissionLogAttachment WHERE logId = ?', [logId]);
       const atts = body.attachments.slice(0, 10);
       for (let i = 0; i < atts.length; i++) {
         const a = atts[i];
-        await run(c.env.DB, 'INSERT INTO MissionLogAttachment (id, logId, fileUrl, fileName, mimeType, sortOrder) VALUES (?, ?, ?, ?, ?, ?)',
+        t.run('INSERT INTO MissionLogAttachment (id, logId, fileUrl, fileName, mimeType, sortOrder) VALUES (?, ?, ?, ?, ?, ?)',
           [uuid(), logId, a.url || a.fileUrl, a.fileName || null, a.mimeType || null, i]);
       }
     }
+    await t.commit();
     const saved = await one(c.env.DB, 'SELECT * FROM MissionParticipantLog WHERE id = ?', [logId]);
     return c.json({ ...saved, attachments: await attachmentsFor(c, logId) });
   });

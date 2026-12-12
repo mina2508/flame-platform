@@ -40,6 +40,7 @@ export default function GlobalSearch() {
   const [loading, setLoading] = useState(false);
   const boxRef = useRef(null);
   const timer = useRef(null);
+  const seq = useRef(0); // newest search wins
 
   const roles = user?.roles || [];
 
@@ -59,10 +60,13 @@ export default function GlobalSearch() {
     if (term.length >= 2 && user) {
       setLoading(true);
       timer.current = setTimeout(() => {
+        // Only the newest search may update the list: an older, slower
+        // response ("ab") must not replace the results for "abc".
+        const my = ++seq.current;
         searchQuery(term)
-          .then((g) => setGroups(g))
-          .catch(() => setGroups([]))
-          .finally(() => setLoading(false));
+          .then((g) => { if (my === seq.current) setGroups(g); })
+          .catch(() => { if (my === seq.current) setGroups([]); })
+          .finally(() => { if (my === seq.current) setLoading(false); });
       }, 250);
     } else { setGroups([]); setLoading(false); }
     return () => clearTimeout(timer.current);

@@ -48,7 +48,7 @@ export default function Reports() {
 
   // load teachers when a school is picked (teacher report)
   useEffect(() => {
-    if (scopeKind === 'teacher' && schoolId) api.get('/people', { params: { schoolId, paged: '0' } }).then((r) => setPeople(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setPeople([]));
+    if (scopeKind === 'teacher' && schoolId) api.get('/people', { latest: 'reports-people', params: { schoolId, paged: '0' } }).then((r) => setPeople(Array.isArray(r.data) ? r.data : (r.data?.items || []))).catch(() => setPeople([]));
   }, [scopeKind, schoolId]);
 
   function applyPreset(p) {
@@ -68,7 +68,7 @@ export default function Reports() {
       if (countryId) params.countryId = countryId;
       if (scopeKind === 'school') params.schoolId = schoolId;
       if (scopeKind === 'teacher') params.teacherId = teacherId;
-      const { data } = await api.get(`/reports/${reportId}`, { params });
+      const { data } = await api.get(`/reports/${reportId}`, { params, latest: 'reports-data' });
       setData(data);
     } catch (e) { setError(e.response?.data?.error || 'Could not generate the report'); }
     finally { setBusy(false); }

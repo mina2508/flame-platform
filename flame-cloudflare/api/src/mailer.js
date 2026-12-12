@@ -60,18 +60,50 @@ async function buildBody(env, sub) {
 }
 
 // Run the weekly digest. `freq` lets the cron run weekly vs monthly batches.
-export async function runWeeklyEmails(env, { freq = 'weekly' } = {}) {
+//  - Each subscription records `lastSentAt`; one already sent in this period is
+//    skipped, so a re-run (or Cloudflare retrying the cron) never sends twice.
+//  - At most PER_RUN emails per invocation (Workers limit outbound requests per
+//    run), sent CONCURRENCY at a time. If the cap is hit, Setting
+//    `digest:<freq>:pending` is set and the nightly job (`resume: true`)
+//    continues where this run stopped.
+const PER_RUN = 40;
+const CONCURRENCY = 4;
+const PERIOD_DAYS = { weekly: 6, monthly: 27 };
+export async function runWeeklyEmails(env, { freq = 'weekly', resume = false } = {}) {
   if (!emailEnabled(env)) return { sent: 0, reason: 'email_not_configured' };
-  const subs = await all(env.DB, 'SELECT * FROM Subscription WHERE active = 1 AND frequency = ?', [freq]);
-  let sent = 0;
-  for (const sub of subs) {
-    const to = await userEmail(env, sub.userId);
-    if (!to) continue;
-    const body = await buildBody(env, sub);
-    if (!body) continue;
-    const unsub = `${appUrl(env)}/api/unsubscribe?token=${sub.id}`;
-    const r = await sendEmail(env, { to: to.email, subject: body.subject, html: wrap(body.subject, body.html, unsub), text: body.subject });
-    if (r.sent) sent++;
+  const flagKey = `digest:${freq}:pending`;
+  if (resume) {
+    const flag = await one(env.DB, 'SELECT value FROM Setting WHERE key = ?', [flagKey]);
+    if (!flag || flag.value !== '1') return { sent: 0, reason: 'nothing_pending' };
   }
-  return { sent, total: subs.length };
+  const since = new Date(Date.now() - (PERIOD_DAYS[freq] || 6) * 86400e3).toISOString();
+  const due = await all(env.DB,
+    'SELECT * FROM Subscription WHERE active = 1 AND frequency = ? AND (lastSentAt IS NULL OR lastSentAt < ?) ORDER BY id LIMIT ?',
+    [freq, since, PER_RUN + 1]);
+  const batch = due.slice(0, PER_RUN);
+  let sent = 0, failed = 0;
+  for (let i = 0; i < batch.length; i += CONCURRENCY) {
+    await Promise.all(batch.slice(i, i + CONCURRENCY).map(async (sub) => {
+      try {
+        const to = await userEmail(env, sub.userId);
+        const body = to ? await buildBody(env, sub) : null;
+        if (to && body) {
+          const unsub = `${appUrl(env)}/api/unsubscribe?token=${sub.id}`;
+          const r = await sendEmail(env, { to: to.email, subject: body.subject, html: wrap(body.subject, body.html, unsub), text: body.subject });
+          if (!r.sent) { failed++; console.error(JSON.stringify({ msg: 'digest send failed', subscriptionId: sub.id, reason: r.reason })); return; }
+          sent++;
+        }
+        // Sent, or nothing to send this period (no verified email / no content).
+        await env.DB.prepare('UPDATE Subscription SET lastSentAt = ? WHERE id = ?').bind(new Date().toISOString(), sub.id).run();
+      } catch (e) {
+        failed++; console.error(JSON.stringify({ msg: 'digest error', subscriptionId: sub.id, error: String(e?.message || e) }));
+      }
+    }));
+  }
+  const more = due.length > PER_RUN || failed > 0;
+  await env.DB.prepare('INSERT INTO Setting (key, value) VALUES (?, ?) ON CONFLICT(key) DO UPDATE SET value = excluded.value')
+    .bind(flagKey, more ? '1' : '0').run();
+  // Failures are retried by the nightly resume and shown to admins as a failed job.
+  if (failed) throw new Error(`${failed} digest email(s) failed — will retry tonight`);
+  return { sent, failed, pending: more };
 }

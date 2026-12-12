@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
 import { registerBackground } from './background.js';
-import { all, one, run, insert, update, del, uuid, nowIso, b, bools, boolsAll, allIn, chunk } from './db.js';
+import { all, one, run, insert, update, del, uuid, nowIso, b, bools, boolsAll, allIn, chunk, txn } from './db.js';
 import { PERSON_COLUMNS, coercePerson } from './person.js';
 import { requireAuth, requireRole, verifyJwt } from './auth.js';
 import { CAN_EDIT_CONTENT, CAN_MANAGE_FORM, CAN_REVIEW_APPLICATIONS } from './permissions.js';
@@ -28,7 +28,8 @@ import { resolveScope, rolesOf, canSeeContent, canSchool, denyWrite, schoolOf, s
 import { STAFF_TEACHER_WHERE, STAFF_WORKER_WHERE, STAFF_ALL_WHERE } from './staff.js';
 import { validatePhoneForPerson, toIntl, DEFAULT_DIAL } from './phone.js';
 import { validateCurriculumUrl } from './curriculum.js';
-import { hit, clientIp, TOO_MANY } from './ratelimit.js';
+import { hit, clientIp, TOO_MANY, tooMany } from './ratelimit.js';
+import { idempotency, IDEMPOTENCY_TTL_MS } from './idempotency.js';
 import { errJson } from './errors.js';
 import { CAN_POST_NEWS } from './permissions.js';
 
@@ -38,8 +39,23 @@ const app = new Hono();
 // not a server crash; everything else is a clean JSON 500 (no stack leaks).
 app.onError((err, c) => {
   if (err instanceof SyntaxError || /JSON/i.test(err?.message || '')) return c.json({ error: 'Invalid JSON body' }, 400);
-  console.error('Unhandled error:', err?.stack || err);
-  return c.json({ error: 'Internal Server Error' }, 500);
+  // Two requests racing into a unique constraint: the loser gets a clear 409.
+  if (/UNIQUE constraint failed/i.test(err?.message || '')) return c.json({ error: 'That record already exists.' }, 409);
+  console.error(JSON.stringify({ level: 'error', msg: 'unhandled', requestId: c.get('requestId'), method: c.req.method, path: c.req.path, user: c.get('user')?.id, error: String(err?.message || err), stack: String(err?.stack || '').split('\n').slice(0, 6).join(' | ') }));
+  return c.json({ error: 'Something went wrong — please try again.', requestId: c.get('requestId') }, 500);
+});
+// Request id + one structured log line per slow or failed request (Workers
+// Logs). The id is returned in X-Request-Id so a user's error can be traced.
+app.use('*', async (c, next) => {
+  const id = c.req.header('cf-ray') || crypto.randomUUID();
+  c.set('requestId', id);
+  const t0 = Date.now();
+  await next();
+  const ms = Date.now() - t0;
+  try { c.res.headers.set('X-Request-Id', id); } catch { /* immutable response */ }
+  if (c.res.status >= 500 || ms > 3000) {
+    console.log(JSON.stringify({ level: c.res.status >= 500 ? 'error' : 'warn', msg: 'request', requestId: id, method: c.req.method, path: c.req.path, status: c.res.status, ms, user: c.get('user')?.id }));
+  }
 });
 // Only the FLAME web app may call the API from a browser (security audit):
 // production + Vercel preview builds of this project, local dev, and APP_URL.
@@ -105,6 +121,10 @@ app.use('/api/*', async (c, next) => {
   c.set('user', user);
   return next();
 });
+
+// Writes carrying an Idempotency-Key are applied once; repeats get the stored
+// answer (see idempotency.js). Runs after the auth gate so keys are per user.
+app.use('/api/*', idempotency());
 
 const toArr = (role) => String(role || '').split(',').map(r => r.trim()).filter(Boolean);
 const toStr = (roles) => (Array.isArray(roles) ? roles.join(',') : String(roles || ''));
@@ -790,9 +810,11 @@ const TEACHER_FLAGS = ['morning_assembly', 'values', 'activities'];
 // Replace a person's teacher-flag set with the given list (ignores invalid flags).
 async function setTeacherFlags(env, personId, flags) {
   const clean = (Array.isArray(flags) ? flags : []).filter((f) => TEACHER_FLAGS.includes(f));
-  await run(env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [personId]);
+  // One batch: concurrent saves can't interleave and leave a mixed flag set.
+  const t = txn(env.DB).run('DELETE FROM TeacherFlag WHERE personId = ?', [personId]);
   // TeacherFlag uses a composite primary key (personId, flag) — no `id` column.
-  for (const f of clean) await run(env.DB, 'INSERT OR IGNORE INTO TeacherFlag (personId, flag) VALUES (?, ?)', [personId, f]);
+  for (const f of clean) t.run('INSERT OR IGNORE INTO TeacherFlag (personId, flag) VALUES (?, ?)', [personId, f]);
+  await t.commit();
   return clean;
 }
 async function getTeacherFlags(env, personId) {
@@ -804,14 +826,16 @@ async function getTeacherFlags(env, personId) {
 // Person.priestCountryId; a linked team-member account follows these countries.
 async function setPersonCountries(env, personId, ids) {
   const list = [...new Set((ids || []).filter(Boolean))];
-  await run(env.DB, 'DELETE FROM PersonCountry WHERE personId = ?', [personId]);
-  for (const cid of list) await run(env.DB, 'INSERT OR IGNORE INTO PersonCountry (personId, countryId) VALUES (?, ?)', [personId, cid]);
-  await run(env.DB, 'UPDATE Person SET priestCountryId = ? WHERE id = ?', [list[0] || null, personId]);
   const u = await one(env.DB, "SELECT id, role FROM User WHERE personId = ? AND role LIKE '%team_member%'", [personId]);
+  // All-or-nothing: the person's countries and the linked account's countries change together.
+  const t = txn(env.DB).run('DELETE FROM PersonCountry WHERE personId = ?', [personId]);
+  for (const cid of list) t.run('INSERT OR IGNORE INTO PersonCountry (personId, countryId) VALUES (?, ?)', [personId, cid]);
+  t.run('UPDATE Person SET priestCountryId = ? WHERE id = ?', [list[0] || null, personId]);
   if (u && list.length) {
-    await run(env.DB, 'DELETE FROM UserCountry WHERE userId = ?', [u.id]);
-    for (const cid of list) await run(env.DB, 'INSERT OR IGNORE INTO UserCountry (userId, countryId) VALUES (?, ?)', [u.id, cid]);
+    t.run('DELETE FROM UserCountry WHERE userId = ?', [u.id]);
+    for (const cid of list) t.run('INSERT OR IGNORE INTO UserCountry (userId, countryId) VALUES (?, ?)', [u.id, cid]);
   }
+  await t.commit();
 }
 app.post('/api/people', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const nb = await c.req.raw.clone().json().catch(() => ({})); const deny = await denyWrite(c, { schoolId: nb.schoolId || null, countryId: nb.priestCountryId || null }); if (deny) return deny;
@@ -916,8 +940,7 @@ app.post('/api/people/:id/unassign-role', requireAuth(), requireRole('admin'), a
   }
   // Revert: drop the assigned role and unlink the school; clear teacher flags
   // since they only apply to a teaching assignment.
-  await update(c.env.DB, 'Person', id, { assignedRole: null, schoolId: null });
-  await run(c.env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [id]);
+  { const t = txn(c.env.DB); await t.update('Person', id, { assignedRole: null, schoolId: null }); t.run('DELETE FROM TeacherFlag WHERE personId = ?', [id]); await t.commit(); }
   const saved = bools(await one(c.env.DB, 'SELECT * FROM Person WHERE id = ?', [id]), ['isPriest', 'available']);
   saved.teacherFlags = await getTeacherFlags(c.env, id);
   return c.json(saved, 200);
@@ -942,8 +965,7 @@ app.delete('/api/people/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), a
   { const ex = await one(c.env.DB, 'SELECT schoolId, priestCountryId FROM Person WHERE id = ?', [c.req.param('id')]); if (ex) { const deny = await denyWrite(c, { schoolId: ex.schoolId, countryId: ex.priestCountryId }); if (deny) return deny; } }
   const p = await one(c.env.DB, 'SELECT fullName FROM Person WHERE id = ?', [c.req.param('id')]);
   if (p) await rememberRemoved(c.env, 'person', c.req.param('id'), p.fullName);
-  await run(c.env.DB, 'DELETE FROM TeacherFlag WHERE personId = ?', [c.req.param('id')]);
-  await del(c.env.DB, 'Person', c.req.param('id'));
+  await txn(c.env.DB).run('DELETE FROM TeacherFlag WHERE personId = ?', [c.req.param('id')]).run('DELETE FROM Person WHERE id = ?', [c.req.param('id')]).commit();
   return c.body(null, 204);
 });
 
@@ -1216,17 +1238,19 @@ function takeCourseLinks(body) {
   if (teacherIds) body.teacherId = teacherIds[0] || null;
   if (curriculumIds) body.curriculumId = curriculumIds[0] || null;
   return async (env, classId, schoolId) => {
+    const tx = txn(env.DB);
     if (teacherIds) {
-      await run(env.DB, 'DELETE FROM ClassTeacher WHERE classId = ?', [classId]);
-      for (const t of teacherIds) await run(env.DB, 'INSERT OR IGNORE INTO ClassTeacher (id, classId, teacherId, createdAt) VALUES (?, ?, ?, ?)', [uuid(), classId, t, nowIso()]);
+      tx.run('DELETE FROM ClassTeacher WHERE classId = ?', [classId]);
+      for (const t of teacherIds) tx.run('INSERT OR IGNORE INTO ClassTeacher (id, classId, teacherId, createdAt) VALUES (?, ?, ?, ?)', [uuid(), classId, t, nowIso()]);
     }
     if (curriculumIds) {
-      await run(env.DB, 'DELETE FROM CurriculumClass WHERE classId = ?', [classId]);
+      tx.run('DELETE FROM CurriculumClass WHERE classId = ?', [classId]);
       for (const cu of curriculumIds) {
-        await run(env.DB, 'INSERT OR IGNORE INTO CurriculumClass (curriculumId, classId) VALUES (?, ?)', [cu, classId]);
-        await run(env.DB, "INSERT OR IGNORE INTO CurriculumSchool (curriculumId, schoolId, status) VALUES (?, ?, 'expected')", [cu, schoolId]);
+        tx.run('INSERT OR IGNORE INTO CurriculumClass (curriculumId, classId) VALUES (?, ?)', [cu, classId]);
+        tx.run("INSERT OR IGNORE INTO CurriculumSchool (curriculumId, schoolId, status) VALUES (?, ?, 'expected')", [cu, schoolId]);
       }
     }
+    await tx.commit();
     return !!curriculumIds;
   };
 }
@@ -1448,8 +1472,9 @@ app.post('/api/activities', requireAuth(), requireRole(...CAN_POST_NEWS), async 
   const imageUrls = Array.isArray(body.imageUrls) ? body.imageUrls.filter(Boolean).slice(0, 5) : [];
   delete body.imageUrls;
   if (imageUrls.length && !body.imageUrl) body.imageUrl = imageUrls[0];
-  await insert(c.env.DB, 'Activity', { id, createdAt: nowIso(), ...body });
-  for (let i = 0; i < imageUrls.length; i++) await run(c.env.DB, 'INSERT INTO ActivityImage (id, activityId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imageUrls[i], i]);
+  { const t = txn(c.env.DB); await t.insert('Activity', { id, createdAt: nowIso(), ...body });
+    for (let i = 0; i < imageUrls.length; i++) t.run('INSERT INTO ActivityImage (id, activityId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imageUrls[i], i]);
+    await t.commit(); }
   return c.json(await one(c.env.DB, 'SELECT * FROM Activity WHERE id = ?', [id]), 201);
 });
 app.patch('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
@@ -1458,20 +1483,21 @@ app.patch('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT)
   if (body.activityDate) body.activityDate = dt(body.activityDate);
   if (body.public !== undefined) body.public = b(body.public);
   if (body.schoolId !== undefined || body.countryId !== undefined) await applyContentDefaults(c, body);
+  const t = txn(c.env.DB);
   if (Array.isArray(body.imageUrls)) {
     const imgs = body.imageUrls.filter(Boolean).slice(0, 5);
-    await run(c.env.DB, 'DELETE FROM ActivityImage WHERE activityId = ?', [id]);
-    for (let i = 0; i < imgs.length; i++) await run(c.env.DB, 'INSERT INTO ActivityImage (id, activityId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imgs[i], i]);
+    t.run('DELETE FROM ActivityImage WHERE activityId = ?', [id]);
+    for (let i = 0; i < imgs.length; i++) t.run('INSERT INTO ActivityImage (id, activityId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imgs[i], i]);
     body.imageUrl = imgs[0] || null;
     delete body.imageUrls;
   }
-  await update(c.env.DB, 'Activity', id, body);
+  await t.update('Activity', id, body);
+  await t.commit();
   return c.json(await one(c.env.DB, 'SELECT * FROM Activity WHERE id = ?', [id]));
 });
 app.delete('/api/activities/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const a = await one(c.env.DB, 'SELECT schoolId, countryId FROM Activity WHERE id = ?', [c.req.param('id')]); if (a && (a.schoolId || a.countryId)) { const deny = await denyWrite(c, { schoolId: a.schoolId, countryId: a.countryId }); if (deny) return deny; } }
-  await run(c.env.DB, 'DELETE FROM ActivityImage WHERE activityId = ?', [c.req.param('id')]);
-  await del(c.env.DB, 'Activity', c.req.param('id'));
+  await txn(c.env.DB).run('DELETE FROM ActivityImage WHERE activityId = ?', [c.req.param('id')]).run('DELETE FROM Activity WHERE id = ?', [c.req.param('id')]).commit();
   return c.body(null, 204);
 });
 
@@ -1539,8 +1565,9 @@ app.post('/api/news', requireAuth(), requireRole(...CAN_POST_NEWS), async (c) =>
   const imageUrls = Array.isArray(body.imageUrls) ? body.imageUrls.filter(Boolean).slice(0, 5) : [];
   delete body.imageUrls;
   if (imageUrls.length && !body.imageUrl) body.imageUrl = imageUrls[0];
-  await insert(c.env.DB, 'NewsPost', { id, createdAt: nowIso(), ...body });
-  for (let i = 0; i < imageUrls.length; i++) await run(c.env.DB, 'INSERT INTO NewsImage (id, newsId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imageUrls[i], i]);
+  { const t = txn(c.env.DB); await t.insert('NewsPost', { id, createdAt: nowIso(), ...body });
+    for (let i = 0; i < imageUrls.length; i++) t.run('INSERT INTO NewsImage (id, newsId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imageUrls[i], i]);
+    await t.commit(); }
   return c.json(await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [id]), 201);
 });
 app.patch('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
@@ -1554,20 +1581,21 @@ app.patch('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), asyn
     await applyContentDefaults(c, body);
   }
   // Replace images when imageUrls (R2 keys, max 5) is provided.
+  const t = txn(c.env.DB);
   if (Array.isArray(body.imageUrls)) {
     const imgs = body.imageUrls.filter(Boolean).slice(0, 5);
-    await run(c.env.DB, 'DELETE FROM NewsImage WHERE newsId = ?', [id]);
-    for (let i = 0; i < imgs.length; i++) await run(c.env.DB, 'INSERT INTO NewsImage (id, newsId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imgs[i], i]);
+    t.run('DELETE FROM NewsImage WHERE newsId = ?', [id]);
+    for (let i = 0; i < imgs.length; i++) t.run('INSERT INTO NewsImage (id, newsId, fileUrl, "order") VALUES (?, ?, ?, ?)', [uuid(), id, imgs[i], i]);
     body.imageUrl = imgs[0] || null;
     delete body.imageUrls;
   }
-  await update(c.env.DB, 'NewsPost', id, body);
+  await t.update('NewsPost', id, body);
+  await t.commit();
   return c.json(await one(c.env.DB, 'SELECT * FROM NewsPost WHERE id = ?', [id]));
 });
 app.delete('/api/news/:id', requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
   { const a = await one(c.env.DB, 'SELECT schoolId, countryId FROM NewsPost WHERE id = ?', [c.req.param('id')]); if (a && (a.schoolId || a.countryId)) { const deny = await denyWrite(c, { schoolId: a.schoolId, countryId: a.countryId }); if (deny) return deny; } }
-  await run(c.env.DB, 'DELETE FROM NewsImage WHERE newsId = ?', [c.req.param('id')]);
-  await del(c.env.DB, 'NewsPost', c.req.param('id'));
+  await txn(c.env.DB).run('DELETE FROM NewsImage WHERE newsId = ?', [c.req.param('id')]).run('DELETE FROM NewsPost WHERE id = ?', [c.req.param('id')]).commit();
   return c.body(null, 204);
 });
 
@@ -1734,7 +1762,7 @@ app.delete('/api/form-fields/:id', requireAuth(), requireRole(...CAN_MANAGE_FORM
 
 app.post('/api/applications', async (c) => {
   // Public form: 10 submissions per IP per hour (security audit).
-  if (!(await hit(c.env, `apply-ip:${clientIp(c)}`, 10, 3600))) return c.json(TOO_MANY, 429);
+  if (!(await hit(c.env, `apply-ip:${clientIp(c)}`, 10, 3600))) return tooMany(c, 3600);
   const { values } = await c.req.json(); const id = uuid();
   await insert(c.env.DB, 'Application', { id, values: JSON.stringify(values || {}), submittedAt: nowIso() });
   return c.json({ id, message: 'Application submitted successfully!' }, 201);
@@ -1784,16 +1812,18 @@ function docRoutes(path, table, joinClass, classLink, schoolLink, classCol, scCo
       if (!res.ok) return c.json({ error: res.error, field: 'fileUrl' }, 422);
       data.fileUrl = res.value;
     }
-    if (Object.keys(data).length) await update(c.env.DB, table, id, data);
+    const t = txn(c.env.DB);
+    if (Object.keys(data).length) await t.update(table, id, data);
     if (Array.isArray(body.schoolIds)) {
       const keep = body.schoolIds;
-      await run(c.env.DB, `DELETE FROM ${schoolLink} WHERE ${scCol} = ? AND schoolId NOT IN (${keep.map(() => '?').join(',') || "''"})`, [id, ...keep]);
-      for (const sid of keep) await run(c.env.DB, `INSERT OR IGNORE INTO ${schoolLink} (${scCol}, schoolId, status) VALUES (?, ?, 'expected')`, [id, sid]);
+      t.run(`DELETE FROM ${schoolLink} WHERE ${scCol} = ? AND schoolId NOT IN (${keep.map(() => '?').join(',') || "''"})`, [id, ...keep]);
+      for (const sid of keep) t.run(`INSERT OR IGNORE INTO ${schoolLink} (${scCol}, schoolId, status) VALUES (?, ?, 'expected')`, [id, sid]);
     }
     if (joinClass && Array.isArray(body.classIds)) {
-      await run(c.env.DB, `DELETE FROM ${classLink} WHERE ${classCol} = ?`, [id]);
-      for (const cid of body.classIds) await run(c.env.DB, `INSERT OR IGNORE INTO ${classLink} (${classCol}, classId) VALUES (?, ?)`, [id, cid]);
+      t.run(`DELETE FROM ${classLink} WHERE ${classCol} = ?`, [id]);
+      for (const cid of body.classIds) t.run(`INSERT OR IGNORE INTO ${classLink} (${classCol}, classId) VALUES (?, ?)`, [id, cid]);
     }
+    await t.commit();
     return c.json(await one(c.env.DB, `SELECT * FROM ${table} WHERE id = ?`, [id]));
   });
   app.patch(`/api/${path}/:id/school/:schoolId`, requireAuth(), requireRole(...CAN_EDIT_CONTENT), async (c) => {
@@ -1894,7 +1924,23 @@ export default {
     };
     // 00:30 UTC daily: auto-finalize ended semesters with every grade, year-end
     // promotion, close expired summer make-ups.
-    if (event.cron === '30 0 * * *') { ctx.waitUntil(record('daily', () => dailyAcademicJob(env))); return; }
+    if (event.cron === '30 0 * * *') {
+      ctx.waitUntil((async () => {
+        await record('daily', () => dailyAcademicJob(env));
+        // Housekeeping: expired rate-limit windows, idempotency keys and reset tokens.
+        await record('cleanup', () => env.DB.batch([
+          env.DB.prepare('DELETE FROM RateLimit WHERE windowStart < ?').bind(Math.floor(Date.now() / 1000) - 86400),
+          env.DB.prepare('DELETE FROM IdempotencyKey WHERE createdAt < ?').bind(Date.now() - IDEMPOTENCY_TTL_MS),
+          env.DB.prepare("DELETE FROM PasswordReset WHERE expiresAt < datetime('now', '-7 days')"),
+        ]));
+        // Digests that a capped Sunday / 1st-of-month run didn't finish.
+        await record('email-resume', async () => {
+          await runWeeklyEmails(env, { freq: 'weekly', resume: true });
+          await runWeeklyEmails(env, { freq: 'monthly', resume: true });
+        });
+      })());
+      return;
+    }
     // Sunday 07:00 → weekly digests; 1st of the month 07:00 → monthly digests.
     // (The monthly trigger used to send the weekly digest a second time.)
     if (event.cron === '0 7 1 * *') { ctx.waitUntil(record('monthly-email', () => runWeeklyEmails(env, { freq: 'monthly' }))); return; }

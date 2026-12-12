@@ -51,7 +51,7 @@ function LogsBrowser() {
     if (schoolId) params.schoolId = schoolId;
     if (from) params.from = from;
     if (to) params.to = to;
-    api.get('/forms', { params })
+    api.get('/forms', { params, latest: 'logs-list' })
       .then((r) => setData(r.data || { items: [], total: 0 }))
       .catch(() => setData({ items: [], total: 0 }))
       .finally(() => setLoading(false));
